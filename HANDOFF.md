@@ -12,8 +12,8 @@ First version built (F-001–F-008) and pushed to `main`. Tested in Chromium on 
 
 ## Next steps
 
-1. Owner: one-time actions below (Pages source, Trafiklab key, Cloudflare token + account ID, three GitHub Secrets). Then run "Deploy worker" (Actions tab → Deploy worker → Run workflow) or let the agent trigger it.
-2. Agent: check the "Deploy worker" run (its summary shows the test search) and that `js/config.js` got the address; check the published app.
+1. Owner: remaining one-time actions below (Pages source, Cloudflare account + token + account ID, two GitHub Secrets). The step-by-step guide given to the owner on 2026-12-08 is repeated under *Owner guide* below.
+2. Agent, when the owner says the steps are done: start "Deploy worker" (`gh api -X POST repos/BadBagel47/vilse/actions/workflows/deploy-worker.yml/dispatches -f ref=main`, or Actions tab → Deploy worker → Run workflow). Its summary shows the Worker URL and a test search ("OK: n trips" or the error code). It then commits the address to `js/config.js`, and "Publish app" runs after it. Check that https://badbagel47.github.io/vilse/ loads and a search works. "Publish app" fails at *configure-pages* until Pages is switched on (seen 2026-12-08, expected).
 3. With real data, check field names in the ResRobot answer against `js/trips.js` (line number: `Product.displayNumber/line/num`; walk distance `dist`; platform `track`) and walking distance defaults (`originWalk`/`destWalk` not set: ResRobot defaults). Owner tests outdoors on the Pixel.
 4. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
 
@@ -33,10 +33,20 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 
 ## Environment notes (2026-12-08)
 
+- 2026-12-08: the owner moves on to working in Claude Code; this file holds everything needed to continue.
+
 - The agent can push to `main` and its session branch, and read GitHub Actions runs.
 - The GitHub Pages API is not reachable from the agent's environment: the owner switches Pages on once.
 - geo-kit can be read (public) but not written from this session.
 
 ## One-time actions
 
-- Pending (owner): GitHub Pages source "GitHub Actions"; Trafiklab account + ResRobot v2.1 key; Cloudflare account + API token ("Edit Cloudflare Workers") + account ID; repository secrets `TRAFIKLAB_KEY`, `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Done (owner, 2026-12-08): Trafiklab ResRobot v2.1 key saved as repository secret `TRAFIKLAB_KEY` (owner's word; not visible to the agent).
+- Pending (owner): GitHub Pages source "GitHub Actions" (site still 404 on 2026-12-08); Cloudflare account + API token ("Edit Cloudflare Workers") + account ID; repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+
+## Owner guide (remaining steps, as given 2026-12-08)
+
+1. **GitHub Pages:** https://github.com/BadBagel47/vilse/settings/pages → Build and deployment → Source: `GitHub Actions`.
+2. **Cloudflare:** sign up at https://dash.cloudflare.com/sign-up (free). Open https://dash.cloudflare.com/?to=/:account/workers-and-pages (pick any workers.dev subdomain if asked); copy **Account ID** (Account details). Then https://dash.cloudflare.com/profile/api-tokens → Create Token → template "Edit Cloudflare Workers" → Use template → Account Resources: your account, Zone Resources: All zones → Continue to summary → Create Token → copy it (shown once).
+3. **GitHub Secrets:** https://github.com/BadBagel47/vilse/settings/secrets/actions/new, once per secret: `CLOUDFLARE_API_TOKEN` (the token), `CLOUDFLARE_ACCOUNT_ID` (the account ID). Never paste them in a chat.
+4. Tell the agent "Klart".
