@@ -45,8 +45,9 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 
 - Done (owner, 2026-12-08): Trafiklab ResRobot v2.1 key saved as repository secret `TRAFIKLAB_KEY` (owner's word; not visible to the agent).
 - Done (owner, 2026-12-08): default branch → `main`; Pages source "GitHub Actions".
-- Cloudflare: the owner already has an account, managed together with the session **INFRA** (domains, Sweden-only rule, tokens). Asked INFRA on 2026-12-08 to review vilse's Cloudflare needs (account, token scope, workers.dev vs. a domain behind the Sweden-only rule); waiting for its answer before the owner creates the token.
-- Pending (owner): Cloudflare account + API token ("Edit Cloudflare Workers") + account ID; repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Cloudflare: the owner already has an account, managed together with the session **INFRA** (domains, Sweden-only rule, tokens). INFRA answered 2026-12-08: use the owner's existing account; deploy with Workers Builds + the shared build token (no Cloudflare secrets in GitHub), or else an own token with only Account › Workers Scripts: Edit (never the "Edit Cloudflare Workers" template or the shared CLOUDFLARE_API_TOKEN); Worker behind the Sweden-only rule at vilse-api.trythis.one, which only INFRA connects after the first deploy (INFRA F-028); `TRAFIKLAB_KEY` only as a Worker secret set by the owner in Cloudflare. Turned into F-013, F-014, B-001 (BACKLOG.md); waits for the owner's answers. The owner should not create a Cloudflare token until then. vilse's row in INFRA's PROJEKT.md is to be written by vilse (another repo: report to the owner, not written from here).
+- Pending (owner): turn on code scanning (CodeQL default setup) – repo is public, INFRA points to agent-rules AR-039; https://github.com/BadBagel47/vilse/settings/security_analysis. Not suggested to the owner yet.
+- Superseded if F-014 is approved: Cloudflare account + API token ("Edit Cloudflare Workers") + account ID; repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Owner guide (remaining steps, as given 2026-12-08)
 
