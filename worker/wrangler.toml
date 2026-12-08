@@ -1,7 +1,10 @@
 name = "vilse"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
-workers_dev = true
+# Reached only at https://vilse-api.trythis.one, behind the Sweden-only rule. The address is
+# connected by trythis-infra after the first deploy (no routes here, no workers.dev or preview URLs).
+workers_dev = false
+preview_urls = false
 
 # Positions pass through this Worker: keep Cloudflare's request logs off.
 [observability]

@@ -67,7 +67,7 @@ const req = (path, origin = APP, method = 'GET') => new Request(`https://vilse.e
 
 test('worker: origin check', async () => {
   assert.ok(isAllowedOrigin(APP));
-  assert.ok(isAllowedOrigin('http://localhost:8080'));
+  assert.ok(!isAllowedOrigin('http://localhost:8080'));
   assert.ok(!isAllowedOrigin('https://evil.example'));
   assert.ok(!isAllowedOrigin(null));
   assert.equal((await worker.fetch(req(`/trip?${q}`, 'https://evil.example'), { TRAFIKLAB_KEY: 'k' })).status, 403);
@@ -102,6 +102,40 @@ test('worker: forwards only whitelisted params with the key', async () => {
     assert.equal(called.searchParams.get('format'), 'json');
     assert.equal(called.searchParams.get('extra'), null);
     assert.equal(called.searchParams.get('originCoordLat'), '59.858000');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('worker: passes on only the error code from ResRobot', async () => {
+  const realFetch = globalThis.fetch;
+  const answer = (status, body) => { globalThis.fetch = async () => new Response(body, { status }); };
+  const call = () => worker.fetch(req(`/trip?${q}`), { TRAFIKLAB_KEY: 'secret' });
+  try {
+    answer(400, JSON.stringify({ errorCode: 'SVC_NO_RESULT', errorText: 'request accessId=secret', url: 'x?accessId=secret' }));
+    let res = await call();
+    assert.equal(res.status, 400);
+    assert.equal(res.headers.get('Access-Control-Allow-Origin'), APP);
+    assert.deepEqual(await res.json(), { errorCode: 'SVC_NO_RESULT' });
+
+    answer(200, JSON.stringify({ errorCode: 'H895', errorText: 'too close, accessId=secret' }));
+    res = await call();
+    assert.equal(res.status, 502);
+    assert.deepEqual(await res.json(), { errorCode: 'H895' });
+
+    answer(401, '<html>Unauthorized for accessId=secret</html>');
+    res = await call();
+    assert.equal(res.status, 401);
+    assert.deepEqual(await res.json(), { error: 'upstream_error' });
+
+    answer(500, JSON.stringify({ errorCode: 'bad code with accessId=secret' }));
+    res = await call();
+    assert.deepEqual(await res.json(), { error: 'upstream_error' });
+
+    answer(200, 'not json');
+    res = await call();
+    assert.equal(res.status, 502);
+    assert.ok(!(await res.text()).includes('secret'));
   } finally {
     globalThis.fetch = realFetch;
   }

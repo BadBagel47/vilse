@@ -11,8 +11,8 @@ Tap a spot on the map and get the best public transport route there from where y
 ## How it fits together
 
 - `index.html`, `css/`, `js/`: the app, plain HTML/JS without a build step, published by GitHub Pages from `main`.
-- `worker/`: a Cloudflare Worker that holds the Trafiklab key as a secret and forwards only trip searches (four coordinates, from the app's own address). It stores and logs nothing.
-- `.github/workflows/deploy-worker.yml`: deploys the Worker when `worker/` changes and writes its address into `js/config.js`. Needs the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `TRAFIKLAB_KEY`.
+- `worker/`: a Cloudflare Worker that holds the Trafiklab key as a secret and forwards only trip searches (four coordinates, from the app's own address). It stores and logs nothing, and passes on only the error code when ResRobot answers with an error.
+- The Worker is deployed by Cloudflare Workers Builds from `main` (root directory `worker`) and answers only at https://vilse-api.trythis.one, which is limited to Sweden. The secret `TRAFIKLAB_KEY` is set in Cloudflare, never in the repo.
 
 ## Development
 

@@ -1,13 +1,10 @@
 # Publishes the app (index.html, css/, js/) to GitHub Pages after the unit tests pass.
-# Also runs after "Deploy worker", which may have written a new Worker address.
+# The Worker (worker/) is deployed separately by Cloudflare Workers Builds.
 name: Publish app
 
 on:
   push:
     branches: [main]
-  workflow_run:
-    workflows: [Deploy worker]
-    types: [completed]
   workflow_dispatch:
 
 permissions:
