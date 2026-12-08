@@ -18,8 +18,8 @@ Snapshot 2026-12-08 (after INFRA's review of vilse's Cloudflare needs). Prioriti
 | F-004 | High | Built, waits for owner setup | Trips from ResRobot v2.1 (coordinates, depart now, format=json): 2–3 options with departure, arrival, travel time, transfers |
 | F-007 | High | Built, waits for owner setup | Cloudflare Worker with the Trafiklab key as a secret, forwarding only trip planning requests |
 | F-008 | High | Built, waits for owner setup | Host the app on GitHub Pages |
-| F-013 | High | Proposed | Worker on vilse-api.trythis.one behind the Sweden-only rule: `workers_dev = false`, `preview_urls = false`, no routes (INFRA connects the address after the first deploy, INFRA F-028), fixed address in `js/config.js`, CORS only `https://badbagel47.github.io`. From INFRA's review 2026-12-08 |
-| F-014 | High | Proposed | Deploy the Worker with Cloudflare Workers Builds (Git connection, root directory `worker/`, shared build token) instead of GitHub Actions; `TRAFIKLAB_KEY` set by the owner as a Worker secret in Cloudflare; remove `deploy-worker.yml` and the `workflow_run` trigger. Post-deploy check via BadBagel47/trythis-status (ask INFRA). From INFRA's review 2026-12-08 |
+| F-013 | High | Pågår 2026-12-08 (claude/fervent-gates-dnpg3s) | Worker on vilse-api.trythis.one behind the Sweden-only rule: `workers_dev = false`, `preview_urls = false`, no routes (INFRA connects the address after the first deploy, INFRA F-028), fixed address in `js/config.js`, CORS only `https://badbagel47.github.io`. From INFRA's review 2026-12-08 |
+| F-014 | High | Pågår 2026-12-08 (claude/fervent-gates-dnpg3s) | Deploy the Worker with Cloudflare Workers Builds (Git connection, root directory `worker/`, shared build token) instead of GitHub Actions; `TRAFIKLAB_KEY` set by the owner as a Worker secret in Cloudflare; remove `deploy-worker.yml` and the `workflow_run` trigger. Post-deploy check via BadBagel47/trythis-status (ask INFRA). From INFRA's review 2026-12-08 |
 | F-009 | Low | Parked | Choose departure time |
 | F-010 | Low | Parked | Search by address |
 | F-011 | Low | Parked | Save favourite places |
@@ -29,7 +29,7 @@ Snapshot 2026-12-08 (after INFRA's review of vilse's Cloudflare needs). Prioriti
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
-| B-001 | High | Proposed | The Worker passes ResRobot's answer through unchanged also on errors; an error answer could echo the request (with the key). Return only `{ error, errorCode }` on non-2xx. Raised by INFRA 2026-12-08 |
+| B-001 | High | Pågår 2026-12-08 (claude/fervent-gates-dnpg3s) | The Worker passes ResRobot's answer through unchanged also on errors; an error answer could echo the request (with the key). Return only `{ error, errorCode }` on non-2xx. Raised by INFRA 2026-12-08 |
 
 ## Done
 
