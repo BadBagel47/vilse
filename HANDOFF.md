@@ -12,6 +12,7 @@ First version built (F-001–F-008) and pushed to `main`. Tested in Chromium on 
 
 ## Next steps
 
+0. **Found 2026-12-08 (second session):** the repo's *default branch* is `ccr-0760ec1f-771umt` (a leftover from the first push to the empty repo), not `main`. Pages is switched on, but the `github-pages` environment only allows the default branch, so "Publish app" fails with "Branch main is not allowed to deploy to github-pages due to environment protection rules". Fix (owner, once): https://github.com/BadBagel47/vilse/settings → Default branch → switch to `main`. After that `ccr-0760ec1f-771umt` (no content missing from `main`) can be removed. Also: the two "Deploy worker" runs at 15:05 UTC reported all three secrets missing, **including `TRAFIKLAB_KEY`** – either it was saved later, or somewhere other than *Actions → Repository secrets* (e.g. Codespaces/Dependabot or an environment secret).
 1. Owner: remaining one-time actions below (Pages source, Cloudflare account + token + account ID, two GitHub Secrets). The step-by-step guide given to the owner on 2026-12-08 is repeated under *Owner guide* below.
 2. Agent, when the owner says the steps are done: start "Deploy worker" (`gh api -X POST repos/BadBagel47/vilse/actions/workflows/deploy-worker.yml/dispatches -f ref=main`, or Actions tab → Deploy worker → Run workflow). Its summary shows the Worker URL and a test search ("OK: n trips" or the error code). It then commits the address to `js/config.js`, and "Publish app" runs after it. Check that https://badbagel47.github.io/vilse/ loads and a search works. "Publish app" fails at *configure-pages* until Pages is switched on (seen 2026-12-08, expected).
 3. With real data, check field names in the ResRobot answer against `js/trips.js` (line number: `Product.displayNumber/line/num`; walk distance `dist`; platform `track`) and walking distance defaults (`originWalk`/`destWalk` not set: ResRobot defaults). Owner tests outdoors on the Pixel.
@@ -38,11 +39,12 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 - The agent can push to `main` and its session branch, and read GitHub Actions runs.
 - The GitHub Pages API is not reachable from the agent's environment: the owner switches Pages on once.
 - geo-kit can be read (public) but not written from this session.
+- 2026-12-08 (second session): the agent can read Actions runs and annotations, but not the secrets list or environment settings (proxy 403). Starting a workflow (`workflow_dispatch`) was refused by this session's permission mode; the owner starts "Deploy worker" from the Actions tab, or allows it.
 
 ## One-time actions
 
 - Done (owner, 2026-12-08): Trafiklab ResRobot v2.1 key saved as repository secret `TRAFIKLAB_KEY` (owner's word; not visible to the agent).
-- Pending (owner): GitHub Pages source "GitHub Actions" (site still 404 on 2026-12-08); Cloudflare account + API token ("Edit Cloudflare Workers") + account ID; repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
+- Pending (owner): default branch → `main` (see Next steps 0). Pages itself is switched on (seen 2026-12-08, site 404 only because of the default branch); Cloudflare account + API token ("Edit Cloudflare Workers") + account ID; repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Owner guide (remaining steps, as given 2026-12-08)
 
