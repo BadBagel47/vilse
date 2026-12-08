@@ -1,0 +1,315 @@
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
+import { WORKER_URL } from './config.js';
+import { parseResponse, distanceMeters, formatDuration } from './trips.js';
+
+const L = window.L;
+const PRIVACY = 'Din position används bara för att söka resan och sparas inte.';
+const TOO_CLOSE_M = 100;
+const TIMEOUT_MS = 20000;
+
+const $ = (sel) => document.querySelector(sel);
+const panel = $('#panel');
+const hint = $('#hint');
+const content = $('#content');
+const locateBtn = $('#locate');
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- Map ----------
+const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([62.0, 15.0], 5);
+L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+}).addTo(map);
+
+new ResizeObserver(() => {
+  document.documentElement.style.setProperty('--panel-height', `${panel.offsetHeight}px`);
+  map.invalidateSize({ pan: false });
+}).observe(panel);
+
+const meLayer = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+let meDot = null;
+let meRing = null;
+let destMarker = null;
+
+const destIcon = L.divIcon({
+  className: 'dest-pin',
+  iconSize: [34, 44],
+  iconAnchor: [17, 42],
+  html: '<svg viewBox="0 0 34 44" aria-hidden="true"><path d="M17 1C8.2 1 1 8 1 16.8 1 28.5 17 43 17 43s16-14.5 16-26.2C33 8 25.8 1 17 1z" fill="#0f766e" stroke="#fff" stroke-width="2"/><circle cx="17" cy="16.5" r="6" fill="#fff"/></svg>',
+});
+
+// ---------- State ----------
+const state = {
+  fix: null,          // latest GPS fix from geo-kit
+  locStatus: 'off',
+  dest: null,         // { lat, lon }
+  trips: null,
+  selected: null,
+  pending: false,     // destination set while waiting for GPS
+  request: 0,         // id of the latest search, to drop stale answers
+  centered: false,
+};
+
+// ---------- GPS via geo-kit ----------
+const kit = new GeoKit({ heading: false });
+mountGeoKitUI(kit, {
+  lang: 'sv',
+  noGps: 'warn',
+  waitForFix: false,
+  barPosition: 'top',
+  theme: { accent: '#0f766e', z: '2000' },
+  texts: {
+    app: 'Vilse',
+    introBody: '{app} visar hur du åker kollektivt dit du trycker på kartan. Appen använder:',
+    introLocation: 'Plats, som startpunkt för resan.',
+    introPrivacy: PRIVACY,
+    desktopBody: '{app} fungerar bäst i en telefon med GPS. Här kan du ändå titta på kartan.',
+    noGpsBody: 'Den vet bara ungefär var du är (±{accuracy} m), utifrån wifi eller internetanslutningen. Resorna utgår från den ungefärliga positionen.',
+  },
+});
+
+kit.subscribe(() => {
+  const { location } = kit.getState();
+  state.locStatus = location.status;
+  if (location.fix && location.fix !== state.fix) {
+    state.fix = location.fix;
+    showMe(location.fix);
+    if (state.pending && state.dest) search();
+  }
+  if (!location.fix && (location.status === 'denied' || location.status === 'blocked' || location.status === 'unsupported' || location.status === 'insecure') && state.pending) {
+    renderNoGps();
+  }
+});
+
+function showMe(fix) {
+  const ll = [fix.lat, fix.lon];
+  if (!meDot) {
+    meRing = L.circle(ll, { radius: fix.accuracy, color: '#2563eb', weight: 1, opacity: 0.4, fillOpacity: 0.12, interactive: false }).addTo(meLayer);
+    meDot = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(meLayer);
+  } else {
+    meDot.setLatLng(ll);
+    meRing.setLatLng(ll).setRadius(fix.accuracy);
+  }
+  locateBtn.hidden = false;
+  if (!state.centered && !state.dest) {
+    state.centered = true;
+    map.setView(ll, 15);
+  }
+}
+
+locateBtn.addEventListener('click', () => {
+  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), 15));
+});
+
+// ---------- Destination ----------
+map.on('click', (e) => {
+  const dest = { lat: e.latlng.lat, lon: e.latlng.lng };
+  state.dest = dest;
+  if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
+  else destMarker.setLatLng([dest.lat, dest.lon]);
+  search();
+});
+
+function clearAll() {
+  state.request++;
+  state.dest = null;
+  state.trips = null;
+  state.selected = null;
+  state.pending = false;
+  routeLayer.clearLayers();
+  if (destMarker) { destMarker.remove(); destMarker = null; }
+  content.hidden = true;
+  content.innerHTML = '';
+  hint.hidden = false;
+}
+
+// ---------- Search ----------
+async function search() {
+  const id = ++state.request;
+  state.trips = null;
+  state.selected = null;
+  routeLayer.clearLayers();
+
+  if (!state.fix) {
+    state.pending = true;
+    const blocked = ['denied', 'blocked', 'unsupported', 'insecure'].includes(state.locStatus);
+    return blocked ? renderNoGps() : renderWaitingForGps();
+  }
+  state.pending = false;
+
+  const from = { lat: state.fix.lat, lon: state.fix.lon };
+  if (distanceMeters(from, state.dest) < TOO_CLOSE_M) return renderTooClose();
+  if (!WORKER_URL) return renderMessage({ error: true, title: 'Reseplaneraren är inte uppkopplad än', text: 'Appen är klar men kopplingen till Trafiklab är inte inställd. Följ stegen du har fått för att slå på den.' });
+
+  renderLoading();
+  const url = new URL('/trip', WORKER_URL);
+  url.search = new URLSearchParams({
+    originCoordLat: from.lat.toFixed(6),
+    originCoordLong: from.lon.toFixed(6),
+    destCoordLat: state.dest.lat.toFixed(6),
+    destCoordLong: state.dest.lon.toFixed(6),
+  });
+
+  let body;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+    body = await res.json().catch(() => null);
+    if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: res.ok ? 'server' : 'server', code: `HTTP ${res.status}` });
+    if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
+    const trips = parseResponse(body, 3);
+    if (id !== state.request) return;
+    state.trips = trips;
+    renderList();
+    fitToTrip(null);
+  } catch (err) {
+    if (id !== state.request) return;
+    renderError(err);
+  }
+}
+
+// ---------- Rendering ----------
+function show(html) {
+  hint.hidden = true;
+  content.hidden = false;
+  content.innerHTML = html;
+  panel.scrollTop = 0;
+}
+
+const closeButton = '<button class="icon-btn" type="button" data-action="close" aria-label="Stäng och ta bort resmålet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
+const backButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Tillbaka till alla resor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+
+function renderLoading() {
+  show(`<div class="status"><span class="spinner" aria-hidden="true"></span><p>Söker resor…</p></div>`);
+}
+
+function renderWaitingForGps() {
+  show(`<div class="message"><div class="status"><span class="spinner" aria-hidden="true"></span><h2>Väntar på din position</h2></div>
+    <p>Resan söks automatiskt när GPS:en har hittat dig. Gå gärna ut i det fria.</p>
+    <div class="actions"><button class="btn" type="button" data-action="close">Avbryt</button></div></div>`);
+}
+
+function renderNoGps() {
+  renderMessage({
+    error: true,
+    title: 'Ingen GPS-position',
+    text: 'Appen får inte veta var du är, så den kan inte söka en resa. Tillåt plats för sidan i webbläsaren (hänglåset bredvid adressen → Behörigheter → Plats) och ladda om sidan.',
+    retry: false,
+  });
+}
+
+function renderTooClose() {
+  renderMessage({ title: 'Du är nästan framme', text: 'Resmålet ligger bara ett par minuters promenad bort. Tryck längre bort på kartan för att söka en resa.', retry: false });
+}
+
+function renderError(err) {
+  const type = err?.type || (err?.name === 'TimeoutError' || err?.name === 'TypeError' || err?.name === 'AbortError' ? 'network' : 'server');
+  const texts = {
+    noTrip: ['Ingen resa hittades', 'Det finns ingen kollektivtrafik dit just nu, eller så är det för långt till närmaste hållplats. Prova en annan plats eller sök igen senare.'],
+    tooClose: ['Du är nästan framme', 'Start och mål ligger för nära varandra för en resa. Tryck längre bort på kartan.'],
+    network: ['Ingen kontakt med reseplaneraren', 'Kontrollera att du är uppkopplad mot internet och försök igen.'],
+    quota: ['För många sökningar just nu', 'Trafiklabs gräns för sökningar är nådd. Vänta en stund och försök igen.'],
+    setup: ['Reseplaneraren är inte rätt inställd', 'Kopplingen till Trafiklab tar inte emot nyckeln. Nyckeln behöver kontrolleras.'],
+    server: ['Reseplaneraren svarade med ett fel', 'Försök igen om en stund.'],
+  };
+  const [title, text] = texts[type] || texts.server;
+  renderMessage({ error: type !== 'noTrip' && type !== 'tooClose', title, text, code: err?.code, retry: type !== 'tooClose' });
+}
+
+function renderMessage({ error = false, title, text, code, retry = true }) {
+  show(`<div class="message${error ? ' message--error' : ''}"><div class="head"><h2>${esc(title)}</h2>${closeButton}</div>
+    <p>${esc(text)}</p>${code ? `<p class="trip-meta">Felkod: ${esc(code)}</p>` : ''}
+    ${retry ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="retry">Försök igen</button></div>' : ''}</div>`);
+}
+
+function badge(v) {
+  return `<span class="badge badge--${esc(v.kind)}">${esc(v.label)}</span>`;
+}
+
+function transfersText(n) {
+  return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
+}
+
+function dayNote(trip) {
+  const today = new Date();
+  const d = trip.dep;
+  if (!d || d.toDateString() === today.toDateString()) return '';
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  return d.toDateString() === tomorrow.toDateString() ? ' i morgon' : ` ${d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' })}`;
+}
+
+function renderList() {
+  const items = state.trips.map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
+      <span class="trip-times"><strong>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(t.minutes))}</span></span>
+      <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
+      <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.transfers)) : ''}</span>
+    </button></li>`).join('');
+  show(`<div class="head"><h2>Resor dit</h2>
+      <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      ${closeButton}</div>
+    <ul class="trips">${items}</ul><p class="privacy">${esc(PRIVACY)}</p>`);
+}
+
+function renderDetail(i) {
+  const t = state.trips[i];
+  state.selected = i;
+  const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
+      <span class="step-dot"${s.vehicle ? ` style="background:var(--${esc(s.vehicle.kind)}, var(--other))"` : ''}></span>
+      <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}</div></li>`).join('');
+  show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
+    <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.transfers))}` : ''}</p>
+    <ol class="steps">${steps}</ol>`);
+  drawTrip(t);
+}
+
+// ---------- Route drawing ----------
+const COLORS = { walk: '#6b7280', bus: '#dc2626', train: '#7c3aed', metro: '#2563eb', tram: '#ea580c', boat: '#0891b2', other: '#0f766e', taxi: '#0f766e' };
+
+function drawTrip(trip) {
+  routeLayer.clearLayers();
+  for (const s of trip.shapes) {
+    const latlngs = s.points.map((p) => [p.lat, p.lon]);
+    if (!s.walk) L.polyline(latlngs, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(routeLayer);
+    L.polyline(latlngs, {
+      color: COLORS[s.kind] || COLORS.other,
+      weight: s.walk ? 4 : 6,
+      dashArray: s.walk ? '2 8' : null,
+      lineCap: 'round',
+      interactive: false,
+    }).addTo(routeLayer);
+    if (!s.walk) {
+      for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
+        L.circleMarker(p, { radius: 5, color: COLORS[s.kind] || COLORS.other, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
+      }
+    }
+  }
+  fitToTrip(trip);
+}
+
+function fitToTrip(trip) {
+  const pts = [];
+  if (state.fix) pts.push([state.fix.lat, state.fix.lon]);
+  if (state.dest) pts.push([state.dest.lat, state.dest.lon]);
+  if (trip) for (const s of trip.shapes) for (const p of s.points) pts.push([p.lat, p.lon]);
+  if (pts.length < 2) return;
+  // The panel has just changed height: measure the map again before fitting.
+  map.invalidateSize({ pan: false });
+  map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
+}
+
+// ---------- Panel actions ----------
+content.addEventListener('click', (e) => {
+  const tripBtn = e.target.closest('[data-trip]');
+  if (tripBtn) return renderDetail(Number(tripBtn.dataset.trip));
+  const action = e.target.closest('[data-action]')?.dataset.action;
+  if (action === 'close') clearAll();
+  else if (action === 'retry') search();
+  else if (action === 'back') {
+    state.selected = null;
+    routeLayer.clearLayers();
+    renderList();
+    fitToTrip(null);
+  }
+});

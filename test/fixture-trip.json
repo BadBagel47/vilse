@@ -1,0 +1,40 @@
+{
+  "Trip": [
+    {
+      "Origin": { "name": "59.858, 17.639", "type": "ADR", "lat": 59.858, "lon": 17.639, "time": "14:01:00", "date": "2026-12-08" },
+      "Destination": { "name": "Gamla Uppsala", "type": "ADR", "lat": 59.898, "lon": 17.632, "time": "14:38:00", "date": "2026-12-08" },
+      "duration": "PT37M",
+      "LegList": { "Leg": [
+        { "type": "WALK", "dist": 340, "duration": "PT4M",
+          "Origin": { "name": "59.858, 17.639", "type": "ADR", "lat": 59.858, "lon": 17.639, "time": "14:01:00", "date": "2026-12-08" },
+          "Destination": { "name": "Stora torget", "type": "ST", "lat": 59.8586, "lon": 17.6389, "time": "14:05:00", "date": "2026-12-08" } },
+        { "type": "JNY", "name": "Länstrafik - Buss 3", "direction": "Gottsunda", "transportNumber": "3",
+          "Product": [{ "name": "Länstrafik - Buss 3", "num": "3", "catCode": "7", "catOutL": "Länstrafik - Buss" }],
+          "Origin": { "name": "Stora torget", "type": "ST", "lat": 59.8586, "lon": 17.6389, "time": "14:05:00", "date": "2026-12-08", "track": "B" },
+          "Destination": { "name": "Uppsala Centralstation", "type": "ST", "lat": 59.8580, "lon": 17.6466, "time": "14:12:00", "date": "2026-12-08" },
+          "Stops": { "Stop": [
+            { "name": "Stora torget", "lat": 59.8586, "lon": 17.6389 },
+            { "name": "Kungsgatan", "lat": 59.8583, "lon": 17.6430 },
+            { "name": "Uppsala Centralstation", "lat": 59.8580, "lon": 17.6466 } ] } },
+        { "type": "JNY", "name": "Länstrafik - Tåg 40", "direction": "Tierp",
+          "Product": { "name": "Länstrafik - Tåg 40", "num": "40", "catCode": "4", "catOutL": "Länstrafik - Tåg" },
+          "Origin": { "name": "Uppsala Centralstation", "type": "ST", "lat": 59.8580, "lon": 17.6466, "time": "14:20:00", "date": "2026-12-08" },
+          "Destination": { "name": "Gamla Uppsala station", "type": "ST", "lat": 59.8960, "lon": 17.6350, "time": "14:30:00", "date": "2026-12-08" },
+          "Stops": { "Stop": [
+            { "name": "Uppsala Centralstation", "lat": 59.8580, "lon": 17.6466 },
+            { "name": "Gamla Uppsala station", "lat": 59.8960, "lon": 17.6350 } ] } },
+        { "type": "WALK", "dist": 420,
+          "Origin": { "name": "Gamla Uppsala station", "type": "ST", "lat": 59.8960, "lon": 17.6350, "time": "14:30:00", "date": "2026-12-08" },
+          "Destination": { "name": "59.898, 17.632", "type": "ADR", "lat": 59.898, "lon": 17.632, "time": "14:38:00", "date": "2026-12-08" } }
+      ] }
+    },
+    {
+      "LegList": { "Leg": {
+        "type": "JNY", "name": "Länstrafik - Buss 2", "direction": "Gamla Uppsala",
+        "Product": { "name": "Länstrafik - Buss 2", "displayNumber": "2", "catCode": "7", "catOutL": "Länstrafik - Buss" },
+        "Origin": { "name": "Stora torget", "lat": 59.8586, "lon": 17.6389, "time": "23:50:00", "date": "2026-12-08" },
+        "Destination": { "name": "Gamla Uppsala", "lat": 59.898, "lon": 17.632, "time": "00:15:00", "date": "2026-12-09" }
+      } }
+    }
+  ]
+}

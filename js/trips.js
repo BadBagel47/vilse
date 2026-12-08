@@ -1,0 +1,177 @@
+// Pure helpers for ResRobot v2.1 trip data: parsing, formatting and step texts.
+// No DOM here, so it can be unit tested in Node.
+
+/** ResRobot returns a single object instead of an array when there is only one item. */
+export const toArray = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
+
+const R = 6371000;
+const rad = (d) => (d * Math.PI) / 180;
+export function distanceMeters(a, b) {
+  const dLat = rad(b.lat - a.lat);
+  const dLon = rad(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+
+/** "2026-12-08" + "14:05:00" → local Date. */
+export function toDate(date, time) {
+  if (!date || !time) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm, ss = 0] = time.split(':').map(Number);
+  return new Date(y, m - 1, d, hh, mm, ss);
+}
+
+export const hhmm = (time) => (time ? time.slice(0, 5) : '');
+
+/** ISO 8601 duration "PT1H5M" → minutes. */
+export function isoMinutes(text) {
+  const m = /^P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(text || '');
+  if (!m) return null;
+  return (+(m[1] || 0)) * 1440 + (+(m[2] || 0)) * 60 + (+(m[3] || 0)) + Math.round((+(m[4] || 0)) / 60);
+}
+
+export function formatDuration(minutes) {
+  if (minutes == null) return '';
+  if (minutes < 60) return `${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+export function formatDistance(meters) {
+  if (meters < 1000) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
+  return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
+}
+
+const MODES = {
+  1: 'Snabbtåg', 2: 'Regionaltåg', 3: 'Expressbuss', 4: 'Tåg', 5: 'Tunnelbana',
+  6: 'Spårvagn', 7: 'Buss', 8: 'Båt', 9: 'Taxi',
+};
+const MODE_KIND = { 1: 'train', 2: 'train', 3: 'bus', 4: 'train', 5: 'metro', 6: 'tram', 7: 'bus', 8: 'boat', 9: 'taxi' };
+
+const isWalk = (leg) => leg.type === 'WALK' || leg.type === 'TRSF';
+
+/** Label and kind for a vehicle leg, e.g. { mode: 'Buss', line: '3', label: 'Buss 3', kind: 'bus' }. */
+export function vehicle(leg) {
+  const p = toArray(leg.Product)[0] || {};
+  const code = Number(p.catCode);
+  let mode = MODES[code];
+  if (!mode) mode = (p.catOutL || '').replace(/^Länstrafik\s*-\s*/i, '').trim() || 'Linje';
+  const fromName = /(\S+)\s*$/.exec((p.name || leg.name || '').trim());
+  const line = String(p.displayNumber || p.line || p.num || leg.transportNumber || (fromName ? fromName[1] : '') || '').trim();
+  return { mode, line, label: line ? `${mode} ${line}` : mode, kind: MODE_KIND[code] || 'other' };
+}
+
+const point = (o) => (o && Number.isFinite(+o.lat) && Number.isFinite(+o.lon) ? { lat: +o.lat, lon: +o.lon } : null);
+
+function legMinutes(leg) {
+  const a = toDate(leg.Origin?.date, leg.Origin?.time);
+  const b = toDate(leg.Destination?.date, leg.Destination?.time);
+  if (a && b) return Math.round((b - a) / 60000);
+  return isoMinutes(leg.duration);
+}
+
+function walkMeters(leg) {
+  if (Number.isFinite(+leg.dist) && +leg.dist > 0) return +leg.dist;
+  const a = point(leg.Origin);
+  const b = point(leg.Destination);
+  return a && b ? distanceMeters(a, b) : 0;
+}
+
+/** Turns one ResRobot Trip into what the app shows. */
+export function parseTrip(trip) {
+  const legs = toArray(trip.LegList?.Leg);
+  const first = legs[0]?.Origin || trip.Origin || {};
+  const last = legs[legs.length - 1]?.Destination || trip.Destination || {};
+  const dep = toDate(first.date, first.time);
+  const arr = toDate(last.date, last.time);
+  const rides = legs.filter((l) => !isWalk(l));
+  const minutes = dep && arr ? Math.round((arr - dep) / 60000) : isoMinutes(trip.duration);
+  return {
+    depTime: hhmm(first.time),
+    arrTime: hhmm(last.time),
+    depDate: first.date,
+    dep,
+    arr,
+    minutes,
+    transfers: Math.max(0, rides.length - 1),
+    vehicles: rides.map(vehicle),
+    legs,
+    steps: buildSteps(legs),
+    shapes: buildShapes(legs),
+  };
+}
+
+/** Step texts in Swedish, e.g. "Gå 350 m till Centralstationen". */
+export function buildSteps(legs) {
+  const steps = [];
+  legs.forEach((leg, i) => {
+    const prev = legs[i - 1];
+    const next = legs[i + 1];
+    const minutes = legMinutes(leg);
+    if (isWalk(leg)) {
+      const dist = formatDistance(walkMeters(leg));
+      const time = minutes ? ` (ca ${minutes} min)` : '';
+      let title;
+      if (!next) title = `Gå ${dist} till målet${time}`;
+      else if (!prev) title = `Gå ${dist} till ${leg.Destination?.name || 'hållplatsen'}${time}`;
+      else title = `Gå ${dist} till ${leg.Destination?.name || 'nästa hållplats'} och byt${time}`;
+      steps.push({ kind: 'walk', title });
+      return;
+    }
+    const v = vehicle(leg);
+    if (prev && !isWalk(prev)) {
+      const wait = minutesBetween(prev.Destination, leg.Origin);
+      steps.push({ kind: 'change', title: `Byt vid ${leg.Origin?.name}${wait != null ? ` (${wait} min att byta)` : ''}` });
+    }
+    const towards = leg.direction ? ` mot ${leg.direction}` : '';
+    const track = leg.Origin?.track || leg.Origin?.rtTrack;
+    const stops = Math.max(0, toArray(leg.Stops?.Stop).length - 1);
+    const stopsText = stops ? ` (${stops} ${stops === 1 ? 'hållplats' : 'hållplatser'})` : '';
+    steps.push({
+      kind: 'ride',
+      vehicle: v,
+      title: `Ta ${v.label} kl. ${hhmm(leg.Origin?.time)}${towards}`,
+      detail: `Från ${leg.Origin?.name}${track ? `, läge ${track}` : ''}. Kliv av vid ${leg.Destination?.name} kl. ${hhmm(leg.Destination?.time)}${stopsText}.`,
+    });
+  });
+  if (!legs.some((l) => !isWalk(l)) && steps.length === 0) steps.push({ kind: 'walk', title: 'Gå till målet' });
+  return steps;
+}
+
+function minutesBetween(a, b) {
+  const x = toDate(a?.date, a?.time);
+  const y = toDate(b?.date, b?.time);
+  return x && y ? Math.round((y - x) / 60000) : null;
+}
+
+/** Lines to draw: vehicle legs through their stops, walks as straight dashed lines. */
+export function buildShapes(legs) {
+  return legs.map((leg) => {
+    const walk = isWalk(leg);
+    let points = [];
+    if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
+    if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
+    return { walk, kind: walk ? 'walk' : vehicle(leg).kind, points };
+  }).filter((s) => s.points.length >= 2);
+}
+
+/** Sorts ResRobot errors into what the user should see. */
+export function classifyError(body) {
+  const code = String(body?.errorCode || body?.error || '');
+  if (!code) return null;
+  if (/^(H895|H9380)$/.test(code)) return { type: 'tooClose', code };
+  if (/^(SVC_NO_RESULT|SVC_LOC|H8\d\d|H9\d+)/.test(code)) return { type: 'noTrip', code };
+  if (/^API_QUOTA/.test(code)) return { type: 'quota', code };
+  if (/^API_AUTH/.test(code) || code === 'not_configured') return { type: 'setup', code };
+  return { type: 'server', code };
+}
+
+/** Parses a ResRobot /trip response into at most `max` trips, or throws a classified error. */
+export function parseResponse(body, max = 3) {
+  const err = classifyError(body);
+  if (err) throw Object.assign(new Error(err.code), err);
+  const trips = toArray(body?.Trip).map(parseTrip).filter((t) => t.legs.length);
+  if (!trips.length) throw Object.assign(new Error('no trips'), { type: 'noTrip' });
+  return trips.slice(0, max);
+}

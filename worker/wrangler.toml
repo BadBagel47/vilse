@@ -1,0 +1,8 @@
+name = "vilse"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+# Positions pass through this Worker: keep Cloudflare's request logs off.
+[observability]
+enabled = false

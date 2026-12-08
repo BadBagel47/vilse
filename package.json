@@ -1,0 +1,10 @@
+{
+  "name": "vilse",
+  "private": true,
+  "type": "module",
+  "description": "Tap the map, get the best public transport route there.",
+  "scripts": {
+    "test": "node --test test/unit.test.mjs",
+    "test:browser": "node test/browser.test.mjs"
+  }
+}

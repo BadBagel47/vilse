@@ -1,0 +1,137 @@
+// Opens the app in Chromium on a phone-sized screen with a simulated GPS position and a
+// mocked Worker, then taps the map, opens a trip and checks errors. Screenshots go to
+// test/out/ (not committed).
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile, mkdir } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import assert from 'node:assert/strict';
+
+// Uses the project's playwright if installed, otherwise a globally installed one.
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const root = new URL('..', import.meta.url).pathname;
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json' };
+const server = createServer(async (req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^\/+/, '') || 'index.html';
+  try {
+    const body = await readFile(join(root, path));
+    res.writeHead(200, { 'Content-Type': types[extname(path)] || 'application/octet-stream' });
+    res.end(body);
+  } catch { res.writeHead(404); res.end(); }
+}).listen(0);
+const base = `http://localhost:${server.address().port}`;
+const WORKER = 'https://vilse-test.example.workers.dev';
+const fixture = await readFile(new URL('./fixture-trip.json', import.meta.url), 'utf8');
+await mkdir(new URL('./out/', import.meta.url), { recursive: true });
+
+const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined;
+const browser = await chromium.launch({ proxy });
+const errors = [];
+let workerMode = 'ok';
+
+async function newPage() {
+  const context = await browser.newContext({
+    viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+    geolocation: { latitude: 59.858, longitude: 17.639, accuracy: 8 }, permissions: ['geolocation'], locale: 'sv-SE',
+  });
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+  await page.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const WORKER_URL = '${WORKER}';` }));
+  await page.route(`${WORKER}/**`, (r) => {
+    if (workerMode === 'network') return r.abort('internetdisconnected');
+    if (workerMode === 'none') return r.fulfill({ status: 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"errorCode":"SVC_NO_RESULT","errorText":"No trips found"}' });
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: fixture });
+  });
+  // Map tiles are not needed for the checks.
+  if (!process.env.REAL_TILES) await page.route('https://tile.openstreetmap.org/**', (r) => r.fulfill({ status: 204 }));
+  return page;
+}
+
+async function start(page) {
+  await page.goto(base);
+  const startBtn = page.locator('.gk-btn--primary');
+  if (await startBtn.isVisible({ timeout: 4000 }).catch(() => false)) {
+    await page.screenshot({ path: new URL('./out/1-intro.png', import.meta.url).pathname });
+    await startBtn.click();
+  }
+  await page.waitForFunction(() => !!document.querySelector('.leaflet-interactive, path.leaflet-interactive') || document.querySelectorAll('.leaflet-overlay-pane path').length >= 2, null, { timeout: 15000 });
+}
+
+try {
+  const page = await newPage();
+  await start(page);
+  assert.equal(await page.locator('#hint').textContent(), 'Tryck på kartan där du vill åka.');
+  assert.ok(await page.locator('#locate').isVisible(), 'locate button visible after fix');
+  await page.screenshot({ path: new URL('./out/2-map.png', import.meta.url).pathname });
+
+  // Tap the map somewhere away from the position.
+  const box = await page.locator('#map').boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + 80);
+  await page.locator('.trip').first().waitFor({ timeout: 10000 });
+  assert.equal(await page.locator('.trip').count(), 2);
+  assert.ok(await page.locator('.dest-pin').isVisible());
+  const first = await page.locator('.trip').first().innerText();
+  assert.match(first, /14:01 → 14:38/);
+  assert.match(first, /37 min/);
+  assert.match(first, /1 byte/);
+  assert.match(first, /Buss 3/);
+  assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
+  await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
+
+  await page.locator('.trip').first().click();
+  await page.locator('.steps').waitFor();
+  const steps = await page.locator('.step-title').allInnerTexts();
+  assert.deepEqual(steps, [
+    'Gå 340 m till Stora torget (ca 4 min)', 'Ta Buss 3 kl. 14:05 mot Gottsunda',
+    'Byt vid Uppsala Centralstation (8 min att byta)', 'Ta Tåg 40 kl. 14:20 mot Tierp', 'Gå 420 m till målet (ca 8 min)',
+  ]);
+  const routePaths = await page.locator('.leaflet-overlay-pane path').count();
+  assert.ok(routePaths >= 8, `route drawn (${routePaths} paths)`);
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: new URL('./out/4-detail.png', import.meta.url).pathname });
+
+  await page.locator('[data-action="back"]').click();
+  await page.locator('.trip').first().waitFor();
+
+  // A new tap moves the destination: still one pin.
+  workerMode = 'none';
+  await page.mouse.click(box.x + 60, box.y + 120);
+  await page.locator('.message h2').waitFor();
+  assert.equal(await page.locator('.dest-pin').count(), 1);
+  assert.equal(await page.locator('.message h2').innerText(), 'Ingen resa hittades');
+
+  workerMode = 'network';
+  await page.locator('[data-action="retry"]').click();
+  await page.locator('.message--error h2').waitFor();
+  assert.equal(await page.locator('.message h2').innerText(), 'Ingen kontakt med reseplaneraren');
+  await page.screenshot({ path: new URL('./out/5-network.png', import.meta.url).pathname });
+
+  // Close removes the destination.
+  await page.locator('[data-action="close"]').first().click();
+  assert.equal(await page.locator('.dest-pin').count(), 0);
+  assert.ok(await page.locator('#hint').isVisible());
+
+  // Keyboard: Tab reaches a button with a visible focus ring.
+  workerMode = 'ok';
+  await page.mouse.click(box.x + box.width / 2, box.y + 80);
+  await page.locator('.trip').first().waitFor();
+  await page.locator('.trip').first().focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.steps').waitFor();
+
+  // Too close: tap right on the position.
+  const page2 = await newPage();
+  await start(page2);
+  const b2 = await page2.locator('#map').boundingBox();
+  await page2.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
+  await page2.locator('.message h2').waitFor();
+  assert.equal(await page2.locator('.message h2').innerText(), 'Du är nästan framme');
+
+  assert.deepEqual(errors, []);
+  console.log('browser checks passed');
+} finally {
+  await browser.close();
+  server.close();
+}

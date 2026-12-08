@@ -1,0 +1,24 @@
+# Vilse
+
+Tap a spot on the map and get the best public transport route there from where you stand. Mobile first, Swedish interface.
+
+**App:** https://badbagel47.github.io/vilse/
+
+- Full-screen map (Leaflet + OpenStreetMap).
+- Your position from GPS via [geo-kit](https://github.com/BadBagel47/geo-kit).
+- Trips from Trafiklab's [ResRobot v2.1](https://www.trafiklab.se/api/our-apis/resrobot-v21/route-planner/) route planner: up to three options with departure, arrival, travel time and transfers; tap one for the steps and the route on the map.
+
+## How it fits together
+
+- `index.html`, `css/`, `js/`: the app, plain HTML/JS without a build step, published by GitHub Pages from `main`.
+- `worker/`: a Cloudflare Worker that holds the Trafiklab key as a secret and forwards only trip searches (four coordinates, from the app's own address). It stores and logs nothing.
+- `.github/workflows/deploy-worker.yml`: deploys the Worker when `worker/` changes and writes its address into `js/config.js`. Needs the repository secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` and `TRAFIKLAB_KEY`.
+
+## Development
+
+```sh
+npm test               # unit tests (trip parsing, Worker)
+npm run test:browser   # the app in Chromium with simulated GPS and a mocked Worker (needs Playwright)
+```
+
+Map data © OpenStreetMap contributors. Timetable data from Trafiklab/ResRobot.
