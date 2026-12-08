@@ -9,7 +9,7 @@ Snapshot 2026-12-08 (after INFRA's review of vilse's Cloudflare needs). Prioriti
   - F-014 – Deploy the Worker with Cloudflare Workers Builds and the shared build token; remove the GitHub deploy workflow and its Cloudflare secrets.
   - B-001 – Pass on only ResRobot's error code, never its raw error answer.
   - Question: Workers Builds (rec, INFRA's rule for new projects) or GitHub Actions with an own narrow token?
-  - Question: address behind the Sweden-only rule (rec; the app then does not work abroad or through a VPN / iCloud Private Relay with another region)?
+  - (Answered 2026-12-08 via INFRA Q23: yes, address behind the Sweden-only rule – see HANDOFF Decisions.)
 
 ## Features
 

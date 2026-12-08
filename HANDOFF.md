@@ -28,6 +28,8 @@ First version built (F-001–F-008) and pushed to `main`. Tested in Chromium on 
   - Location privacy: the Worker stores and logs nothing (Cloudflare observability off); the app says "Din position används bara för att söka resan och sparas inte." Trafiklab receives the coordinates of each search.
   - The agent pushes directly to `main`.
 
+- **2026-12-08 – Worker address behind the Sweden-only rule:** the owner answered "Q23 ja" in the INFRA session (INFRA F-028): the Worker gets vilse-api.trythis.one behind the Sweden-only rule; the app then does not work abroad or through a VPN/relay with another region. INFRA connects the address after the Worker `vilse` is deployed with `workers_dev = false`, `preview_urls = false` and no routes.
+
 ## Third-party services (GDPR note)
 
 The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobot. The map tiles come from tile.openstreetmap.org (reveals which area is viewed and the IP address), Leaflet from unpkg.com, geo-kit from cdn.jsdelivr.net (IP address). No cookies or local storage. Not legal advice; see https://www.imy.se/.
