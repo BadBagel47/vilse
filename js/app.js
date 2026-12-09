@@ -228,6 +228,40 @@ function badge(v) {
   return `<span class="badge badge--${esc(v.kind)}">${esc(v.label)}</span>`;
 }
 
+// A bar per trip: walks, rides and waits in proportion to their time. The same facts are
+// in the text next to it, so screen readers skip it.
+function timeline(t) {
+  if (!t.timeline.length) return '';
+  const parts = t.timeline.map((p) => {
+    const color = p.type === 'ride' ? `var(--${p.kind}, var(--other))` : '';
+    const text = p.type === 'ride' && p.share >= 0.12 ? esc(p.label) : '';
+    return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${color ? `;background:${color}` : ''}">${text}</span>`;
+  }).join('');
+  return `<span class="timeline" aria-hidden="true">${parts}</span>`;
+}
+
+// UL publishes no link to the ticket screen, so this opens the UL app (Android) or its
+// App Store page (iPhone); the user then taps Biljett → Köp biljett.
+const UL_PLAY = 'https://play.google.com/store/apps/details?id=se.ul.app';
+const UL_APPSTORE = 'https://apps.apple.com/se/app/ul/id885812551';
+const UL_WEB = 'https://www.ul.se/biljetter/sa-har-koper-du-biljett/ul-appen/';
+
+function ulTicketLink() {
+  const ua = navigator.userAgent;
+  if (/Android/i.test(ua)) {
+    return { href: `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=se.ul.app;S.browser_fallback_url=${encodeURIComponent(UL_PLAY)};end`, newTab: false };
+  }
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return { href: UL_APPSTORE, newTab: true };
+  return { href: UL_WEB, newTab: true };
+}
+
+function ticketButton(t) {
+  if (!t.vehicles.some((v) => /^UL$/i.test(v.operator))) return '';
+  const { href, newTab } = ulTicketLink();
+  return `<div class="ticket"><a class="btn btn--ticket" href="${esc(href)}"${newTab ? ' target="_blank" rel="noopener"' : ''}>Köp biljett i UL-appen</a>
+    <p class="trip-meta">I appen: Biljett → Köp biljett.</p></div>`;
+}
+
 function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
@@ -244,7 +278,8 @@ function renderList() {
   const items = state.trips.map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
       <span class="trip-times"><strong>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(t.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
-      <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.transfers)) : ''}</span>
+      ${timeline(t)}
+      <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
     </button></li>`).join('');
   show(`<div class="head"><h2>Resor dit</h2>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -259,13 +294,35 @@ function renderDetail(i) {
       <span class="step-dot"${s.vehicle ? ` style="background:var(--${esc(s.vehicle.kind)}, var(--other))"` : ''}></span>
       <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}</div></li>`).join('');
   show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
-    <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.transfers))}` : ''}</p>
-    <ol class="steps">${steps}</ol>`);
+    <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}</p>
+    ${timeline(t)}
+    <ol class="steps">${steps}</ol>${ticketButton(t)}`);
   drawTrip(t);
 }
 
 // ---------- Route drawing ----------
 const COLORS = { walk: '#6b7280', bus: '#dc2626', train: '#7c3aed', metro: '#2563eb', tram: '#ea580c', boat: '#0891b2', other: '#0f766e', taxi: '#0f766e' };
+
+// A small text tag on the map (line name or transfer time). Not clickable: it only labels.
+function mapTag(latlng, html, cls) {
+  L.marker(latlng, {
+    icon: L.divIcon({ className: `map-tag-anchor ${cls}`, iconSize: [0, 0], html }),
+    interactive: false,
+    keyboard: false,
+  }).addTo(routeLayer);
+}
+
+// The point halfway along a line, measured in metres.
+function midpoint(points) {
+  const d = [0];
+  for (let i = 1; i < points.length; i++) d.push(d[i - 1] + distanceMeters(points[i - 1], points[i]));
+  const half = d[d.length - 1] / 2;
+  const i = Math.max(1, d.findIndex((x) => x >= half));
+  const a = points[i - 1];
+  const b = points[i];
+  const f = d[i] > d[i - 1] ? (half - d[i - 1]) / (d[i] - d[i - 1]) : 0;
+  return [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
+}
 
 function drawTrip(trip) {
   routeLayer.clearLayers();
@@ -284,6 +341,14 @@ function drawTrip(trip) {
         L.circleMarker(p, { radius: 5, color: COLORS[s.kind] || COLORS.other, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
       }
     }
+  }
+  for (const s of trip.shapes) {
+    if (s.walk || !s.label) continue;
+    mapTag(midpoint(s.points), `<span class="map-tag" style="background:${COLORS[s.kind] || COLORS.other}">${esc(s.label)}</span>`, 'map-tag--line');
+  }
+  for (const x of trip.transfers) {
+    if (x.minutes == null) continue;
+    mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">Byte ${x.minutes} min${x.walk ? ', gå' : ''}</span>`, 'map-tag--side');
   }
   fitToTrip(trip);
 }

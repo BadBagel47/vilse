@@ -2,24 +2,16 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: what the owner asked for, most visible first.
+Snapshot 2026-12-09. Run A (D-016) and B (F-017) were run 2026-12-09.
 
-- **A** – strong model, high level – Better view of trip alternatives
-  - D-016 – Timeline bar per alternative in the list, and the transfer time and line names on the map.
-  - Question: which parts? Rec: timeline bar + transfer label + line names on the map; not all alternatives on the map at once (cluttered on a phone).
-- **B** – standard model, medium level – Button to buy a UL ticket
-  - F-017 – "Köp biljett i UL-appen" on UL trips: opens the UL app on Android (or Google Play if missing), the App Store page on iPhone.
-  - Question: worth it even though it cannot open the ticket screen directly? Rec: yes, a small button only on UL trips.
-- **C** – standard model, medium level – Bus colours like the real buses – waits for the colour table (being researched) and agent access to vilse-api
-  - F-015 – Real bus colours for all regions (decided 2026-12-09); the table is shown to the owner before building.
+- **A** – standard model, medium level – Bus colours like the real buses – waits for the owner's approval of the colour table (docs/bus-colours.md) and agent access to vilse-api
+  - F-015 – Real bus colours for all regions (decided 2026-12-09).
 
 ## Features
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
 | F-015 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s): research | Bus colours like the real buses: in Uppsala (UL) city buses are green and regional buses yellow (owner, 2026-12-09). ResRobot has no colour or city/regional field as far as known (`catCode` 7 / "Länstrafik - Buss" for both); likely rule: UL line number 1–99 city (green), 100+ regional (yellow), recognised via `Product.operator`/`operatorCode`. Verify the fields in a real answer first (needs agent access to vilse-api, requested from INFRA). Question: only UL, or other regions' colours too? |
-| D-016 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Better way to show trip alternatives (owner, 2026-12-09: "se tid för bytet på kartan, eller ett bättre sätt att visualisera resealternativ"). Proposal: (1) a timeline bar per alternative in the list (walk, each vehicle in its colour, waits/transfers as gaps, lengths in proportion to time); (2) on the map, a small label at each transfer ("Byte 7 min") and the line name on each vehicle leg; (3) optionally all alternatives on the map at once, faint, the chosen one strong. Design choices for the owner. |
-| F-017 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | "Köp biljett" for UL trips: open the UL app (owner, 2026-12-09). Investigated 2026-12-09: UL publishes no deep link to the ticket screen (no app links/universal links on ul.se, no documented URL scheme); the app is `se.ul.app` (Android) and id885812551 (iOS). Possible: on Android open the app itself (intent with fallback to Google Play), on iPhone the App Store page; the user then taps Biljett → Köp biljett. A direct link to the ticket screen would need UL. |
 | F-009 | Low | Parked | Choose departure time |
 | F-010 | Low | Parked | Search by address |
 | F-011 | Low | Parked | Save favourite places |
@@ -45,3 +37,5 @@ None open.
 | F-008 | Host the app on GitHub Pages | 2026-12-09, tried by the owner on the phone with real trips |
 | F-013 | Worker on vilse-api.trythis.one behind the Sweden-only rule: `workers_dev = false`, `preview_urls = false`, no routes (INFRA connects the address after the first deploy, INFRA F-028), fixed address in `js/config.js`, CORS only `https://badbagel47.github.io`. From INFRA's review 2026-12-08 | 2026-12-09, tried by the owner on the phone with real trips |
 | F-014 | Deploy the Worker with Cloudflare Workers Builds (Git connection, root directory `worker/`, shared build token) instead of GitHub Actions; `TRAFIKLAB_KEY` set by the owner as a Worker secret in Cloudflare; remove `deploy-worker.yml` and the `workflow_run` trigger. Post-deploy check via BadBagel47/trythis-status (ask INFRA). From INFRA's review 2026-12-08 | 2026-12-09, tried by the owner on the phone with real trips |
+| D-016 | Trip alternatives: a timeline bar per trip (walks, rides with line number, waits, in proportion to time) in the list and the detail view; on the map the line name on each ride and "Byte N min" at each transfer (", gå" when you walk between stops). Not all alternatives on the map at once (owner chose the recommendation) | 2026-12-09, tested in Chromium (phone size, sample trips); not yet on the owner's phone |
+| F-017 | "Köp biljett i UL-appen" on trips with a UL leg (`Product.operator` = UL): Android opens the UL app (intent, falls back to Google Play), iPhone the App Store page, computers UL's app page. UL has no link to the ticket screen, so the button says "Biljett → Köp biljett" | 2026-12-09, tested in Chromium with sample data; not yet on the owner's phone or with real UL answers |

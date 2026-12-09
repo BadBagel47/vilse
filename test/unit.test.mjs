@@ -11,11 +11,11 @@ test('parses trips: times, duration, transfers, vehicles', () => {
   assert.equal(a.depTime, '14:01');
   assert.equal(a.arrTime, '14:38');
   assert.equal(a.minutes, 37);
-  assert.equal(a.transfers, 1);
+  assert.equal(a.changes, 1);
   assert.deepEqual(a.vehicles.map((v) => v.label), ['Buss 3', 'Tåg 40']);
   // single Leg object (not array), over midnight, displayNumber
   assert.equal(b.minutes, 25);
-  assert.equal(b.transfers, 0);
+  assert.equal(b.changes, 0);
   assert.equal(b.vehicles[0].label, 'Buss 2');
 });
 
@@ -58,6 +58,30 @@ test('formatting helpers', () => {
   assert.equal(formatDistance(343), '340 m');
   assert.equal(formatDistance(1530), '1,5 km');
   assert.equal(vehicle({ Product: { catCode: '5', num: '17' } }).label, 'Tunnelbana 17');
+});
+
+test('timeline: walks, rides and waits in proportion (D-016)', () => {
+  const [a] = parseResponse(fixture);
+  assert.deepEqual(a.timeline.map((p) => [p.type, p.minutes, p.label]), [
+    ['walk', 4, ''], ['ride', 7, '3'], ['wait', 8, ''], ['ride', 10, '40'], ['walk', 8, ''],
+  ]);
+  assert.ok(Math.abs(a.timeline.reduce((x, p) => x + p.share, 0) - 1) < 1e-9);
+  assert.equal(a.timeline[1].kind, 'bus');
+});
+
+test('transfers: where and how long (D-016)', () => {
+  const [a, b] = parseResponse(fixture);
+  assert.equal(a.transfers.length, 1);
+  assert.equal(a.transfers[0].minutes, 8);
+  assert.equal(a.transfers[0].name, 'Uppsala Centralstation');
+  assert.equal(a.transfers[0].walk, false);
+  assert.deepEqual(b.transfers, []);
+  assert.deepEqual(a.shapes.map((s) => s.label), ['', 'Buss 3', 'Tåg 40', '']);
+});
+
+test('vehicle: operator for the UL ticket button (F-017)', () => {
+  const [a] = parseResponse(fixture);
+  assert.deepEqual(a.vehicles.map((v) => v.operator), ['UL', '']);
 });
 
 // ---------- Worker ----------

@@ -115,7 +115,30 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
 .privacy { margin: 10px 0 0; font-size: .8rem; color: var(--muted); text-align: center; }
 
+/* Timeline bar: one part per walk, ride and wait, in proportion to time */
+.timeline { display: flex; gap: 2px; height: 20px; border-radius: 6px; overflow: hidden; }
+.summary + .timeline { margin: -2px 0 10px; }
+.tl {
+  flex: 0 1 0; min-width: 4px; display: grid; place-items: center; overflow: hidden;
+  color: #fff; font-size: .75rem; font-weight: 700; white-space: nowrap;
+}
+.tl--ride { background: var(--other); }
+.tl--walk { background: repeating-linear-gradient(90deg, var(--walk) 0 4px, transparent 4px 7px); opacity: .7; }
+.tl--wait { background: repeating-linear-gradient(135deg, #e5e7eb 0 4px, #f3f4f6 4px 8px); }
+
+.ticket { display: grid; gap: 6px; justify-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.btn--ticket { text-decoration: none; display: inline-flex; align-items: center; color: var(--accent-dark); border-color: var(--accent); }
+.btn--ticket:active { background: #e6f2f1; }
+
 /* Map markers */
+.map-tag-anchor { position: relative; }
+.map-tag {
+  position: absolute; left: 0; top: 0; transform: translate(-50%, -50%);
+  padding: 2px 7px; border-radius: 6px; white-space: nowrap; font-size: .8rem; font-weight: 700;
+  color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
+}
+.map-tag--side .map-tag { transform: translate(10px, -50%); }
+.map-tag--change { background: #fff; color: var(--text); border-color: var(--muted); }
 .dest-pin svg { width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .leaflet-container { font: inherit; }
 [hidden] { display: none !important; }

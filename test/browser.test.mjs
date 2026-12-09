@@ -33,6 +33,7 @@ let workerMode = 'ok';
 async function newPage() {
   const context = await browser.newContext({
     viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
     geolocation: { latitude: 59.858, longitude: 17.639, accuracy: 8 }, permissions: ['geolocation'], locale: 'sv-SE',
   });
   const page = await context.newPage();
@@ -78,6 +79,9 @@ try {
   assert.match(first, /1 byte/);
   assert.match(first, /Buss 3/);
   assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
+  // D-016: a timeline bar per trip; the bus part carries its line number.
+  assert.equal(await page.locator('.trip').first().locator('.tl').count(), 5);
+  assert.equal(await page.locator('.trip').first().locator('.tl--ride').first().innerText(), '3');
   await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
 
   await page.locator('.trip').first().click();
@@ -87,11 +91,23 @@ try {
     'Gå 340 m till Stora torget (ca 4 min)', 'Ta Buss 3 kl. 14:05 mot Gottsunda',
     'Byt vid Uppsala Centralstation (8 min att byta)', 'Ta Tåg 40 kl. 14:20 mot Tierp', 'Gå 420 m till målet (ca 8 min)',
   ]);
+  // D-016: line names and the transfer time on the map.
+  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['Buss 3', 'Tåg 40', 'Byte 8 min']);
+  // F-017: the trip has a UL bus, so the ticket button shows.
+  assert.equal(await page.locator('.btn--ticket').innerText(), 'Köp biljett i UL-appen');
+  assert.match(await page.locator('.btn--ticket').getAttribute('href'), /^intent:#Intent;.*package=se\.ul\.app;S\.browser_fallback_url=https%3A%2F%2Fplay\.google\.com/);
   const routePaths = await page.locator('.leaflet-overlay-pane path').count();
   assert.ok(routePaths >= 8, `route drawn (${routePaths} paths)`);
   await page.waitForTimeout(800);
   await page.screenshot({ path: new URL('./out/4-detail.png', import.meta.url).pathname });
 
+  await page.locator('[data-action="back"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.equal(await page.locator('.map-tag').count(), 0, 'map tags cleared with the route');
+  // The second trip has no UL leg: no ticket button.
+  await page.locator('.trip').nth(1).click();
+  await page.locator('.steps').waitFor();
+  assert.equal(await page.locator('.btn--ticket').count(), 0);
   await page.locator('[data-action="back"]').click();
   await page.locator('.trip').first().waitFor();
 

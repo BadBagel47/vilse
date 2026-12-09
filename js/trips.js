@@ -59,7 +59,8 @@ export function vehicle(leg) {
   if (!mode) mode = (p.catOutL || '').replace(/^Länstrafik\s*-\s*/i, '').trim() || 'Linje';
   const fromName = /(\S+)\s*$/.exec((p.name || leg.name || '').trim());
   const line = String(p.displayNumber || p.line || p.num || leg.transportNumber || (fromName ? fromName[1] : '') || '').trim();
-  return { mode, line, label: line ? `${mode} ${line}` : mode, kind: MODE_KIND[code] || 'other' };
+  const operator = String(p.operator || '').trim();
+  return { mode, line, label: line ? `${mode} ${line}` : mode, kind: MODE_KIND[code] || 'other', operator };
 }
 
 const point = (o) => (o && Number.isFinite(+o.lat) && Number.isFinite(+o.lon) ? { lat: +o.lat, lon: +o.lon } : null);
@@ -94,11 +95,13 @@ export function parseTrip(trip) {
     dep,
     arr,
     minutes,
-    transfers: Math.max(0, rides.length - 1),
+    changes: Math.max(0, rides.length - 1),
     vehicles: rides.map(vehicle),
     legs,
     steps: buildSteps(legs),
     shapes: buildShapes(legs),
+    timeline: buildTimeline(legs, dep, arr),
+    transfers: buildTransfers(legs),
   };
 }
 
@@ -152,8 +155,57 @@ export function buildShapes(legs) {
     let points = [];
     if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
     if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
-    return { walk, kind: walk ? 'walk' : vehicle(leg).kind, points };
+    const v = walk ? null : vehicle(leg);
+    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', points };
   }).filter((s) => s.points.length >= 2);
+}
+
+/**
+ * Parts of a trip in time order for the timeline bar: walks, rides and the waits between
+ * them, each with its share of the whole trip (0–1).
+ */
+export function buildTimeline(legs, dep, arr) {
+  const total = dep && arr ? (arr - dep) / 60000 : 0;
+  if (!(total > 0)) return [];
+  const parts = [];
+  let cursor = dep;
+  for (const leg of legs) {
+    const start = toDate(leg.Origin?.date, leg.Origin?.time);
+    const end = toDate(leg.Destination?.date, leg.Destination?.time);
+    if (!start || !end) continue;
+    if (start > cursor) parts.push({ type: 'wait', label: '', minutes: Math.round((start - cursor) / 60000) });
+    const walk = isWalk(leg);
+    const v = walk ? null : vehicle(leg);
+    parts.push({
+      type: walk ? 'walk' : 'ride',
+      kind: walk ? 'walk' : v.kind,
+      label: v ? v.line || v.mode : '',
+      title: v ? v.label : 'Gå',
+      minutes: Math.max(0, Math.round((end - start) / 60000)),
+    });
+    if (end > cursor) cursor = end;
+  }
+  if (arr > cursor) parts.push({ type: 'wait', label: '', minutes: Math.round((arr - cursor) / 60000) });
+  const sum = parts.reduce((a, p) => a + p.minutes, 0) || 1;
+  return parts.filter((p) => p.minutes > 0).map((p) => ({ ...p, share: p.minutes / sum }));
+}
+
+/**
+ * Where you change between vehicles: the stop you get off at, and the minutes from
+ * arrival there until the next vehicle leaves (walking between stops included).
+ */
+export function buildTransfers(legs) {
+  const out = [];
+  legs.forEach((leg, i) => {
+    if (isWalk(leg)) return;
+    const nextRide = legs.slice(i + 1).find((l) => !isWalk(l));
+    if (!nextRide) return;
+    const at = point(leg.Destination);
+    if (!at) return;
+    const walked = legs.slice(i + 1, legs.indexOf(nextRide)).some(isWalk);
+    out.push({ point: at, minutes: minutesBetween(leg.Destination, nextRide.Origin), walk: walked, name: leg.Destination?.name || '' });
+  });
+  return out;
 }
 
 /** Sorts ResRobot errors into what the user should see. */

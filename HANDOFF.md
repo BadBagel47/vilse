@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-09:** D-016 (timeline bar, line names and transfer time on the map) and F-017 (UL ticket button) published; owner to try on the phone. Unknown until then: whether real answers carry `Product.operator` = "UL" (else no button shows), whether the Android intent opens the UL app in Brave/Chrome or falls back to Google Play, and whether map tags crowd each other.
 1. Done 2026-12-09: the owner checked a real trip's steps and route (Buss 9 + 10, Uppsala): walk 60 m, both bus legs with stops and times, 7 min transfer, walk 210 m; the route follows the stops (straight lines between them, as ResRobot gives no street geometry). Still open: outdoor use while moving.
 2. Owner: delete the copy of `TRAFIKLAB_KEY` under the Worker's **Build** → Variables and secrets (it was first saved there by mistake, which gave `not_configured`; the runtime secret under Settings → Variables and Secrets is the one that works). Optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
 3. Remove the leftover branch `ccr-0760ec1f-771umt` (nothing missing from `main`) when an agent can delete branches, or with templates/archive-branches.yml from agent-rules.
@@ -33,6 +34,7 @@
 
 - **2026-12-09 – Pages from branch `main`:** the owner chose "Kör A rek" (Q1): keep publishing straight from `main`; the workflow only runs tests (B-002).
 
+- **2026-12-09 – D-016 and F-017 ("Kör A och B rek"):** timeline bar + transfer label + line names on the map, not all alternatives at once; a small UL ticket button only on UL trips.
 - **2026-12-09 – F-015 bus colours, all regions:** the owner chose "Kör A, alla län": buses (and where it applies other vehicles) are drawn in the real colours of each region, e.g. UL city buses green, regional buses yellow. Regions without a clear rule keep today's colour.
 
 ## Third-party services (GDPR note)
