@@ -265,7 +265,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips--lines { max-height: 40dvh; overflow: auto; }
 .chips--groups { margin-bottom: 8px; }
 .group-dot { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--text); }
-.chip:disabled { opacity: .5; }
+.chip[aria-disabled="true"] { opacity: .5; }
 
 /* Timeline bar: one part per walk, ride and wait, in proportion to time */
 .timeline { display: flex; gap: 2px; height: 20px; border-radius: 6px; overflow: hidden; }
