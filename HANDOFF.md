@@ -38,6 +38,7 @@
 
 - **2026-12-09 – D-016 and F-017 ("Kör A och B rek"):** timeline bar + transfer label + line names on the map, not all alternatives at once; a small UL ticket button only on UL trips.
 - **2026-12-09 – F-019 and F-020 ("Kör C och D rek"):** Thunderforest key hidden behind the Worker (tiles cached at Cloudflare); the owner gets a Trafiklab key for GTFS Regional Realtime for the F-020 investigation.
+- **2026-12-09 – F-024 and F-018 ("Kör A och B rek"):** dark mode follows the phone's setting (no switch); the OpenStreetMap tiles are darkened in the browser (no new service); real route lines from ResRobot `poly=1`.
 - **2026-12-09 – "Kör A, B och D rek":** F-021 (automatic new search), F-022 (a "Koordinater" button in the panel), B-003 + F-015 (colours and rules as in the proof sheet; per-region colours verified against real answers once the agent has access). Owner: use the Fable model where useful.
 - **2026-12-09 – F-021 "at the stop":** owner: "80 m är lite långt. Ta 40 m. Men ha GPSens noggrannhet i åtanke." Rule: missed only when distance to the stop minus GPS accuracy is over 40 m; accuracy worse than about 100 m → wait for a better fix. New search runs automatically with a short notice ("Q2: rek").
 - **2026-12-09 – F-015 bus colours, all regions:** the owner chose "Kör A, alla län": buses (and where it applies other vehicles) are drawn in the real colours of each region, e.g. UL city buses green, regional buses yellow. Regions without a clear rule keep today's colour.

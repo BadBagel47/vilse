@@ -9,8 +9,9 @@ const ERROR_CODE = /^[A-Za-z0-9_.-]{1,40}$/;
 const COORDS = {
   originCoordLat: 90, originCoordLong: 180, destCoordLat: 90, destCoordLong: 180,
 };
-// Fixed upstream options: depart now, three trips, stops along the way for drawing.
-const FIXED = { format: 'json', lang: 'sv', numF: '3', passlist: '1' };
+// Fixed upstream options: depart now, three trips, stops along the way and the route line
+// for drawing (F-018).
+const FIXED = { format: 'json', lang: 'sv', numF: '3', passlist: '1', poly: '1' };
 
 export const isAllowedOrigin = (origin) => !!origin && ALLOWED_ORIGINS.includes(origin);
 
