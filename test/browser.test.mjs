@@ -97,16 +97,40 @@ try {
   assert.equal(await page.locator('.trip').count(), 2);
   assert.ok(await page.locator('.dest-pin').isVisible());
   const first = await page.locator('.trip').first().innerText();
-  assert.match(first, /14:01 → 14:38/);
-  assert.match(first, /37 min/);
+  // F-042: by default the vehicles' own times (Buss 3 14:05 → Tåg 40 14:30).
+  assert.match(first, /14:05 → 14:30/);
+  assert.match(first, /25 min/);
   assert.match(first, /1 byte/);
   assert.match(first, /Buss\s*3/);
   assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
   // D-016: a timeline bar per trip; the bus part carries its line number.
-  assert.equal(await page.locator('.trip').first().locator('.tl').count(), 5);
+  assert.equal(await page.locator('.trip').first().locator('.tl').count(), 3, 'ride, wait, ride');
   // F-038: an icon in the ride part, the number is in the badge above.
   assert.equal(await page.locator('.trip').first().locator('.tl--ride .mode-icon').count(), 2);
   await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
+  // F-042: "Räkna med gångtid" shows door to door, and is kept on the phone.
+  await page.locator('[data-action="walk"]').click();
+  assert.match(await page.locator('.trip').first().innerText(), /14:01 → 14:38[\s\S]*37 min/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.walk')), '1');
+  await page.locator('[data-action="walk"]').click();
+  assert.match(await page.locator('.trip').first().innerText(), /14:05 → 14:30/);
+  // D-034: "Tider" shows when each ride leaves and arrives under the bar, kept on the phone.
+  await page.locator('[data-action="times"]').click();
+  assert.deepEqual((await page.locator('.trip').first().locator('.ticks span').allInnerTexts()), ['14:05', '14:12', '14:20', '14:30']);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.times')), '1');
+  await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
+  // F-037: the recommended trip (fewest changes within 5 min of the fastest) and the chips.
+  assert.equal(await page.locator('.trip').nth(1).locator('.rec-label').count(), 1);
+  let tripUrl37 = '';
+  const watch37 = (r) => { if (r.url().startsWith(`${WORKER}/trip`)) tripUrl37 = r.url(); };
+  page.on('request', watch37);
+  await page.locator('[data-changes="0"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(tripUrl37, /maxChange=0/);
+  assert.equal(await page.locator('[data-changes="0"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-changes=""]').click();
+  await page.locator('.trip').first().waitFor();
+  page.off('request', watch37);
 
   await page.locator('.trip').first().click();
   await page.locator('.steps').waitFor();
@@ -247,7 +271,7 @@ try {
   await page.locator('.timeform select[name="minute"]').selectOption('30');
   await page.locator('.timeform button[type="submit"]').click();
   await page.locator('.trip').first().waitFor();
-  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
+  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A40&searchForArrival=1/);
   assert.equal(await page.locator('[data-action="time"]').innerText(), 'Framme i morgon 07:30');
 
   // F-027: save it as a recurring trip, then use it from the list.
@@ -268,7 +292,7 @@ try {
   await page.screenshot({ path: new URL('./out/10-saved.png', import.meta.url).pathname });
   await page.locator('[data-saved]').click();
   await page.locator('.trip').first().waitFor();
-  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
+  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A40&searchForArrival=1/);
   // Edit and delete.
   await page.locator('[data-action="close"]').first().click();
   await page.locator('[data-action="saved"]').click();
@@ -294,6 +318,42 @@ try {
   await page.locator('[data-action="more"]').click();
   await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
   paging = false;
+
+  // F-039: with the alert on, one stop before getting off it speaks (and chimes).
+  const pa = await newPage();
+  await start(pa);
+  const ba = await pa.locator('#map').boundingBox();
+  await pa.mouse.click(ba.x + ba.width / 2, ba.y + 80);
+  await pa.locator('.trip').first().click();
+  await pa.locator('[data-action="live"]').click();
+  await pa.locator('input[name="alert-live"]').check();
+  await pa.evaluate(() => { window.__spoken = ''; window.speechSynthesis.speak = (u) => { window.__spoken = u.text; }; });
+  await pa.context().setGeolocation({ latitude: 59.8583, longitude: 17.6430, accuracy: 8 });
+  await pa.clock.fastForward('13:00');
+  await pa.clock.runFor(16000);
+  await pa.waitForFunction(() => window.__spoken, null, { timeout: 5000 });
+  assert.equal(await pa.evaluate(() => window.__spoken), 'Nästa hållplats: Uppsala Centralstation. Dags att gå av.');
+  assert.equal(await pa.locator('.live-title').innerText(), 'Kliv av vid nästa hållplats');
+  await pa.screenshot({ path: new URL('./out/15-alert.png', import.meta.url).pathname });
+
+  // F-041: double tap and drag down zooms in, without setting a destination.
+  const gz = await newPage();
+  await start(gz);
+  const zoomOf = () => gz.evaluate(() => document.querySelector('.leaflet-tile-container')?.style.transform || '');
+  const z0 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
+  const box2 = await gz.locator('#map').boundingBox();
+  const cx = box2.x + box2.width / 2; const cy = box2.y + 200;
+  await gz.evaluate(([x, y]) => {
+    const el = document.querySelector('#map');
+    const t = (yy) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: yy })];
+    const fire = (type, yy) => el.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : t(yy), changedTouches: t(yy), bubbles: true, cancelable: true }));
+    fire('touchstart', y); fire('touchend', y);
+    fire('touchstart', y); fire('touchmove', y + 60); fire('touchmove', y + 120); fire('touchend', y + 120);
+  }, [cx, cy]);
+  await gz.waitForTimeout(400);
+  const z1 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
+  assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
+  assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
 
   // Too close: tap right on the position.
   const page2 = await newPage();

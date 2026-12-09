@@ -150,7 +150,20 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .saved-item .result { flex: 1; }
 .saved-item--past .result-name { color: var(--muted); }
 .more { display: flex; justify-content: center; margin-top: 10px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.trip--match { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.trip-flags { display: flex; gap: 8px; flex-wrap: wrap; }
+.rec-label { font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
+.rec-label::before { content: "★ "; }
+.chips--changes { margin-bottom: 8px; flex-wrap: nowrap; }
+.match-label { justify-self: start; font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
+.btn--toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn--toggle[aria-pressed="true"] .mode-icon { color: #fff; }
+.more--top { margin: 0 0 8px; }
+.toolbar, .chips--changes { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.toolbar::-webkit-scrollbar, .chips--changes::-webkit-scrollbar { display: none; }
+.toolbar > *, .chips--changes > * { flex: none; }
+.toolbar { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0 0 8px; }
+.scrolls-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
 .btn-icon { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
 .btn--danger { color: var(--error); border-color: var(--error); }
 .choices { border: 0; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
@@ -217,6 +230,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .alts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .alt { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .alt .badges { margin-top: 4px; }
+.live-switches { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 4px; }
 .vt-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .vt-item { display: grid; grid-template-columns: 3.2em 22px minmax(0, 1fr); gap: 8px; padding: 6px 0; align-items: start; }
 .vt-item time { font-variant-numeric: tabular-nums; font-weight: 700; padding-top: 2px; }
@@ -250,6 +264,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tl {
   flex: 0 1 0; min-width: 4px; display: grid; place-items: center; overflow: hidden; font-size: .75rem; font-weight: 700; white-space: nowrap;
 }
+.ticks { position: relative; display: block; height: 14px; font-size: .75rem; color: var(--muted); font-variant-numeric: tabular-nums; margin-top: -2px; }
+.ticks span { position: absolute; top: 0; white-space: nowrap; }
 .tl--ride { background: var(--other); }
 .tl--walk { background: repeating-linear-gradient(90deg, var(--walk) 0 4px, transparent 4px 7px); opacity: .7; }
 .tl--wait { background: repeating-linear-gradient(135deg, var(--wait-a) 0 4px, var(--wait-b) 4px 8px); }
@@ -268,6 +284,18 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .map-tag--side .map-tag { transform: translate(10px, -50%); }
 .map-tag--change { background: var(--surface); color: var(--text); border-color: var(--muted); }
+/* Buses live (F-020): the line's tag with a pulsing dot, an arrow for the heading. */
+.bus-live .map-tag { border-radius: 999px; }
+.live-dot { width: 7px; height: 7px; margin-left: .35em; border-radius: 50%; background: currentColor; animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.bus-arrow { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; pointer-events: none; }
+.bus-arrow::before {
+  content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+  border: 7px solid transparent; border-top: 0; border-bottom: 11px solid #1b1f24;
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
+}
+:root.theme-dark .bus-arrow::before { border-bottom-color: #fff; filter: drop-shadow(0 0 1.5px #000); }
 .peek-pin svg { width: 28px; height: 36px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .dest-pin svg { width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .leaflet-container { font: inherit; }
@@ -298,6 +326,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-dark #panel { box-shadow: 0 -6px 24px rgba(0, 0, 0, .5); }
 /* OpenStreetMap has no dark map: turn its tiles dark in the browser. Lines and markers on top keep their colours. */
 .theme-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7); }
+/* Thunderforest has its own dark map (F-019). */
+.theme-dark.map-tf .leaflet-tile-pane { filter: none; }
 .theme-dark .leaflet-container .leaflet-control-attribution { background: rgba(22, 25, 30, .85); color: var(--muted); }
 .theme-dark .leaflet-container .leaflet-control-attribution a { color: var(--accent-ink); }
 .theme-dark .tl--walk { opacity: .9; }

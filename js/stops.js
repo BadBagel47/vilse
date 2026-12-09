@@ -14,9 +14,14 @@ export function kindOfRouteType(t) {
   return 'other';
 }
 
-/** Data files → { stations: [{ id, name, lat, lon, lines: [index] }], lines: [{ name, kind }] }. */
+/**
+ * Data files → { stations: [{ id, name, lat, lon, lines: [index] }], lines: [{ name, kind, file }] }.
+ * `file` names the line's route under shapes/ ('' when there is none).
+ */
 export function readTransit(stationsJson, linesJson) {
-  const lines = (linesJson?.l || []).map(([name, type]) => ({ name: String(name), kind: kindOfRouteType(type) }));
+  const lines = (linesJson?.l || []).map(([name, type, file]) => ({
+    name: String(name), kind: kindOfRouteType(type), file: /^[A-Za-z0-9_-]{1,48}$/.test(file || '') ? file : '',
+  }));
   const stations = (stationsJson?.s || []).map(([id, name, lat, lon, ls]) => ({ id, name, lat, lon, lines: ls }));
   return { stations, lines };
 }

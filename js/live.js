@@ -82,7 +82,9 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
     const sub = `${v.label}${part.direction ? ` mot ${part.direction}` : ''} · ${part.to.name} kl. ${hhmm(part.end)}`;
     if (part.stops.length < 2) {
       // No stop list: name the stop instead of counting.
-      return { ...base, phase: 'ride', title: `Kliv av vid ${part.to.name}`, sub, tone: '', current: i };
+      // Without stops, "next stop" is only known in the last couple of minutes.
+      const soon = part.end - now < 120000;
+      return { ...base, phase: 'ride', title: `Kliv av vid ${part.to.name}`, sub, tone: '', current: i, left: soon ? 1 : 2, alight: part.to.name };
     }
     // On board: count from the last stop passed (by position), else by the clock.
     const stops = part.stops;
@@ -99,7 +101,7 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
     }
     const left = Math.max(0, stops.length - 1 - passed);
     const title = left > 1 ? `Kliv av om ${left} hållplatser` : left === 1 ? 'Kliv av vid nästa hållplats' : 'Kliv av här';
-    return { ...base, phase: 'ride', title, sub, tone: '', current: i };
+    return { ...base, phase: 'ride', title, sub, tone: '', current: i, left, alight: part.to.name };
   }
 
   if (!nextRide) {

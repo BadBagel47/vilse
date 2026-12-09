@@ -106,7 +106,21 @@ export function parseTrip(trip) {
   const arr = toDate(last.date, last.time);
   const rides = legs.filter((l) => !isWalk(l));
   const minutes = dep && arr ? Math.round((arr - dep) / 60000) : isoMinutes(trip.duration);
+  // The vehicles' own times, from the first boarding to the last alighting (F-042).
+  const firstRide = rides[0];
+  const lastRide = rides[rides.length - 1];
+  const vehDep = firstRide ? departure(firstRide.Origin) : dep;
+  const vehArr = lastRide ? departure(lastRide.Destination) : arr;
+  const inner = firstRide ? legs.slice(legs.indexOf(firstRide), legs.indexOf(lastRide) + 1) : legs;
   return {
+    vehicleTimes: {
+      dep: vehDep,
+      arr: vehArr,
+      depTime: firstRide ? hhmm(firstRide.Origin?.rtTime || firstRide.Origin?.time) : hhmm(first.time),
+      arrTime: lastRide ? hhmm(lastRide.Destination?.rtTime || lastRide.Destination?.time) : hhmm(last.time),
+      minutes: vehDep && vehArr ? Math.round((vehArr - vehDep) / 60000) : null,
+      timeline: buildTimeline(inner, vehDep, vehArr),
+    },
     depTime: hhmm(first.time),
     arrTime: hhmm(last.time),
     depDate: first.date,
@@ -214,7 +228,7 @@ export function buildShapes(legs) {
     if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
     if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
     const v = walk ? null : vehicle(leg);
-    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', line: v ? v.line : '', color: v ? v.color : null, bg: v ? v.bg : null, text: v ? v.text : null, points };
+    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', line: v ? v.line : '', operator: v ? v.operator : '', color: v ? v.color : null, bg: v ? v.bg : null, text: v ? v.text : null, points };
   }).filter((s) => s.points.length >= 2);
 }
 
@@ -312,6 +326,8 @@ export function buildTimeline(legs, dep, arr) {
       text: v ? v.text : null,
       label: v ? v.line || v.mode : '',
       title: v ? v.label : 'Gå',
+      from: hhmm(leg.Origin?.rtTime || leg.Origin?.time),
+      to: hhmm(leg.Destination?.rtTime || leg.Destination?.time),
       minutes: Math.max(0, Math.round((end - start) / 60000)),
     });
     if (end > cursor) cursor = end;

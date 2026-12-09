@@ -65,3 +65,79 @@ export function getStopChoice() {
 export function setStopChoice(choice) {
   return write('stops', { show: !!choice.show, lines: [...choice.lines] });
 }
+
+/** "Räkna med gångtid" (F-042): false (the default) = the vehicles' own times. */
+export function getWalkTimes() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'walk') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setWalkTimes(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'walk', '1');
+    else window.localStorage.removeItem(PREFIX + 'walk');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** "Tider" in the list of trips (D-034): off by default. */
+export function getShowTimes() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'times') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setShowTimes(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'times', '1');
+    else window.localStorage.removeItem(PREFIX + 'times');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** "Säg till när det är dags att gå av" (F-039): off by default. */
+export function getAlertOn() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'alert') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setAlertOn(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'alert', '1');
+    else window.localStorage.removeItem(PREFIX + 'alert');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The map (F-019): 'osm' (default) or 'transport' (Thunderforest Transport). */
+export function getMapStyle() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'map') === 'transport' ? 'transport' : 'osm';
+  } catch {
+    return 'osm';
+  }
+}
+
+export function setMapStyle(style) {
+  try {
+    if (style === 'transport') window.localStorage.setItem(PREFIX + 'map', 'transport');
+    else window.localStorage.removeItem(PREFIX + 'map');
+    return true;
+  } catch {
+    return false;
+  }
+}

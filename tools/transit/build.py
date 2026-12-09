@@ -3,11 +3,17 @@
 Output under data/transit/<operator>/:
   stations.json  {"v":1, "s": [[id, name, lat, lon, [line indexes]], ...]}
   lines.json     {"v":1, "l": [[short name, route_type], ...]}
+  shapes/<file>.json  per line: {"v":1, "line": name, "d": [{"dir": 0|1, "p": [lat, lon, dlat, dlon, ...]}]}
+                 the route shapes in each direction that at least a tenth of the trips use
+                 (at most four), simplified to about 4 m and in 1e-5 degrees (delta-coded);
+                 lines.json's third field names the file ("" when the line has none).
+  trips/<file>.json   per line: {"v":1, "t": [[trip ids, direction 0], [trip ids, direction 1]]}
+                 to find the line of a bus in GTFS Realtime, which gives only the trip (F-020).
 A station is a GTFS stop with location_type 1 (its platforms are merged into it). Lines are
 those whose trips stop at any of its platforms. Sorted output, so the same data gives the
 same files. Data from Trafiklab GTFS Regional (Samtrafiken), CC0 1.0.
 """
-import csv, io, json, os, re, sys, zipfile
+import collections, csv, io, json, math, os, re, shutil, sys, zipfile
 
 def rows(z, name):
     with z.open(name) as f:
@@ -20,7 +26,8 @@ def clean(name):
 def main(zpath, out):
     z = zipfile.ZipFile(zpath)
     routes = {r['route_id']: (r['route_short_name'] or r['route_long_name'] or '?', int(r.get('route_type') or 3)) for r in rows(z, 'routes.txt')}
-    trip_route = {t['trip_id']: t['route_id'] for t in rows(z, 'trips.txt')}
+    trips = list(rows(z, 'trips.txt'))
+    trip_route = {t['trip_id']: t['route_id'] for t in trips}
     stops = list(rows(z, 'stops.txt'))
     by_id = {s['stop_id']: s for s in stops}
     # A platform belongs to its parent station when that station exists; else it is its own.
@@ -65,11 +72,106 @@ def main(zpath, out):
             continue
         out_s.append([sid, clean(s['stop_name']), round(c[0], 6), round(c[1], 6), sorted({index[name] for name, _ in served[sid]})])
     os.makedirs(out, exist_ok=True)
+    files = write_shapes(z, trips, routes, names, os.path.join(out, 'shapes'))
+    write_trips(trips, routes, files, os.path.join(out, 'trips'))
+    lines = [(n, kind[n], files.get(n, '')) for n in names]
+    try:
+        days = sorted(r['date'] for r in rows(z, 'calendar_dates.txt'))
+        print(f'service dates {days[0]}..{days[-1]}' if days else 'no calendar_dates')
+    except KeyError:
+        print('no calendar_dates.txt')
     with open(os.path.join(out, 'stations.json'), 'w') as f:
         json.dump({'v': 1, 's': out_s}, f, ensure_ascii=False, separators=(',', ':'))
     with open(os.path.join(out, 'lines.json'), 'w') as f:
         json.dump({'v': 1, 'l': [list(l) for l in lines]}, f, ensure_ascii=False, separators=(',', ':'))
     print(f'stations {len(out_s)}, lines {len(lines)}')
+
+def simplify(pts, tol_m=4.0):
+    """Douglas–Peucker on a flat local projection, in metres."""
+    if len(pts) < 3:
+        return pts
+    k = math.cos(math.radians(pts[0][0]))
+    xy = [((p[1]) * 111320 * k, p[0] * 110540) for p in pts]
+    keep = [False] * len(pts)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(pts) - 1)]
+    while stack:
+        a, b = stack.pop()
+        ax, ay = xy[a]; bx, by = xy[b]
+        dx, dy = bx - ax, by - ay
+        l2 = dx * dx + dy * dy
+        best, idx = -1, -1
+        for i in range(a + 1, b):
+            px, py = xy[i]
+            t = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) if l2 else 0
+            d = math.hypot(px - ax - t * dx, py - ay - t * dy)
+            if d > best:
+                best, idx = d, i
+        if best > tol_m:
+            keep[idx] = True
+            stack += [(a, idx), (idx, b)]
+    return [p for p, k2 in zip(pts, keep) if k2]
+
+def file_name(name):
+    safe = re.sub(r'[^A-Za-z0-9_-]', '_', name)[:40]
+    return safe or 'line'
+
+def write_shapes(z, trips, routes, names, out):
+    """The shapes most trips use, per line and direction, simplified."""
+    use = collections.Counter()
+    for t in trips:
+        if t.get('shape_id') and t['route_id'] in routes:
+            use[(routes[t['route_id']][0], t.get('direction_id') or '0', t['shape_id'])] += 1
+    total = collections.Counter()
+    for (line, d, _), n in use.items():
+        total[(line, d)] += n
+    chosen = collections.defaultdict(list)
+    for (line, d, sid), n in sorted(use.items(), key=lambda x: (-x[1], x[0])):
+        if len(chosen[(line, d)]) < 4 and (not chosen[(line, d)] or n * 10 >= total[(line, d)]):
+            chosen[(line, d)].append(sid)
+    wanted = {sid for v in chosen.values() for sid in v}
+    shutil.rmtree(out, ignore_errors=True)  # no files left from lines that are gone
+    pts = collections.defaultdict(list)
+    for r in rows(z, 'shapes.txt'):
+        if r['shape_id'] in wanted:
+            pts[r['shape_id']].append((int(r['shape_pt_sequence']), float(r['shape_pt_lat']), float(r['shape_pt_lon'])))
+    os.makedirs(out, exist_ok=True)
+    files, used = {}, set()
+    for line in names:
+        dirs = []
+        for d, sid in [(d, sid) for d in ('0', '1') for sid in chosen.get((line, d), [])]:
+            if not pts.get(sid):
+                continue
+            seq = [(la, lo) for _, la, lo in sorted(pts[sid])]
+            flat, prev = [], None
+            for la, lo in simplify(seq):
+                q = (round(la * 100000), round(lo * 100000))
+                flat.extend(q if prev is None else (q[0] - prev[0], q[1] - prev[1]))
+                prev = q
+            dirs.append({'dir': int(d), 'p': flat})
+        if not dirs:
+            continue
+        fname = file_name(line)
+        while fname in used:
+            fname += '_'
+        used.add(fname)
+        with open(os.path.join(out, f'{fname}.json'), 'w') as f:
+            json.dump({'v': 1, 'line': line, 'd': dirs}, f, separators=(',', ':'))
+        files[line] = fname
+    return files
+
+def write_trips(trips, routes, files, out):
+    """The trip ids of each line, by direction."""
+    by = collections.defaultdict(lambda: ([], []))
+    for t in trips:
+        r = routes.get(t['route_id'])
+        if r and r[0] in files:
+            by[r[0]][1 if t.get('direction_id') == '1' else 0].append(t['trip_id'])
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    for line, ids in by.items():
+        with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:
+            json.dump({'v': 1, 't': [sorted(set(ids[0])), sorted(set(ids[1]))]}, f, separators=(',', ':'))
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2])

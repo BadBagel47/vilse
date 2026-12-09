@@ -6,8 +6,10 @@ import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
 import { icon } from './icons.js';
 import { liveStatus, alternatives } from './live.js';
+import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster } from './stops.js';
-import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice } from './store.js';
+import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
+import { getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -35,9 +37,9 @@ function applyTheme() {
 applyTheme();
 
 // ---------- Map ----------
-const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([62.0, 15.0], 5);
+const map = L.map('map', { zoomControl: false, attributionControl: false, doubleClickZoom: false }).setView([62.0, 15.0], 5);
 L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
@@ -48,8 +50,10 @@ new ResizeObserver(() => {
 }).observe(panel);
 
 const meLayer = L.layerGroup().addTo(map);
+const linesLayer = L.layerGroup().addTo(map);
 const stopsLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
+const vehiclesLayer = L.layerGroup().addTo(map);
 let meDot = null;
 let meRing = null;
 let destMarker = null;
@@ -102,6 +106,7 @@ kit.subscribe(() => {
     showMe(location.fix);
     if (state.pending && state.dest) search();
     checkMissed();
+    if (state.live) checkAlert();
     if (state.live && Date.now() - lastLiveRender > 3000 && content.querySelector('.live')) renderLive();
   }
   if (!location.fix && (location.status === 'denied' || location.status === 'blocked' || location.status === 'unsupported' || location.status === 'insecure') && state.pending) {
@@ -132,6 +137,7 @@ locateBtn.addEventListener('click', () => {
 // ---------- Destination ----------
 function setDest(dest, label = '', notice = null) {
   clearPeek();
+  state.maxChange = null; // a new place starts with all trips
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
@@ -139,16 +145,85 @@ function setDest(dest, label = '', notice = null) {
   search({ notice });
 }
 
+// A tap sets the destination after a short wait (Q28), so that a double tap (zoom in) or
+// double tap and drag (zoom with one finger, F-041) does not set one too.
+const TAP_WAIT_MS = 250;
+let tapTimer = null;
+let lastGestureAt = 0;
 map.on('click', (e) => {
-  state.when = null;
-  setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
+  clearTimeout(tapTimer);
+  if (Date.now() - lastGestureAt < 400) return;
+  tapTimer = setTimeout(() => {
+    state.when = null;
+    setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
+  }, TAP_WAIT_MS);
 });
+// Mouse double click: zoom in (Leaflet's own is off, the touch gesture below handles fingers).
+map.on('dblclick', (e) => {
+  clearTimeout(tapTimer);
+  if (Date.now() - lastGestureAt < 600) return;
+  map.setZoomAround(e.containerPoint, map.getZoom() + 1);
+});
+
+// ---------- One-finger zoom (F-041) ----------
+window.__vilseZoom = () => map.getZoom(); // read by the browser test
+// Double tap and hold, then drag down to zoom in and up to zoom out, around the finger, as
+// in Google Maps. A double tap without dragging zooms in one step.
+{
+  const el = map.getContainer();
+  let lastTap = null; // { t, x, y } of the last single-finger tap
+  let g = null;       // the running gesture
+  const pt = (e) => ({ x: e.touches[0].clientX, y: e.touches[0].clientY });
+  el.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { if (g) stop(false); return; } // a second finger: Leaflet's pinch
+    const p = pt(e);
+    const now = Date.now();
+    if (lastTap && now - lastTap.t < 300 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40) {
+      const rect = el.getBoundingClientRect();
+      g = { y: p.y, zoom: map.getZoom(), at: L.point(p.x - rect.left, p.y - rect.top), moved: false };
+      map.options.zoomSnap = 0; // smooth while the finger moves, whole steps again after
+      clearTimeout(tapTimer);
+      map.dragging.disable();
+      e.preventDefault();
+      e.stopPropagation();
+      lastTap = null;
+      return;
+    }
+    lastTap = { t: now, x: p.x, y: p.y };
+  }, { passive: false, capture: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!g) return;
+    const dy = pt(e).y - g.y;
+    if (Math.abs(dy) > 8) g.moved = true;
+    if (g.moved) {
+      const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), g.zoom + dy / 120));
+      map.setZoomAround(g.at, z, { animate: false });
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }, { passive: false, capture: true });
+  // Ends the gesture: a tap without dragging zooms in one step; the zoom ends on a whole
+  // step so the map tiles stay sharp.
+  function stop(zoomIn) {
+    const { at, moved, zoom } = g;
+    g = null;
+    map.options.zoomSnap = 1;
+    if (!moved && zoomIn) map.setZoomAround(at, Math.min(map.getMaxZoom(), zoom + 1));
+    else map.setZoomAround(at, Math.round(map.getZoom()));
+    lastGestureAt = Date.now();
+    clearTimeout(tapTimer);
+    map.dragging.enable();
+  }
+  el.addEventListener('touchend', (e) => { if (g) { stop(true); e.preventDefault(); } }, { capture: true });
+  el.addEventListener('touchcancel', () => { if (g) stop(false); }, { capture: true });
+}
 
 function clearAll() {
   state.request++;
   state.dest = null;
   state.destLabel = '';
   state.when = null;
+  state.maxChange = null;
   state.trips = null;
   state.selected = null;
   state.pending = false;
@@ -189,7 +264,8 @@ async function search({ notice = null } = {}) {
     if (id !== state.request) return;
     state.trips = mergeTrips([], first.trips);
     state.next = first.next;
-    state.shown = Math.min(PAGE, state.trips.length);
+    state.earlier = state.when ? first.prev : null;
+    state.shown = state.trips.length;
     renderList();
     fitToTrip(null);
     // ResRobot gives at most six per call: fetch the next page in the background to show about ten (F-029).
@@ -216,6 +292,17 @@ function tripUrl(context, from = state.from) {
     url.searchParams.set('time', state.when.time);
     if (state.when.mode === 'arr') url.searchParams.set('searchForArrival', '1');
   }
+  if (state.when) {
+    // Off: the chosen time is the vehicle's (F-042, Q30), so ask a little wider and let
+    // the list mark the trip that fits; on: door to door, as ResRobot counts.
+    if (!walkTimes) {
+      const shifted = shiftTime(state.when.date, state.when.time, state.when.mode === 'arr' ? 10 : -10);
+      url.searchParams.set('date', shifted.date);
+      url.searchParams.set('time', shifted.time);
+    }
+    if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
+  }
+  if (state.maxChange != null) url.searchParams.set('maxChange', String(state.maxChange));
   if (context) url.searchParams.set('context', context);
   return url;
 }
@@ -226,8 +313,8 @@ async function fetchTrips(context) {
   const body = await res.json().catch(() => null);
   if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
-  const next = state.when?.mode === 'arr' ? body.scrB : body.scrF;
-  return { trips: parseResponse(body, 100), next: typeof next === 'string' && next ? next : null };
+  const tok = (v) => (typeof v === 'string' && v ? v : null);
+  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB) };
 }
 
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
@@ -237,7 +324,7 @@ async function fillUp(id) {
   const before = state.trips.length;
   state.trips = mergeTrips(state.trips, more.trips);
   state.next = state.trips.length > before ? more.next : null;
-  state.shown = Math.min(PAGE, state.trips.length);
+  state.shown = state.trips.length;
   renderList();
 }
 
@@ -245,21 +332,45 @@ const listShown = () => !!content.querySelector('ul.trips') && state.selected ==
 
 const tripKey = (t) => `${t.depDate} ${t.depTime}|${t.arrTime}|${t.vehicles.map((v) => v.label).join(',')}`;
 
-// Joined without duplicates, in time order; for "arrive by" the latest first, since those
-// arrive closest to the chosen time and "Visa fler" adds earlier ones below.
+// Joined without duplicates, in time order (earliest first; the trip that fits a chosen
+// time is marked, F-036).
 function mergeTrips(a, b) {
   const seen = new Set(a.map(tripKey));
   const out = [...a, ...b.filter((t) => !seen.has(tripKey(t)))];
-  out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
-  return state.when?.mode === 'arr' ? out.reverse() : out;
+  return out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
+}
+
+// "YYYY-MM-DD", "HH:MM" plus minutes, as Swedish date and time.
+function shiftTime(date, time, minutes) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d, hh, mm + minutes));
+  return { date: t.toISOString().slice(0, 10), time: t.toISOString().slice(11, 16) };
+}
+
+// "Visa tidigare": one page of earlier trips, put first.
+async function loadEarlier(button) {
+  const id = state.request;
+  button.disabled = true;
+  button.textContent = 'Hämtar…';
+  try {
+    const more = await fetchTrips(state.earlier);
+    if (id !== state.request || !listShown()) return;
+    const before = state.trips.length;
+    state.trips = mergeTrips(state.trips, more.trips);
+    state.earlier = state.trips.length > before ? more.prev : null;
+  } catch (err) {
+    if (id !== state.request) return;
+    if (err?.type === 'noTrip') state.earlier = null;
+    else state.notice = 'Kunde inte hämta tidigare resor just nu. Försök igen.';
+  }
+  state.shown = state.trips.length;
+  if (listShown()) renderList();
 }
 
 async function loadMore(button) {
   const id = state.request;
-  if (state.trips.length >= state.shown + PAGE || !state.next) {
-    state.shown = Math.min(state.trips.length, state.shown + PAGE);
-    return renderList();
-  }
+  if (!state.next) return renderList();
   button.disabled = true;
   button.textContent = 'Hämtar fler…';
   let list = state.trips;
@@ -281,7 +392,7 @@ async function loadMore(button) {
   if (id !== state.request || !listShown()) return;
   state.trips = list;
   state.next = next;
-  state.shown = Math.min(list.length, state.shown + PAGE);
+  state.shown = list.length;
   state.notice = failed ? 'Kunde inte hämta fler resor just nu. Försök igen.' : state.notice;
   renderList();
 }
@@ -313,6 +424,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   checkMissed();
   if (state.live && content.querySelector('.live')) renderLive(); // fresh text right after unlocking
+  updateVehicles();
 });
 
 // ---------- Rendering ----------
@@ -323,13 +435,21 @@ function show(html, { keep = false } = {}) {
   const top = panel.scrollTop;
   const a = document.activeElement;
   const focusKey = keep && a && content.contains(a)
-    ? ['data-action', 'data-alt', 'data-board-line', 'data-board-all', 'data-line-name', 'data-lines-all', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
+    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-line-name', 'data-lines-all', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
+      || (a.name ? `[name="${CSS.escape(a.name)}"]${a.type === 'radio' ? `[value="${CSS.escape(a.value)}"]` : ''}` : null))
     : null;
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
   panel.scrollTop = keep ? top : 0;
   if (focusKey) content.querySelector(focusKey)?.focus();
+  setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
+  // A row of buttons wider than the screen fades at the edge, so the rest can be found.
+  for (const row of content.querySelectorAll('.toolbar, .chips--changes')) {
+    const fade = () => row.classList.toggle('scrolls-more', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
+    fade();
+    row.addEventListener('scroll', fade, { passive: true });
+  }
 }
 
 // Says changed text to screen readers once, instead of the whole panel being a live region.
@@ -378,14 +498,19 @@ function renderError(err) {
     server: ['Reseplaneraren svarade med ett fel', 'Försök igen om en stund.'],
   };
   const [title, text] = texts[type] || texts.server;
+  if (type === 'noTrip' && state.maxChange != null) {
+    // The change filter (F-037) found nothing: say so, and offer all trips.
+    return renderMessage({ title, text: state.maxChange === 0 ? 'Det finns ingen resa utan byten dit just nu.' : 'Det finns ingen resa med högst ett byte dit just nu.', retry: false,
+      extra: '<div class="actions"><button class="btn btn--primary" type="button" data-changes="">Visa alla resor</button></div>' });
+  }
   renderMessage({ error: type !== 'noTrip' && type !== 'tooClose', title, text, code: err?.code, retry: type !== 'tooClose' });
 }
 
-function renderMessage({ error = false, title, text, code, retry = true }) {
+function renderMessage({ error = false, title, text, code, retry = true, extra = '' }) {
   announce(title);
   show(`<div class="message${error ? ' message--error' : ''}"><div class="head"><h2>${esc(title)}</h2>${closeButton}</div>
     <p>${esc(text)}</p>${code ? `<p class="trip-meta">Felkod: ${esc(code)}</p>` : ''}
-    ${retry ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="retry">Försök igen</button></div>' : ''}</div>`);
+    ${retry ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="retry">Försök igen</button></div>' : ''}${extra}</div>`);
 }
 
 // Line badge (F-038, B-006): icon and line number on a readable shade of the line's colour;
@@ -397,7 +522,26 @@ function badge(v) {
 
 // A bar per trip: walks, rides and waits in proportion to their time. The same facts are
 // in the text next to it, so screen readers skip it.
-function timeline(t) {
+// D-034: the times under the bar, when each ride leaves and arrives. Where two would
+// collide, the departure wins.
+let showTimes = getShowTimes();
+function ticks(parts) {
+  let acc = 0;
+  const cand = [];
+  for (const p of parts) {
+    if (p.type === 'ride') { cand.push([acc, p.from, 2]); cand.push([acc + p.share, p.to, 1]); }
+    acc += p.share;
+  }
+  const kept = [];
+  for (const c of cand) {
+    const prev = kept[kept.length - 1];
+    if (!prev || c[0] - prev[0] >= 0.15) kept.push(c);
+    else if (c[2] > prev[2]) kept[kept.length - 1] = c;
+  }
+  return `<span class="ticks" aria-hidden="true">${kept.map(([x, t]) => `<span style="left:${(x * 100).toFixed(1)}%;transform:translateX(${x < 0.08 ? '0' : x > 0.92 ? '-100%' : '-50%'})">${esc(t)}</span>`).join('')}</span>`;
+}
+
+function timeline(t, { withTimes = false } = {}) {
   if (!t.timeline.length) return '';
   const parts = t.timeline.map((p) => {
     const ride = p.type === 'ride';
@@ -405,7 +549,7 @@ function timeline(t) {
     const mark = ride && p.share >= 0.08 ? icon(p.kind) : '';
     return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${ride ? `;background:${esc(p.bg)};color:${esc(p.text)}` : ''}">${mark}</span>`;
   }).join('');
-  return `<span class="timeline" aria-hidden="true">${parts}</span>`;
+  return `<span class="timeline" aria-hidden="true">${parts}</span>${withTimes ? ticks(t.timeline) : ''}`;
 }
 
 // UL publishes no link to the ticket screen, so this opens the UL app (Android) or its
@@ -444,25 +588,83 @@ function dayNote(trip) {
 const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
+// ---------- Walking time switch (F-042) ----------
+// Off (default): the vehicles' own times, first boarding to last alighting. On: door to door.
+let walkTimes = getWalkTimes();
+const shownTimes = (t) => (walkTimes || !t.vehicles.length
+  ? { depTime: t.depTime, arrTime: t.arrTime, minutes: t.minutes, dep: t.dep, arr: t.arr, timeline: t.timeline }
+  : t.vehicleTimes);
+const walkIcon = icon('walk').replace('class="mode-icon"', 'class="mode-icon btn-icon"');
+
+// The trip that fits the chosen time (F-036): leave at → the first leaving at or after it;
+// arrive by → the last arriving by it. Measured as the switch says (vehicle or door to door).
+function matchIndex(list) {
+  if (!state.when) return -1;
+  const target = toSwedishDate(state.when.date, state.when.time);
+  if (!target) return -1;
+  if (state.when.mode === 'arr') {
+    let k = -1;
+    list.forEach((t, i) => { const a = shownTimes(t).arr; if (a && a <= target) k = i; });
+    return k;
+  }
+  return list.findIndex((t) => { const d = shownTimes(t).dep; return d && d >= target; });
+}
+
+// ---------- Fewer changes, recommended trip (F-037) ----------
+// Chips "Alla · Utan byten · Högst 1 byte" search again with ResRobot's maxChange. The
+// recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
+const CHANGE_CHOICES = [[null, 'Alla'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
+
+function recommendedIndex(list) {
+  const rides = list.filter((t) => t.vehicles.length);
+  if (rides.length < 2) return -1;
+  const fastest = Math.min(...rides.map((t) => t.minutes ?? Infinity));
+  let best = -1;
+  list.forEach((t, i) => {
+    if (!t.vehicles.length || (t.minutes ?? Infinity) > fastest + 5) return;
+    const b = list[best];
+    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && t.arr < b.arr)) best = i;
+  });
+  return best;
+}
+
 function renderList() {
   if (state.notice) announce(state.notice);
-  const items = state.trips.slice(0, state.shown || PAGE).map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
-      <span class="trip-times"><strong>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(t.minutes))}</span></span>
+  const again = !!content.querySelector('ul.trips'); // more trips, a switch: not a new list
+  const match = matchIndex(state.trips);
+  const rec = recommendedIndex(state.trips);
+  const items = state.trips.map((t, i) => {
+    const st = shownTimes(t);
+    return `<li><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
+      ${i === match || i === rec ? `<span class="trip-flags">${i === match ? '<span class="match-label">Passar din tid</span>' : ''}${i === rec ? '<span class="rec-label">Rekommenderad</span>' : ''}</span>` : ''}
+      <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
-      ${timeline(t)}
+      ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
       <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
-    </button></li>`).join('');
+    </button></li>`;
+  }).join('');
   show(`<div class="head"><h2>Resor dit</h2>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
     <div class="toolbar">
       <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
       <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
+      <button class="btn btn--small btn--toggle" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Räkna med gångtid</button>
+      <button class="btn btn--small btn--toggle" type="button" data-action="times" aria-pressed="${showTimes}">${clockIcon}Tider</button>
+    </div>
+    <div class="chips chips--changes" role="group" aria-label="Antal byten">
+      ${CHANGE_CHOICES.map(([v, t]) => `<button class="chip" type="button" data-changes="${v ?? ''}" aria-pressed="${(state.maxChange ?? null) === v}">${t}</button>`).join('')}
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
+    ${state.earlier ? '<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare</button></div>' : ''}
     <ul class="trips">${items}</ul>
-    ${state.trips.length > (state.shown || PAGE) || state.next ? '<div class="more"><button class="btn" type="button" data-action="more">Visa fler resor</button></div>' : ''}
-    <p class="privacy">${esc(PRIVACY)}</p>`);
+    ${state.next ? `<div class="more"><button class="btn" type="button" data-action="more">${state.when ? 'Visa senare' : 'Visa fler resor'}</button></div>` : ''}
+    <p class="privacy">${esc(PRIVACY)}</p>`, { keep: again });
+  // A new list: the matching trip's route on the map, and its card in view.
+  if (match >= 0 && state.selected == null && !again) {
+    drawTrip(state.trips[match], { fit: false });
+    content.querySelector('.trip--match')?.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 // A ring around a step dot that would not show against the panel.
@@ -478,8 +680,9 @@ function renderDetail(i) {
   const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
       <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.bg)};color:${esc(s.vehicle.text)}${ring(s.vehicle.bg)}"` : ''}>${s.kind === 'ride' && s.vehicle ? icon(s.vehicle.kind) : s.kind === 'walk' ? icon('walk') : ''}</span>
       <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}${s.stopId ? `<button class="link-btn" type="button" data-board-id="${esc(s.stopId)}" data-board-name="${esc(s.stopName)}">${clockIcon}Avgångar från ${esc(s.stopName)}</button>` : ''}</div></li>`).join('');
-  show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
-    <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}</p>
+  const st = shownTimes(t);
+  show(`<div class="head">${backButton}<h2>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
+    <p class="summary">${esc(formatDuration(st.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}${!walkTimes && t.vehicles.length ? ` · med gång ${esc(t.depTime)}–${esc(t.arrTime)}` : ''}</p>
     ${t.vehicles.length ? '<div class="actions start"><button class="btn btn--primary" type="button" data-action="live">Starta resan</button></div>' : ''}
     ${timeline(t)}
     <ol class="steps">${steps}</ol>${ticketButton(t)}`);
@@ -515,17 +718,31 @@ function midpoint(points) {
 // stays where there is no walking data (outside Uppsala län for now) or no path.
 async function followStreets(line, points, trip) {
   const pts = await walkRoute(points[0], points[points.length - 1]).catch(() => null);
-  const shown = state.trips && state.selected != null && state.trips[state.selected] === trip;
+  const shown = !!state.trips?.includes(trip); // the trip on the map, in its view or as the list's match
   if (!pts || !shown || !routeLayer.hasLayer(line)) return;
   line.setLatLngs(pts.map((p) => [p.lat, p.lon]));
 }
 
-function drawTrip(trip) {
+// Redraws a ride along the line's real route (F-018) where the line's shape is known
+// (Uppsala län for now); elsewhere the line goes straight from stop to stop.
+async function followLine(s, trip, polylines) {
+  const op = String(s.operator || '').toLowerCase();
+  if (!s.line || !OPERATORS.includes(op)) return;
+  const data = await loadTransit();
+  const l = data?.lines.find((x) => x.op === op && x.name === s.line);
+  const shapes = l?.file ? await loadShape(op, l.file) : null;
+  const pts = shapes ? rideAlong(shapes, s.points) : null;
+  const shown = !!state.trips?.includes(trip);
+  if (!pts || !shown || !polylines.every((x) => routeLayer.hasLayer(x))) return;
+  for (const x of polylines) x.setLatLngs(pts.map((p) => [p.lat, p.lon]));
+}
+
+function drawTrip(trip, { fit = true } = {}) {
   routeLayer.clearLayers();
   for (const s of trip.shapes) {
     const latlngs = s.points.map((p) => [p.lat, p.lon]);
     const color = s.walk ? (isDark() ? '#9aa3af' : KIND_COLORS.walk) : s.color;
-    if (!s.walk) L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
+    const casing = s.walk ? null : L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
     const line = L.polyline(latlngs, {
       color,
       weight: s.walk ? 4 : 6,
@@ -534,6 +751,7 @@ function drawTrip(trip) {
       interactive: false,
     }).addTo(routeLayer);
     if (s.walk) followStreets(line, s.points, trip);
+    else followLine(s, trip, [casing, line]);
     if (!s.walk) {
       for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
         L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
@@ -548,7 +766,7 @@ function drawTrip(trip) {
     if (x.minutes == null) continue;
     mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">Byte ${x.minutes} min${x.walk ? ', gå' : ''}</span>`, 'map-tag--side');
   }
-  fitToTrip(trip);
+  if (fit) fitToTrip(trip);
 }
 
 function fitToTrip(trip) {
@@ -715,15 +933,23 @@ let liveTimer = null;
 let lastLiveRender = 0;
 
 function startLive() {
-  state.live = { full: false, alts: null, altsFor: null, altsLoading: false };
+  unlock(); // this tap lets the alert make sound later
+  const alert = getAlertOn();
+  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set() };
+  keepScreenOn(alert);
   clearInterval(liveTimer);
-  liveTimer = setInterval(() => { if (state.live && document.visibilityState === 'visible' && content.querySelector('.live')) renderLive(); }, 15000);
+  liveTimer = setInterval(() => {
+    if (!state.live) return;
+    checkAlert();
+    if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive();
+  }, 15000);
   renderLive();
 }
 
 function endLive() {
   clearInterval(liveTimer);
   liveTimer = null;
+  if (state.live) keepScreenOn(false);
   state.live = null;
 }
 
@@ -748,6 +974,20 @@ async function findAlternatives(trip, missedLabel) {
   if (state.live === L1) { L1.altsLoading = false; renderLive(); }
 }
 
+// F-039: one stop before getting off, once per ride; later if the page was away just then
+// (another view open, screen off). Checked by the timer and GPS whatever view is open.
+function checkAlert() {
+  const L1 = state.live;
+  const t = state.trips?.[state.selected];
+  if (!L1?.alert || !t) return;
+  const s = liveStatus(t, state.fix, new Date(), { missed: L1.missedFor === t });
+  if (s.phase !== 'ride' || s.left > 1) return;
+  const part = t.parts[s.current];
+  if (!part || L1.alerted.has(part)) return;
+  L1.alerted.add(part);
+  alertNow(s.left === 1 ? `Nästa hållplats: ${s.alight}. Dags att gå av.` : `Kliv av här, vid ${s.alight}.`);
+}
+
 function renderLive() {
   const t = state.trips?.[state.selected];
   if (!t || !state.live) return;
@@ -755,6 +995,7 @@ function renderLive() {
   const L1 = state.live;
   const s = liveStatus(t, state.fix, new Date(), { missed: L1.missedFor === t });
   if (s.phase === 'missed') L1.missedFor = t; // stays missed until "Byt" or the end
+  checkAlert();
   if (s.phase === 'missed' && L1.altsFor !== t) {
     L1.altsFor = t;
     L1.alts = null;
@@ -786,6 +1027,10 @@ function renderLive() {
       ${alts}
       ${summary}
       ${full}
+      <div class="live-switches">
+        <label class="choice"><input type="checkbox" name="alert-live"${L1.alert ? ' checked' : ''}> Säg till när jag ska gå av</label>
+        ${L1.alert && screenLockSupported() ? `<label class="choice"><input type="checkbox" name="screen-live"${L1.screen ? ' checked' : ''}> Håll skärmen tänd</label>` : ''}
+      </div>
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
     </div>`, { keep });
   announce(s.title);
@@ -806,6 +1051,153 @@ function fullTimeline(t, current) {
   return `<ol class="vt-list">${items}<li class="vt-item"><time>${esc(t.arrTime)}</time><span class="step-dot">${icon('other')}</span><div class="step-title">Framme</div></li></ol>`;
 }
 
+// ---------- The transport map (F-019) ----------
+// Thunderforest Transport: lines and stops drawn from OpenStreetMap, light or dark. Its key
+// comes from the Worker (not kept in the repository) and is in every tile address, as
+// Thunderforest intends; their terms forbid serving the tiles through a proxy.
+let mapStyle = getMapStyle();
+let tfTiles = null;
+let tfDark = null;
+let tfKey = null;
+let tfFailed = false; // tiles would not load (key, quota): the usual map until chosen again
+let mapNote = '';
+async function applyMapStyle() {
+  const want = mapStyle === 'transport';
+  if (want && !tfKey) {
+    try {
+      const res = await fetch(`${WORKER_URL}/mapkey`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const body = res.ok ? await res.json() : null;
+      if (typeof body?.thunderforest === 'string') tfKey = body.thunderforest;
+    } catch { /* below */ }
+    if (!tfKey) {
+      mapNote = 'Kollektivtrafikkartan gick inte att hämta just nu. Vanlig karta visas.';
+      if (content.querySelector('.choices')) renderSettings();
+    }
+  }
+  const useTf = want && !!tfKey && !tfFailed && mapStyle === 'transport';
+  const dark = isDark();
+  if (useTf && (!tfTiles || tfDark !== dark)) {
+    if (tfTiles) map.removeLayer(tfTiles);
+    tfDark = dark;
+    tfTiles = L.tileLayer(`https://tile.thunderforest.com/${dark ? 'transport-dark' : 'transport'}/{z}/{x}/{y}{r}.png?apikey={k}`, {
+      k: tfKey, maxZoom: 19,
+      attribution: 'Karta &copy; <a href="https://www.thunderforest.com/">Thunderforest</a>, data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    });
+    let loaded = 0;
+    let failed = 0;
+    tfTiles.on('tileload', () => { loaded++; }).on('tileerror', () => {
+      if (++failed < 4 || loaded || tfFailed) return;
+      tfFailed = true;
+      mapNote = 'Kollektivtrafikkartan gick inte att visa just nu. Vanlig karta visas.';
+      applyMapStyle();
+      if (content.querySelector('.choices')) renderSettings();
+    });
+  }
+  if (useTf) {
+    mapNote = '';
+    if (!map.hasLayer(tfTiles)) tfTiles.addTo(map);
+    if (map.hasLayer(osmTiles)) map.removeLayer(osmTiles);
+  } else {
+    if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
+    if (tfTiles && map.hasLayer(tfTiles)) map.removeLayer(tfTiles);
+  }
+  document.documentElement.classList.toggle('map-tf', useTf);
+}
+if (mapStyle === 'transport') applyMapStyle();
+
+// ---------- Buses live (F-020) ----------
+// Beside a trip's details or live view, from 30 min before a UL ride until it ends: the
+// buses of that line in its direction near the ride, from Trafiklab's live positions via the
+// Worker (/vehicles, held 30 s there). A bus is found by its trip id in data/transit/<op>/trips/.
+const VEHICLES_EVERY_MS = 30000;
+const VEHICLES_BEFORE_MS = 30 * 60000;
+const VEHICLES_GRACE_MS = 10 * 60000; // a late bus: still shown a while after the planned arrival
+let vehiclesData = null;  // { at, body: { time, vehicles } }
+let vehiclesPause = 0;    // after an error: not before this time
+let vehiclesBusy = false;
+let vehiclesAgain = false;
+const tripIdsCache = new Map();
+function loadTripIds(op, file) {
+  const key = `${op}/${file}`;
+  if (!tripIdsCache.has(key)) {
+    tripIdsCache.set(key, fetch(new URL(`data/transit/${op}/trips/${file}.json`, document.baseURI))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j ? readTripIds(j) : null))
+      .catch(() => { tripIdsCache.delete(key); return null; }));
+  }
+  return tripIdsCache.get(key);
+}
+
+const shownTrip = () => (state.trips && state.selected != null && content.querySelector('.steps, .live') ? state.trips[state.selected] : null);
+const rideOp = (p) => String(p.vehicle?.operator || '').toLowerCase();
+
+// The rides that can show buses: line, direction and the line's trip ids known.
+async function vehicleRides(trip, now) {
+  const rides = (trip?.parts || []).filter((p) => p.type === 'ride' && p.vehicle?.line && OPERATORS.includes(rideOp(p))
+    && p.end > now - VEHICLES_GRACE_MS && p.start - now < VEHICLES_BEFORE_MS);
+  if (!rides.length) return [];
+  const data = await loadTransit();
+  const out = [];
+  for (const p of rides) {
+    const l = data?.lines.find((x) => x.op === rideOp(p) && x.name === p.vehicle.line);
+    if (!l?.file) continue;
+    const [shapes, ids] = await Promise.all([loadShape(l.op, l.file), loadTripIds(l.op, l.file)]);
+    const stops = p.stops?.length >= 2 ? p.stops : [p.from, p.to];
+    const m = shapes && ids ? rideMatch(shapes, stops) : null;
+    if (m && ids[m.dir].size) out.push({ p, stops, ids: ids[m.dir] });
+  }
+  return out;
+}
+
+async function updateVehicles() {
+  const trip = shownTrip();
+  const now = Date.now();
+  if (!trip || document.visibilityState !== 'visible' || now < vehiclesPause) {
+    vehiclesLayer.clearLayers();
+    return;
+  }
+  if (vehiclesBusy) { vehiclesAgain = true; return; }
+  vehiclesBusy = true;
+  try {
+    // Only ask for positions when a bus could be found and drawn (Trafiklab's quota).
+    const rides = await vehicleRides(trip, now);
+    if (!rides.length) { vehiclesLayer.clearLayers(); return; }
+    if (!vehiclesData || now - vehiclesData.at > VEHICLES_EVERY_MS - 2000) {
+      const res = await fetch(`${WORKER_URL}/vehicles?op=ul`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+      const body = res.ok ? await res.json().catch(() => null) : null;
+      if (!body || !Array.isArray(body.vehicles)) {
+        // Not set up yet (no key) or Trafiklab down: try again later, quietly.
+        vehiclesPause = now + (res.status === 500 ? 600000 : 60000);
+        vehiclesLayer.clearLayers();
+        return;
+      }
+      vehiclesData = { at: now, body };
+    }
+    const marks = [];
+    for (const r of rides) {
+      for (const b of busesFor(vehiclesData.body.vehicles, r.ids, r.stops, vehiclesData.body.time)) marks.push({ ...b, v: r.p.vehicle });
+    }
+    vehiclesLayer.clearLayers();
+    if (shownTrip() !== trip) { vehiclesAgain = true; return; }
+    for (const b of marks) {
+      const arrow = b.bearing == null ? '' : `<span class="bus-arrow" style="transform:rotate(${Math.round(b.bearing)}deg)" aria-hidden="true"></span>`;
+      L.marker([b.lat, b.lon], {
+        icon: L.divIcon({ className: 'map-tag-anchor bus-live', iconSize: [0, 0],
+          html: `${arrow}<span class="map-tag" style="background:${esc(b.v.bg)};color:${esc(b.v.text)}">${icon(b.v.kind)}${esc(b.v.line)}<span class="live-dot" aria-hidden="true"></span></span>` }),
+        title: `${b.v.label}, live`, alt: `${b.v.label}, live`, keyboard: false, interactive: false, zIndexOffset: 500,
+      }).addTo(vehiclesLayer);
+    }
+  } catch {
+    vehiclesPause = Date.now() + 60000;
+    vehiclesLayer.clearLayers();
+  } finally {
+    vehiclesBusy = false;
+    // The view changed while this ran: once more for what is shown now.
+    if (vehiclesAgain) { vehiclesAgain = false; setTimeout(updateVehicles, 0); }
+  }
+}
+setInterval(updateVehicles, VEHICLES_EVERY_MS);
+
 // ---------- Stops on the map (F-025) ----------
 // Stations from data/transit/ (Trafiklab GTFS, rebuilt weekly). Zoomed out they group into
 // numbered circles; a tap zooms in. Zoomed in each stop shows; a tap opens its departures.
@@ -825,7 +1217,8 @@ function loadTransit() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })));
-      return readTransit(st, ln);
+      const t = readTransit(st, ln);
+      return { ...t, lines: t.lines.map((l) => ({ ...l, op })) };
     })).then((parts) => {
       // Several operators: one list of lines, station line indexes shifted to match.
       const lines = [];
@@ -847,6 +1240,42 @@ function loadTransit() {
     }).catch(() => { transitPromise = null; transitError = true; return null; });
   }
   return transitPromise;
+}
+
+// A line's route (F-032, F-018), fetched once.
+const shapeCache = new Map();
+function loadShape(op, file) {
+  const key = `${op}/${file}`;
+  if (!shapeCache.has(key)) {
+    shapeCache.set(key, fetch(new URL(`data/transit/${op}/shapes/${file}.json`, document.baseURI))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j ? decodeShapes(j) : null))
+      .catch(() => { shapeCache.delete(key); return null; }));
+  }
+  return shapeCache.get(key);
+}
+
+// The chosen lines' routes under the stops (F-032). At most MAX_LINES_DRAWN, so a long
+// choice does not fetch every route.
+const MAX_LINES_DRAWN = 15;
+let linesToken = 0;
+async function drawLines() {
+  const token = ++linesToken;
+  linesLayer.clearLayers();
+  if (!stopChoice.show || !stopChoice.lines.length) return;
+  const data = await loadTransit();
+  if (!data || token !== linesToken) return;
+  const chosen = data.lines.filter((l) => l.file && stopChoice.lines.includes(l.name)).slice(0, MAX_LINES_DRAWN);
+  const loaded = await Promise.all(chosen.map((l) => loadShape(l.op, l.file)));
+  if (token !== linesToken) return;
+  chosen.forEach((l, i) => {
+    const color = lineVehicle(l).color;
+    for (const sh of loaded[i] || []) {
+      const ll = sh.pts.map((p) => [p.lat, p.lon]);
+      L.polyline(ll, { color: isDark() ? '#ffffff' : DARK, weight: 7, opacity: isDark() ? 0.5 : 0.45, interactive: false }).addTo(linesLayer);
+      L.polyline(ll, { color, weight: 4, opacity: 0.9, lineCap: 'round', interactive: false }).addTo(linesLayer);
+    }
+  });
 }
 
 const chosenIndexes = () => new Set(transit ? transit.lines.map((l, i) => (stopChoice.lines.includes(l.name) ? i : -1)).filter((i) => i >= 0) : []);
@@ -906,7 +1335,7 @@ function refreshStops() {
 }
 map.on('moveend zoomend', refreshStops);
 drawStops(); // the button's state from the saved choice
-if (stopChoice.lines.length) loadTransit().then(drawStops);
+if (stopChoice.lines.length) loadTransit().then(() => { drawStops(); drawLines(); });
 
 // A form being filled in (saving a trip, choosing a time) is not thrown away by the map.
 const formOpen = () => !!content.querySelector('form.tripform, form.timeform');
@@ -928,7 +1357,7 @@ function renderLines() {
   show(`<div class="lines-view">
       <div class="head">${backTo()}<h2>Hållplatser på kartan</h2></div>
       <label class="choice"><input type="checkbox" name="show-stops"${stopChoice.show ? ' checked' : ''}> Visa hållplatser</label>
-      <p class="trip-meta">Välj linjer för att bara se deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
+      <p class="trip-meta">Välj linjer för att se var de går och bara deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
       ${body}
     </div>`, { keep: !!content.querySelector('.lines-view') });
 }
@@ -936,6 +1365,7 @@ function renderLines() {
 function saveStopChoice() {
   setStopChoice(stopChoice);
   refreshStops();
+  drawLines();
 }
 
 // ---------- Going back from a side view ----------
@@ -958,11 +1388,26 @@ function renderSettings() {
     <fieldset class="choices"><legend>Utseende</legend>
       ${THEMES.map(([v, t]) => `<label class="choice"><input type="radio" name="theme" value="${v}"${themeChoice === v ? ' checked' : ''}> ${esc(t)}</label>`).join('')}
     </fieldset>
-    <p class="trip-meta">Valet och dina sparade resor finns bara i den här telefonen.</p>`);
+    <fieldset class="choices"><legend>Karta</legend>
+      <label class="choice"><input type="radio" name="mapstyle" value="osm"${mapStyle === 'osm' ? ' checked' : ''}> Vanlig karta</label>
+      <label class="choice"><input type="radio" name="mapstyle" value="transport"${mapStyle === 'transport' ? ' checked' : ''}> Kollektivtrafikkarta</label>
+    </fieldset>
+    <p class="trip-meta">Kollektivtrafikkartan visar linjer och hållplatser och kommer från Thunderforest, som då ser din IP-adress.</p>
+    ${mapNote ? `<p class="trip-meta" role="status">${esc(mapNote)}</p>` : ''}
+    <fieldset class="choices"><legend>Under resan</legend>
+      <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
+    </fieldset>
+    <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
+    <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
+    ${alertTestResult ? `<p class="trip-meta" role="status">${esc(alertTestResult)}</p>` : ''}
+    <p class="trip-meta">Valen och dina sparade resor finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
 }
+let alertTestResult = '';
 
 darkScheme.addEventListener('change', () => {
   applyTheme();
+  drawLines();
+  if (mapStyle === 'transport') applyMapStyle();
   if (state.trips && state.selected != null && content.querySelector('.steps')) renderDetail(state.selected);
   else if (state.live && content.querySelector('.live')) renderLive();
 });
@@ -1193,10 +1638,31 @@ function useSaved(trip) {
 // ---------- Forms ----------
 panel.addEventListener('change', (e) => {
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
+  if (e.target.name === 'alert-default') { setAlertOn(e.target.checked); if (e.target.checked) unlock(); return; }
+  if (e.target.name === 'alert-live' && state.live) {
+    state.live.alert = e.target.checked;
+    if (e.target.checked) unlock();
+    keepScreenOn(state.live.alert && state.live.screen);
+    return renderLive();
+  }
+  if (e.target.name === 'screen-live' && state.live) {
+    state.live.screen = e.target.checked;
+    keepScreenOn(state.live.alert && state.live.screen);
+    return;
+  }
   if (e.target.name === 'theme') {
     themeChoice = e.target.value;
     setTheme(themeChoice);
     applyTheme();
+    drawLines();
+    if (mapStyle === 'transport') applyMapStyle();
+  }
+  if (e.target.name === 'mapstyle') {
+    mapStyle = e.target.value === 'transport' ? 'transport' : 'osm';
+    setMapStyle(mapStyle);
+    mapNote = '';
+    tfFailed = false;
+    applyMapStyle();
   }
   const form = e.target.closest('form.tripform');
   if (form && e.target.name === 'kind') {
@@ -1259,6 +1725,12 @@ panel.addEventListener('click', (e) => {
     return renderBoard();
   }
   if (e.target.closest('[data-board-all]')) { state.board.filter.clear(); return renderBoard(); }
+  const changes = e.target.closest('[data-changes]');
+  if (changes) {
+    const v = changes.dataset.changes;
+    state.maxChange = v === '' ? null : Number(v);
+    return search();
+  }
   const lineName = e.target.closest('[data-line-name]');
   if (lineName) {
     const n = lineName.dataset.lineName;
@@ -1306,6 +1778,15 @@ panel.addEventListener('click', (e) => {
   else if (action === 'live') startLive();
   else if (action === 'live-end') { endLive(); renderDetail(state.selected); }
   else if (action === 'lines-retry') { transitError = false; renderLines(); loadTransit().then(() => { if (content.querySelector('.lines-view')) renderLines(); drawStops(); }); }
+  else if (action === 'alert-test') {
+    unlock();
+    const sound = chime();
+    const vib = vibrate();
+    const speech = speak('Nästa hållplats: Centralstationen. Dags att gå av.');
+    const voice = swedishVoice();
+    alertTestResult = `Signal: ${sound ? 'ja' : 'nej'}. Vibration: ${vib ? 'webbläsaren tog emot den' : 'stöds inte här'}. Uppläsning: ${speech ? (voice ? `ja, med ${voice.name}` : 'ja, men ingen svensk röst hittades (installera svenska under telefonens text till tal)') : 'stöds inte här'}.`;
+    renderSettings();
+  }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
   else if (action === 'board-more') { state.board.loading = true; renderBoard(); loadBoard(); }
@@ -1335,6 +1816,16 @@ panel.addEventListener('click', (e) => {
     saveTrips();
     editing = null;
     renderSaved();
+  } else if (action === 'earlier') {
+    loadEarlier(e.target.closest('[data-action]'));
+  } else if (action === 'times') {
+    showTimes = !showTimes;
+    setShowTimes(showTimes);
+    renderList();
+  } else if (action === 'walk') {
+    walkTimes = !walkTimes;
+    setWalkTimes(walkTimes);
+    if (state.when) search(); else renderList();
   } else if (action === 'more') {
     loadMore(e.target.closest('[data-action]'));
   } else if (action === 'retry') {
