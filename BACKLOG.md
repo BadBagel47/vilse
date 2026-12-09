@@ -26,7 +26,7 @@ Snapshot 2026-12-09. Prioritised for: visible errors first.
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
-| B-002 | Medium | Proposed | "Publish app" (`pages.yml`) fails on every push (github-pages branch rule) since the owner switched Pages to deploy from branch `main` on 2026-12-09; the unit tests then no longer gate publishing, and the whole repo is served (public repo: nothing new exposed) |
+| B-002 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | "Publish app" (`pages.yml`) fails on every push (github-pages branch rule) since the owner switched Pages to deploy from branch `main` on 2026-12-09; the unit tests then no longer gate publishing, and the whole repo is served (public repo: nothing new exposed) |
 
 ## Done
 
