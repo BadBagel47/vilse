@@ -2,27 +2,24 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09: "Kör A, B + skisser E" given; running.
+Snapshot 2026-12-09 ("Kör A, B + skisser E" done). Waiting:
 
-- **A** – strong model, high level – F-046 (draggable panel)
-- **B** – strong model, medium level – F-047 (start screen), F-048 (suggestions while typing)
-- **E (sketches only)** – strong model, medium level – F-055 (design sketches in an artifact, by a separate agent); F-052 waits
-- Waiting: **C** F-049, F-050; **D** F-051; **E (build)** F-055, F-052; **F** F-053, F-054
+- **C** – strong model, medium level – F-049 (living times), F-050 (follow mode)
+- **D** – standard model, medium level – F-051 (installable app)
+- **E (build)** – strong model, medium level – F-055 (design pass, after Q40 on the sketches), F-052 (motion and loading)
+- **F** – standard model, medium level – F-053 (accessibility), F-054 (first-run tips)
 
 ## Features
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
-| F-046 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) (owner, 2026-12-09: "Ta fram ideer på hur vi kan göra gränssnittet och ux top tier") | Draggable bottom sheet with three heights (peek / half / full) and a grab handle, as in map apps; the map stays usable above it; a swipe down shrinks it, the list scrolls inside. Today the panel is a fixed box up to 55 % of the screen |
-| F-047 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) (same idea list) | Start screen: one-tap chips for saved trips ("Hem", "Jobbet") and recent destinations under the search box, and the next departures from the 2–3 nearest stops ("Nära dig") |
-| F-048 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) (same idea list) | Search suggestions while typing (stops, addresses, places, saved trips, recent searches) instead of a search button and a result list |
 | F-049 | Medium | New (same idea list) | Living times: countdowns ("går om 4 min") in the trip list and details that tick and refresh with realtime every 30 s; delayed rides marked (overlaps F-012) |
 | F-050 | Medium | New (same idea list) | Follow mode in the live view: the map follows you and the vehicle, turns with your heading, and zooms to the next step (walk, stop, change) |
 | F-051 | Medium | New (same idea list) | Installable app (PWA): icon on the home screen, full screen without the browser bar, the last trips and saved trips readable offline (also a step towards F-023 and F-040) |
 | F-052 | Medium | New (same idea list) | Motion and loading: smooth transitions between list, details and live view, skeleton cards instead of spinners, map moves that ease in; all off with "reduce motion" |
 | F-053 | Medium | New (same idea list) | Accessibility pass to a high level: TalkBack/VoiceOver walk-through of every view, large text (200 %) without broken layouts, touch targets ≥ 44 px everywhere, a report with fixes |
 | F-054 | Low | New (same idea list) | First-run tips: three short cards (tap the map, one-finger zoom, stops and lines), shown once, reachable again from Settings |
-| F-055 | Low | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) (same idea list) | Design pass: one type scale, spacing and icon set across all views, light and dark, with a proof sheet (artifact) of every component before and after |
+| F-055 | Low | Sketches done 2026-12-09 (private artifact https://claude.ai/artifact/Lx1UQC6fSiHwbbvFPPBShZ; Q40 open) (same idea list) | Design pass: one type scale, spacing and icon set across all views, light and dark, with a proof sheet (artifact) of every component before and after |
 | F-015 | Medium | Built 2026-12-09; UL verified with real answers 2026-12-09 (operator \"UL\", lines 2/10 green, 115 yellow); other regions' operator names still unverified | Bus colours like the real buses: in Uppsala (UL) city buses are green and regional buses yellow (owner, 2026-12-09). ResRobot has no colour or city/regional field as far as known (`catCode` 7 / "Länstrafik - Buss" for both); likely rule: UL line number 1–99 city (green), 100+ regional (yellow), recognised via `Product.operator`/`operatorCode`. Verify the fields in a real answer first (needs agent access to vilse-api, requested from INFRA). Question: only UL, or other regions' colours too? |
 | F-023 | Medium | Parked (owner, 2026-12-09: the simple way – copy the coordinates in Google Maps and paste them in Vilse's search – is enough for now) | Receive a shared destination (owner, 2026-12-09: from the Geocaching app). Investigated 2026-12-09: an installed PWA can appear in Android's share menu (Web Share Target, manifest `share_target`) and get the shared text, from which Vilse can read coordinates. It cannot appear in the Geocaching app's "navigate with" list: that list shows apps for `geo:`/navigation links, which a PWA cannot take on Android (unverified on the owner's phone). iPhone: no share target for PWAs. What the Geocaching app's share text contains (coordinates or only a GC link) must be checked on the phone. Needs Vilse to become installable (manifest + service worker; storage that is strictly necessary, no consent needed under LEK 9:28, to confirm). Builds on F-022's coordinate reading. **Owner's screenshots 2026-12-09:** the Geocaching app's "Navigate" opens Android's "Open with" chooser (Google Maps, CoMaps, Organic Maps): a geo: link with the coordinates, which a web app cannot receive on Android. Google Maps shows the point as "59,7825830, 17,6253330" (copy → paste in Vilse's search works already, F-031); its Share gives a short link (maps.app.goo.gl) without coordinates, which the Worker would have to open to read them. Asked the owner which way they want |
 | F-040 | Low | Parked (owner, 2026-12-09: "Vi avvaktar"; Q27 on storing reminders open) | Trip reminders as notifications (owner, 2026-12-09), e.g. "Gå om 5 min för Jobbet 07:30", and a timetable-based "gå av snart" with the screen off. Needs Web Push: works in Chrome on Android, on iPhone only when Vilse is installed on the home screen (iOS 16.4+), so it needs F-023 (installable app). A server must send at the right time: the Cloudflare Worker with a schedule (cron or Durable Object alarms) and a store for the phone's push address and the reminder times. That is personal data on Cloudflare (when and where you travel): GDPR decision, and the storage is INFRA's to set up. Investigate first; decisions for the owner: store reminders on Cloudflare or not; how long |
@@ -36,6 +33,9 @@ None open.
 
 | ID | Description | Done |
 |---|---|---|
+| F-046 | The panel is a sheet: a handle to drag or tap between three heights (liten, halv, hel; arrow keys on the handle), half height for a new view (Q37) fitted to short views, the start view fits its content; map buttons hidden at full height; the app fits above the phone's keyboard while it is up | 2026-12-09, tested in Chromium (drag, flick, tap, keys); not on a phone |
+| F-047 | Start view: chips for saved trips and recent destinations (kept only on the phone, "Rensa senaste resmål" in Settings), and "Nära dig": the next three departures from the two nearest UL stops within 800 m, fetched when Vilse opens with a GPS fix better than 100 m, again after 10 min or 300 m (Q36); can be turned off in Settings; only the stop's position is sent | 2026-12-09, tested in Chromium with mocked departures |
+| F-048 | Suggestions while typing: saved trips, recent places and coordinates at once, stops/addresses/places from the Worker after 450 ms and 3 characters (one call at a time, answers reused by Enter); while typing on the start view only the suggestions show; Escape closes | 2026-12-09, tested in Chromium |
 | B-007 | Stops easier to tap: each stop dot has a 44 px tap area, a map tap within 30 px of a stop opens its departures (the nearest dot; the same 250 ms wait as a map tap, so a double tap still zooms); the board has "Res hit" when the stop has a position (Q33) | 2026-12-09, tested in Chromium with real UL stops |
 | F-044 | Clearer departure board: "mot" before the end stop, chips per direction when the stop (both sides of the street) has more than one, minutes left on every row ("1 h 5 min" past an hour) (Q34) | 2026-12-09, tested in Chromium |
 | F-045 | Quick chips in "Hållplatser på kartan": "Gröna stadsbussar", "Gula regionbussar" (and "Tåg" where the data has trains) choose a whole group; "Alla linjer" became "Rensa val". Many lines of a group are drawn from one group file (`data/transit/<op>/groups/`, built by tools/transit/build.py) on a canvas, regional lines under city lines; falls back to line files if the group file fails (Q35) | 2026-12-09, tested in Chromium with real UL data (all 233 lines drawn in under 2 s) |

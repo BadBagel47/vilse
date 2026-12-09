@@ -306,7 +306,7 @@ try {
   await page.locator('[data-action="saved"]').click();
   assert.match(await page.locator('.saved-item').innerText(), /Jobbet[\s\S]*Framme 07:30, vardagar[\s\S]*nästa framme i morgon 07:30/);
   await page.screenshot({ path: new URL('./out/10-saved.png', import.meta.url).pathname });
-  await page.locator('[data-saved]').click();
+  await page.locator('.result[data-saved]').click();
   await page.locator('.trip').first().waitFor();
   assert.match(lastTripUrl, /date=2026-12-09&time=07%3A40&searchForArrival=1/);
   // Edit and delete.
@@ -374,6 +374,19 @@ try {
   // Too close: tap right on the position.
   const page2 = await newPage();
   await start(page2);
+  // The start view grows with "Nära dig" (F-047): centre the map on the position first.
+  await page2.locator('.near-title').waitFor();
+  // F-047: departures from the nearest stops; F-048: suggestions while typing, Escape closes.
+  assert.ok((await page2.locator('.near-dep').count()) >= 1);
+  await page2.locator('#home-search').fill('stora');
+  await page2.locator('.suggest-item').nth(1).waitFor();
+  assert.equal(await page2.locator('.suggest-item').count(), 2);
+  assert.ok(!(await page2.locator('.near').isVisible()), 'only suggestions while typing');
+  await page2.locator('#home-search').press('Escape');
+  assert.equal(await page2.locator('.suggest-item').count(), 0);
+  await page2.locator('#home-search').fill('');
+  await page2.locator('#locate').click();
+  await page2.waitForTimeout(800);
   const b2 = await page2.locator('#map').boundingBox();
   await page2.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
   await page2.locator('.message h2').waitFor();

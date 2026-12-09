@@ -32,6 +32,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
     <section id="panel" aria-label="Resor">
+      <div class="sheet-handle" id="sheet-handle">
+        <button id="sheet-grip" class="sheet-grip" type="button" aria-label="Panelens höjd"><span aria-hidden="true"></span></button>
+      </div>
+      <div id="sheet-body">
       <div id="hint" class="hint">
         <form class="search" role="search">
           <label class="sr-only" for="home-search">Sök resmål</label>
@@ -39,13 +43,17 @@
             placeholder="Sök plats, adress eller koordinater">
           <button class="btn btn--primary" type="submit">Sök</button>
         </form>
+        <div id="home-suggest" class="suggest-box"></div>
+        <div id="home-quick" class="quick" hidden></div>
         <p>Eller tryck på kartan där du vill åka.</p>
+        <div id="near" class="near" hidden></div>
         <div class="home-actions">
           <button class="btn btn--small" type="button" data-action="saved">Sparade resor</button>
           <button class="icon-btn" type="button" data-action="settings" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1L5.3 5.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </div>
       </div>
       <div id="content" hidden></div>
+      </div>
     </section>
     <div id="announce" class="sr-only" aria-live="polite"></div>
   </div>
