@@ -1,0 +1,55 @@
+# Builds the walking-graph tiles (F-028) from OpenStreetMap once a month and when the
+# builder changes. On main the tiles are committed to data/walk/ (published with the app);
+# on the agent's work branch it only reports their size.
+name: Walking graph
+
+on:
+  schedule:
+    - cron: '23 3 2 * *'   # 03:23 UTC on the 2nd of each month
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['tools/walk/**', '.github/workflows/walk-data.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: walk-data
+  cancel-in-progress: false
+
+env:
+  BBOX: '16.7,59.3,18.95,60.75'   # Uppsala län (west,south,east,north)
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install --quiet osmium
+      - name: OpenStreetMap extract for the area
+        run: |
+          curl -sSfL -o sweden.osm.pbf https://download.geofabrik.de/europe/sweden-latest.osm.pbf
+          osmium extract -b "$BBOX" sweden.osm.pbf -o area.osm.pbf --overwrite
+          osmium tags-filter area.osm.pbf w/highway -o walk.osm.pbf --overwrite
+          ls -l area.osm.pbf walk.osm.pbf
+      - name: Build tiles
+        run: |
+          rm -rf data/walk && mkdir -p data/walk
+          python tools/walk/build.py walk.osm.pbf data/walk "$BBOX"
+          cp tools/walk/README.md data/walk/README.md
+          du -sh data/walk; find data/walk -name '*.json' | wc -l
+          gzip -c -9 data/walk/*/*.json | wc -c | awk '{printf "gzip total %.1f MB\n", $1/1e6}'
+      - name: Commit on main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/walk
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -m "Update walking graph from OpenStreetMap (F-028)"
+          git pull --rebase origin main
+          git push origin HEAD:main
