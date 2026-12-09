@@ -2,11 +2,21 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Run A (F-021), B (F-022) and D (B-003, F-015) were run 2026-12-09.
+Snapshot 2026-12-09. Prioritised for: what is broken first, then what the owner asked for.
 
-- **A** – strong model, high level – Share a destination to Vilse – waits for the owner's answer (what the Geocaching app's share text contains)
-  - F-023 – Vilse installable on Android and in the share menu.
-- Waiting: F-018 (real route, agent access), F-015 check against real answers (agent access), F-019 (Thunderforest, owner's answer), F-020 (live buses, owner's GTFS key).
+- **A** – standard model, medium level – The key stays in the Worker
+  - B-004 – `keep_vars = true` so variables set in Cloudflare survive each redeploy.
+- **B** – strong model, high level – Dark mode
+  - F-024 – Dark panel and darkened map when the phone is in dark mode; bus colours checked on dark grounds.
+  - Question: follow the phone's setting? Rec: yes, no switch.
+  - Question: how to darken the map? Rec: darken OpenStreetMap's tiles in the browser (no new service).
+- **C** – strong model, high level – Stops on the map – waits for the owner's answers
+  - F-025 – Stop areas on the map, numbered clusters further out, names close in.
+  - Question: data source? Rec: GTFS stops prepared daily on GitHub (needs the GTFS key, as F-020).
+  - Question: what does a tap on a stop do? Rec: name and a button "Åk hit"; departures later.
+- **D** – Share a destination to Vilse – waits for the owner's answer (what the Geocaching app shares)
+  - F-023
+- Waiting: F-018 and the F-015 check (agent access to vilse-api), F-019 (Thunderforest answer), F-020 (GTFS key).
 
 ## Features
 
@@ -17,6 +27,8 @@ Snapshot 2026-12-09. Run A (F-021), B (F-022) and D (B-003, F-015) were run 2026
 | F-019 | Medium | Stopped 2026-12-09: waits for owner (key question) | Thunderforest "Transport" map as a choice of map (owner got a key 2026-12-09). Shows lines and stops from OpenStreetMap; how up to date it is in Sweden is unknown, so try it as a switchable layer first. Key: in the tile address in the browser (visible to anyone) or behind the Worker; attribution "Maps © Thunderforest, Data © OpenStreetMap contributors"; a further third party gets the IP address (GDPR note). Questions: how to protect the key; default map or a switch. **Found 2026-12-09:** Thunderforest's terms forbid the approved option: "Caching proxies or other redistribution methods are not permitted" (thunderforest.com/terms); keys cannot be locked to a domain (thunderforest.com/docs/apikeys/). New question to the owner: key in the browser (Thunderforest's intended use; free plan, so misuse can only use up the quota, no cost) or drop F-019 |
 | F-020 | Medium | Investigation waits for the owner's Trafiklab key (GTFS Regional Realtime + Static) as GitHub secret `TRAFIKLAB_GTFS_KEY` | See the bus live on the map. ResRobot has no vehicle positions. Trafiklab GTFS Regional Realtime `VehiclePositions` has them for UL, SL, Östgötatrafiken and Skånetrafiken (not Västtrafik), updated about every 2 s; needs its own Trafiklab key; Bronze 30 000 calls/month (≈ 1 000/day), Silver 2 000 000 (on application). Hard part: matching the bus to the trip (GTFS ids vs ResRobot; line + direction + time via GTFS static routes). Investigate first (D-level), then decide. Source: trafiklab.se/api/gtfs-datasets/gtfs-regional/. Key only as `?key=` query parameter (feeds: opendata.samtrafiken.se/gtfs-rt/{op}/VehiclePositions.pb, static opendata.samtrafiken.se/gtfs/{op}/{op}.zip); data CC0. Plan: a workflow on the agent's work branch samples UL static + positions and prints a summary (the agent can read Actions logs); idea to test: show all buses of the line in the right direction near the route instead of matching the exact trip |
 | F-023 | Medium | Proposed | Receive a shared destination (owner, 2026-12-09: from the Geocaching app). Investigated 2026-12-09: an installed PWA can appear in Android's share menu (Web Share Target, manifest `share_target`) and get the shared text, from which Vilse can read coordinates. It cannot appear in the Geocaching app's "navigate with" list: that list shows apps for `geo:`/navigation links, which a PWA cannot take on Android (unverified on the owner's phone). iPhone: no share target for PWAs. What the Geocaching app's share text contains (coordinates or only a GC link) must be checked on the phone. Needs Vilse to become installable (manifest + service worker; storage that is strictly necessary, no consent needed under LEK 9:28, to confirm). Builds on F-022's coordinate reading |
+| F-024 | Medium | Proposed | Dark mode (owner, 2026-12-09): panel, buttons, badges and messages in dark colours; the map darkened too. OpenStreetMap has no dark map: darken its tiles in the browser (CSS filter; no new service) or use a dark map from a provider (Thunderforest has a dark transport style, ties to F-019). Bus colours must be checked on dark grounds too (extend the colour proof sheet). Questions: follow the phone's setting (or a switch); how to darken the map |
+| F-025 | Medium | Proposed | Stops on the map (owner, 2026-12-09), grouped so nothing is missed. Proposal: one marker per stop area (platforms A, B, C… merged, as GTFS `parent_station`), shown from about zoom 15; further out, numbered clusters that split when zoomed in (Leaflet.markercluster); stop names at high zoom. Data: Trafiklab GTFS static stops (CC0), turned once a day by GitHub Actions into small files per area on GitHub Pages (no Trafiklab call per map view); same GTFS key as F-020. Alternative: ResRobot "nearby stops" through the Worker (one call per map view, uses the ResRobot quota). Questions: data source; what a tap on a stop does |
 | F-009 | Low | Parked | Choose departure time |
 | F-010 | Low | Parked | Search by address |
 | F-011 | Low | Parked | Save favourite places |
