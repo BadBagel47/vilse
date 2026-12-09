@@ -2,16 +2,27 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Run A (D-016) and B (F-017) were run 2026-12-09.
+Snapshot 2026-12-09. Prioritised for: what the owner asked for, cheapest big win first.
 
-- **A** – standard model, medium level – Bus colours like the real buses – waits for the owner's approval of the colour table (docs/bus-colours.md) and agent access to vilse-api
-  - F-015 – Real bus colours for all regions (decided 2026-12-09).
+- **A** – strong model, medium level – Real route on the map – waits for agent access to vilse-api
+  - F-018 – The bus line follows the streets instead of straight lines between stops.
+- **B** – strong model, medium level – Bus colours like the real buses – waits for the owner's approval of docs/bus-colours.md and agent access
+  - F-015 – Real bus colours for all regions.
+- **C** – standard model, medium level – Public transport map from Thunderforest
+  - F-019 – Map switch between today's map and Thunderforest's transport map.
+  - Question: the key in the browser (simple; anyone can copy it and use up the monthly quota) or behind the Worker (key hidden; tiles pass Cloudflare)? Rec: behind the Worker, with caching.
+- **D** – strong model, high level – Live bus positions: investigation – waits for the owner's answer
+  - F-020 – Find out whether the bus on your trip can be matched in UL's live data, and what it costs in calls; result as a proposal before any building.
+  - Question: apply for a Trafiklab key for GTFS Regional Realtime (same Trafiklab project)? Rec: yes, Bronze is enough for the investigation.
 
 ## Features
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
 | F-015 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s): research | Bus colours like the real buses: in Uppsala (UL) city buses are green and regional buses yellow (owner, 2026-12-09). ResRobot has no colour or city/regional field as far as known (`catCode` 7 / "Länstrafik - Buss" for both); likely rule: UL line number 1–99 city (green), 100+ regional (yellow), recognised via `Product.operator`/`operatorCode`. Verify the fields in a real answer first (needs agent access to vilse-api, requested from INFRA). Question: only UL, or other regions' colours too? |
+| F-018 | High | Proposed | Real route on the map instead of straight lines between stops: ResRobot v2.1 `trip` takes `poly=1` ("the exact route on a map", OpenAPI spec trafiklab/openApi-docs resrobot-v21.yaml). Worker adds `poly=1`; the app draws the polyline and falls back to the stops. Polyline format (HAFAS `Polyline.crd`, delta coding?) to be checked in a real answer: needs agent access to vilse-api. From owner 2026-12-09 ("färdväg") |
+| F-019 | Medium | Proposed | Thunderforest "Transport" map as a choice of map (owner got a key 2026-12-09). Shows lines and stops from OpenStreetMap; how up to date it is in Sweden is unknown, so try it as a switchable layer first. Key: in the tile address in the browser (visible to anyone) or behind the Worker; attribution "Maps © Thunderforest, Data © OpenStreetMap contributors"; a further third party gets the IP address (GDPR note). Questions: how to protect the key; default map or a switch |
+| F-020 | Medium | Proposed | See the bus live on the map. ResRobot has no vehicle positions. Trafiklab GTFS Regional Realtime `VehiclePositions` has them for UL, SL, Östgötatrafiken and Skånetrafiken (not Västtrafik), updated about every 2 s; needs its own Trafiklab key; Bronze 30 000 calls/month (≈ 1 000/day), Silver 2 000 000 (on application). Hard part: matching the bus to the trip (GTFS ids vs ResRobot; line + direction + time via GTFS static routes). Investigate first (D-level), then decide. Source: trafiklab.se/api/gtfs-datasets/gtfs-regional/ |
 | F-009 | Low | Parked | Choose departure time |
 | F-010 | Low | Parked | Search by address |
 | F-011 | Low | Parked | Save favourite places |
