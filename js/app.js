@@ -4,6 +4,7 @@ import { parseResponse, distanceMeters, formatDuration, missedStatus } from './t
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
+import { icon } from './icons.js';
 import { getTheme, setTheme, getTrips, setTrips } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -358,8 +359,11 @@ function renderMessage({ error = false, title, text, code, retry = true }) {
     ${retry ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="retry">Försök igen</button></div>' : ''}</div>`);
 }
 
+// Line badge (F-038, B-006): icon and line number on a readable shade of the line's colour;
+// the mode in words for screen readers.
 function badge(v) {
-  return `<span class="badge" style="background:${esc(v.color)};color:${esc(v.text)}">${esc(v.label)}</span>`;
+  const text = v.line ? `<span class="sr-only">${esc(v.mode)} </span>${esc(v.line)}` : esc(v.label);
+  return `<span class="badge" style="background:${esc(v.bg)};color:${esc(v.text)}">${icon(v.kind)}${text}</span>`;
 }
 
 // A bar per trip: walks, rides and waits in proportion to their time. The same facts are
@@ -368,8 +372,9 @@ function timeline(t) {
   if (!t.timeline.length) return '';
   const parts = t.timeline.map((p) => {
     const ride = p.type === 'ride';
-    const text = ride && p.share >= 0.12 ? esc(p.label) : '';
-    return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${ride ? `;background:${esc(p.color)};color:${esc(p.text)}` : ''}">${text}</span>`;
+    // Icon only (the numbers are in the badges just above), where the part is wide enough.
+    const mark = ride && p.share >= 0.08 ? icon(p.kind) : '';
+    return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${ride ? `;background:${esc(p.bg)};color:${esc(p.text)}` : ''}">${mark}</span>`;
   }).join('');
   return `<span class="timeline" aria-hidden="true">${parts}</span>`;
 }
@@ -441,7 +446,7 @@ function renderDetail(i) {
   const t = state.trips[i];
   state.selected = i;
   const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
-      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.color)}${ring(s.vehicle.color)}"` : ''}></span>
+      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.bg)};color:${esc(s.vehicle.text)}${ring(s.vehicle.bg)}"` : ''}>${s.kind === 'ride' && s.vehicle ? icon(s.vehicle.kind) : s.kind === 'walk' ? icon('walk') : ''}</span>
       <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}</div></li>`).join('');
   show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
     <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}</p>
@@ -506,7 +511,7 @@ function drawTrip(trip) {
   }
   for (const s of trip.shapes) {
     if (s.walk || !s.label) continue;
-    mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.color)};color:${esc(s.text)}">${esc(s.label)}</span>`, 'map-tag--line');
+    mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.bg)};color:${esc(s.text)}">${icon(s.kind)}${s.line ? esc(s.line) : esc(s.label)}</span>`, 'map-tag--line');
   }
   for (const x of trip.transfers) {
     if (x.minutes == null) continue;

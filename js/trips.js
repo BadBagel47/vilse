@@ -1,6 +1,6 @@
 // Pure helpers for ResRobot v2.1 trip data: parsing, formatting and step texts.
 // No DOM here, so it can be unit tested in Node.
-import { vehicleColor, textOn } from './colors.js';
+import { vehicleColor, labelColors } from './colors.js';
 
 /** ResRobot returns a single object instead of an array when there is only one item. */
 export const toArray = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
@@ -76,7 +76,9 @@ export function vehicle(leg) {
   const operator = String(p.operator || '').trim();
   const kind = MODE_KIND[code] || 'other';
   const color = vehicleColor({ kind, operator, line, name: p.name || leg.name });
-  return { mode, line, label: line ? `${mode} ${line}` : mode, kind, operator, color, text: textOn(color) };
+  const { bg, text } = labelColors(color);
+  // color: the real colour (map lines, dots); bg/text: for labels with text on them.
+  return { mode, line, label: line ? `${mode} ${line}` : mode, kind, operator, color, bg, text };
 }
 
 const point = (o) => (o && Number.isFinite(+o.lat) && Number.isFinite(+o.lon) ? { lat: +o.lat, lon: +o.lon } : null);
@@ -183,7 +185,7 @@ export function buildShapes(legs) {
     if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
     if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
     const v = walk ? null : vehicle(leg);
-    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', color: v ? v.color : null, text: v ? v.text : null, points };
+    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', line: v ? v.line : '', color: v ? v.color : null, bg: v ? v.bg : null, text: v ? v.text : null, points };
   }).filter((s) => s.points.length >= 2);
 }
 
@@ -277,6 +279,7 @@ export function buildTimeline(legs, dep, arr) {
       type: walk ? 'walk' : 'ride',
       kind: walk ? 'walk' : v.kind,
       color: v ? v.color : null,
+      bg: v ? v.bg : null,
       text: v ? v.text : null,
       label: v ? v.line || v.mode : '',
       title: v ? v.label : 'Gå',

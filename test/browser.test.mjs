@@ -94,11 +94,12 @@ try {
   assert.match(first, /14:01 → 14:38/);
   assert.match(first, /37 min/);
   assert.match(first, /1 byte/);
-  assert.match(first, /Buss 3/);
+  assert.match(first, /Buss\s*3/);
   assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
   // D-016: a timeline bar per trip; the bus part carries its line number.
   assert.equal(await page.locator('.trip').first().locator('.tl').count(), 5);
-  assert.equal(await page.locator('.trip').first().locator('.tl--ride').first().innerText(), '3');
+  // F-038: an icon in the ride part, the number is in the badge above.
+  assert.equal(await page.locator('.trip').first().locator('.tl--ride .mode-icon').count(), 2);
   await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
 
   await page.locator('.trip').first().click();
@@ -109,7 +110,8 @@ try {
     'Byt vid Uppsala Centralstation (8 min att byta)', 'Ta Tåg 40 kl. 14:20 mot Tierp', 'Gå 420 m till målet (ca 8 min)',
   ]);
   // D-016: line names and the transfer time on the map.
-  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['Buss 3', 'Tåg 40', 'Byte 8 min']);
+  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Byte 8 min']);
+  assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);
   // F-017: the trip has a UL bus, so the ticket button shows.
   assert.equal(await page.locator('.btn--ticket').innerText(), 'Köp biljett i UL-appen');
   assert.match(await page.locator('.btn--ticket').getAttribute('href'), /^intent:#Intent;.*package=se\.ul\.app;S\.browser_fallback_url=https%3A%2F%2Fplay\.google\.com/);
