@@ -44,6 +44,19 @@ jobs:
           cp tools/walk/README.md data/walk/README.md
           du -sh data/walk; find data/walk -name '*.json' | wc -l
           gzip -c -9 data/walk/*/*.json | wc -c | awk '{printf "gzip total %.1f MB\n", $1/1e6}'
+      - name: Sample of Uppsala for the agent to test against (work branch only)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          mkdir -p sample/walk && cp data/walk/meta.json sample/walk/
+          for r in $(seq 5982 5990); do for c in $(seq 878 886); do
+            [ -f data/walk/$r/$c.json ] && mkdir -p sample/walk/$r && cp data/walk/$r/$c.json sample/walk/$r/; done; done
+          du -sh sample
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        with:
+          name: walk-sample
+          path: sample
+          retention-days: 3
       - name: Commit on main
         if: github.ref == 'refs/heads/main'
         run: |
