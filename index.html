@@ -32,6 +32,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
     <section id="panel" aria-label="Resor">
+      <div class="sheet-handle" id="sheet-handle">
+        <button id="sheet-grip" class="sheet-grip" type="button" aria-label="Panelens höjd"><span aria-hidden="true"></span></button>
+      </div>
+      <div id="sheet-body">
       <div id="hint" class="hint">
         <form class="search" role="search">
           <label class="sr-only" for="home-search">Sök resmål</label>
@@ -46,6 +50,7 @@
         </div>
       </div>
       <div id="content" hidden></div>
+      </div>
     </section>
     <div id="announce" class="sr-only" aria-live="polite"></div>
   </div>

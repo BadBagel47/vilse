@@ -21,6 +21,7 @@ const $ = (sel) => document.querySelector(sel);
 const panel = $('#panel');
 const hint = $('#hint');
 const content = $('#content');
+const sheetBody = $('#sheet-body');
 const locateBtn = $('#locate');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -48,6 +49,92 @@ new ResizeObserver(() => {
   document.documentElement.style.setProperty('--panel-height', `${panel.offsetHeight}px`);
   map.invalidateSize({ pan: false });
 }).observe(panel);
+
+// ---------- The panel as a sheet (F-046) ----------
+// Three heights: 'peek' (a strip), 'half' (half the screen, or less when the view is short)
+// and 'full'; null fits the content (the start view). Drag the handle, or tap it.
+const sheetGrip = $('#sheet-grip');
+const sheetHandle = $('#sheet-handle');
+const SHEET_LABEL = { peek: 'liten', half: 'halv', full: 'hel' };
+const sheet = { mode: null };
+function sheetHeights() {
+  const vh = window.innerHeight;
+  const natural = sheetHandle.offsetHeight + sheetBody.scrollHeight;
+  const peek = Math.min(132, natural);
+  const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
+  const full = Math.max(half, Math.round(vh * 0.9));
+  return { peek, half, full };
+}
+function setSheet(mode, { animate = true } = {}) {
+  sheet.mode = mode;
+  panel.classList.toggle('sheet--anim', animate);
+  panel.classList.toggle('sheet--set', !!mode);
+  panel.style.height = mode ? `${sheetHeights()[mode]}px` : '';
+  const now = mode ? SHEET_LABEL[mode] : 'efter innehållet';
+  const next = mode === 'full' ? 'halv' : mode === 'half' ? 'hel' : 'halv';
+  sheetGrip.setAttribute('aria-label', `Panelens höjd: ${now}. Tryck för ${next} höjd.`);
+}
+// The view's own height can change (more trips, a message): keep 'half' fitted to it.
+new ResizeObserver(() => {
+  if (sheet.mode === 'half' && !sheet.drag) panel.style.height = `${sheetHeights().half}px`;
+}).observe(content);
+window.addEventListener('resize', () => { if (sheet.mode && !sheet.drag) setSheet(sheet.mode, { animate: false }); });
+
+sheetHandle.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  sheet.drag = { y: e.clientY, h: panel.offsetHeight, t: performance.now(), moved: false, lastY: e.clientY, lastT: performance.now(), v: 0 };
+  panel.classList.remove('sheet--anim');
+  sheetHandle.setPointerCapture(e.pointerId);
+});
+sheetHandle.addEventListener('pointermove', (e) => {
+  const d = sheet.drag;
+  if (!d) return;
+  const dy = e.clientY - d.y;
+  if (Math.abs(dy) > 6) d.moved = true;
+  if (!d.moved) return;
+  const now = performance.now();
+  d.v = (e.clientY - d.lastY) / Math.max(1, now - d.lastT); // px per ms, down is positive
+  d.lastY = e.clientY;
+  d.lastT = now;
+  const { full } = sheetHeights();
+  panel.classList.add('sheet--set');
+  panel.style.height = `${Math.max(64, Math.min(full, d.h - dy))}px`;
+});
+function endDrag(e) {
+  const d = sheet.drag;
+  if (!d) return;
+  sheet.drag = null;
+  if (!d.moved) return; // a tap: the click handler below
+  e.preventDefault();
+  const h = panel.offsetHeight;
+  const hs = sheetHeights();
+  const order = ['peek', 'half', 'full'];
+  let mode;
+  if (Math.abs(d.v) > 0.5) {
+    // A flick goes one step in its direction from where the finger left it.
+    const above = order.filter((m) => hs[m] > h + 4);
+    const below = order.filter((m) => hs[m] < h - 4);
+    mode = d.v < 0 ? (above[0] || 'full') : (below[below.length - 1] || 'peek');
+  } else {
+    mode = order.reduce((a, m) => (Math.abs(hs[m] - h) < Math.abs(hs[a] - h) ? m : a), 'half');
+  }
+  setSheet(mode);
+  sheet.justDragged = Date.now();
+}
+sheetHandle.addEventListener('pointerup', endDrag);
+sheetHandle.addEventListener('pointercancel', endDrag);
+// On the handle, not the grip: with the pointer captured, the click lands on the handle.
+sheetHandle.addEventListener('click', () => {
+  if (Date.now() - (sheet.justDragged || 0) < 300) return;
+  setSheet(sheet.mode === 'half' ? 'full' : 'half');
+});
+sheetGrip.addEventListener('keydown', (e) => {
+  const order = ['peek', 'half', 'full'];
+  const i = order.indexOf(sheet.mode || 'half');
+  if (e.key === 'ArrowUp') { e.preventDefault(); setSheet(order[Math.min(2, i + 1)]); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); setSheet(order[Math.max(0, i - 1)]); }
+});
+setSheet(null, { animate: false });
 
 const meLayer = L.layerGroup().addTo(map);
 const linesLayer = L.layerGroup().addTo(map);
@@ -237,6 +324,7 @@ function clearAll() {
   content.hidden = true;
   content.innerHTML = '';
   hint.hidden = false;
+  setSheet(null);
 }
 
 // ---------- Search ----------
@@ -436,7 +524,7 @@ document.addEventListener('visibilitychange', () => {
 // and the focused button, so a timer or GPS update does not pull the page from under you.
 function show(html, { keep = false } = {}) {
   editing = null; // renderEdit sets it again after showing its form
-  const top = panel.scrollTop;
+  const top = sheetBody.scrollTop;
   const a = document.activeElement;
   const focusKey = keep && a && content.contains(a)
     ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-board-dir', 'data-board-dirs-all', 'data-line-name', 'data-lines-all', 'data-line-group', 'data-show-trip', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
@@ -445,7 +533,9 @@ function show(html, { keep = false } = {}) {
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
-  panel.scrollTop = keep ? top : 0;
+  sheetBody.scrollTop = keep ? top : 0;
+  // A new view opens the panel at half height (Q37), unless it was pulled up to full.
+  if (!keep && sheet.mode !== 'full') setSheet('half');
   if (focusKey) content.querySelector(focusKey)?.focus();
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
@@ -1483,6 +1573,7 @@ function restore() {
   content.hidden = true;
   content.innerHTML = '';
   hint.hidden = false;
+  setSheet(null);
 }
 const backTo = (label = 'Tillbaka') => `<button class="icon-btn" type="button" data-action="restore" aria-label="${esc(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
