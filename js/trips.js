@@ -374,3 +374,57 @@ export function parseResponse(body, max = 3) {
   if (!trips.length) throw Object.assign(new Error('no trips'), { type: 'noTrip' });
   return trips.slice(0, max);
 }
+
+const fmtMeters = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+const sameName = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * What each change between two rides means (F-056): stay at the same platform, change
+ * platform at the same stop, or walk to another stop; with the minutes to change and,
+ * after a walk, the minutes left over. From trip parts (buildParts).
+ * → [{ after (index of the arriving ride), kind: 'track'|'stop'|'walk', from, to, meters,
+ *      walkMin, waitMin, spareMin, text, short }]
+ */
+export function changeInfo(parts) {
+  const out = [];
+  parts.forEach((p, i) => {
+    if (p.type !== 'ride') return;
+    const j = parts.findIndex((q, k) => k > i && q.type === 'ride');
+    if (j < 0) return;
+    const walks = parts.slice(i + 1, j).filter((q) => q.type === 'walk');
+    const next = parts[j];
+    const from = p.to;
+    const to = next.from;
+    const meters = walks.reduce((s, w) => s + (w.meters || 0), 0);
+    const walkMin = walks.reduce((s, w) => s + Math.max(0, Math.round((w.end - w.start) / 60000)), 0) || Math.ceil(meters / 75);
+    const waitMin = Math.max(0, Math.round((next.start - p.end) / 60000));
+    const sameStop = (from?.id && from.id === to?.id) || (sameName(from?.name, to?.name) && meters < 100);
+    const wait = `${waitMin} min att byta`;
+    let kind;
+    let text;
+    let short;
+    if (sameStop) {
+      if (from?.track && to?.track && from.track === to.track) {
+        kind = 'track';
+        text = `Stanna kvar vid läge ${to.track} · ${wait}`;
+        short = 'byte vid samma läge';
+      } else if (from?.track && to?.track) {
+        kind = 'stop';
+        text = `Byt från läge ${from.track} till läge ${to.track} · ${wait}`;
+        short = `byte: läge ${from.track} → ${to.track}`;
+      } else {
+        kind = 'stop';
+        text = `Byt på samma hållplats${to?.track ? `, till läge ${to.track}` : ''} · ${wait}`;
+        short = 'byte på samma hållplats';
+      }
+      out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, text, short });
+      return;
+    }
+    const spareMin = Math.max(0, waitMin - walkMin);
+    const where = `${to?.name || 'nästa hållplats'}${to?.track ? `, läge ${to.track}` : ''}`;
+    text = `Gå ${fmtMeters(meters || 0)} till ${where}${walkMin ? ` (ca ${walkMin} min)` : ''} · ${spareMin} min över`;
+    short = `byte: gå ${fmtMeters(meters || 0)}`;
+    out.push({ after: i, kind: 'walk', from, to, meters, walkMin, waitMin, spareMin, text, short });
+  });
+  return out;
+}

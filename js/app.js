@@ -1,6 +1,6 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
-import { parseResponse, distanceMeters, formatDuration, missedStatus, MODE_KIND, MODES } from './trips.js';
+import { parseResponse, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
@@ -252,6 +252,7 @@ function setDest(dest, label = '', notice = null) {
   if (label) { addRecent({ name: label, lat: dest.lat, lon: dest.lon }); renderHome(); }
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
+  state.destNamed = !!label;
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
   search({ notice });
@@ -559,6 +560,7 @@ function show(html, { keep = false } = {}) {
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
+  if (!keep) { content.classList.remove('view-in'); void content.offsetWidth; content.classList.add('view-in'); }
   sheetBody.scrollTop = keep ? top : 0;
   // A new view opens the panel at half height (Q37), unless it was pulled up to full.
   if (!keep && sheet.mode !== 'full' && !sheet.drag) setSheet('half');
@@ -588,7 +590,8 @@ const closeButton = '<button class="icon-btn" type="button" data-action="close" 
 const backButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Tillbaka till alla resor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 
 function renderLoading() {
-  show(`<div class="status"><span class="spinner" aria-hidden="true"></span><p>Söker resor…</p></div>`);
+  // F-052: the shape of the list while it loads, instead of a spinner.
+  show(`<div class="status status--quiet" role="status"><p>Söker resor…</p></div><div class="skel" aria-hidden="true"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div>`);
 }
 
 function renderWaitingForGps() {
@@ -701,6 +704,27 @@ function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
 
+// F-056: what each change means, worked out once per trip.
+const changesOf = (t) => t._changes || (t._changes = changeInfo(t.parts || []));
+
+// "Gå 14:01, om 3 min" (the door-to-door start); "Gå nu"; the time alone once it has passed.
+function leaveText(t) {
+  if (!t.dep) return '';
+  const ms = t.dep - Date.now();
+  if (ms <= 0) return ms > -60000 ? 'Gå nu' : `Gick ${t.depTime}`;
+  return `Gå ${t.depTime}, om ${inText(ms)}`;
+}
+
+// The trip's parts in order as small badges: walks as minutes, rides as line badges (F-055).
+function legBadges(t) {
+  const sep = '<svg class="leg-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return (t.parts || []).map((p) => {
+    if (p.type === 'ride') return badge(p.vehicle);
+    const min = Math.max(1, Math.round((p.end - p.start) / 60000));
+    return `<span class="badge badge--walk">${icon('walk')}<span class="sr-only">Gå </span>${min}<span class="sr-only"> min</span></span>`;
+  }).join(sep);
+}
+
 // " i morgon" or " 15 dec" after the times when the trip is not today (Swedish dates).
 function dayNote(trip) {
   if (!trip.dep) return '';
@@ -711,6 +735,9 @@ function dayNote(trip) {
 const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const pinIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>';
 const mapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z M9 4.5v13 M15 6.5v13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+const downIcon = '<svg class="cp-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const swapIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const goIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 // ---------- Walking time switch (F-042) ----------
@@ -738,7 +765,7 @@ function matchIndex(list) {
 // ---------- Fewer changes, recommended trip (F-037) ----------
 // Chips "Alla · Utan byten · Högst 1 byte" search again with ResRobot's maxChange. The
 // recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
-const CHANGE_CHOICES = [[null, 'Alla'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
+const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
 
 function recommendedIndex(list) {
   const rides = list.filter((t) => t.vehicles.length);
@@ -769,26 +796,29 @@ function renderList() {
   }
   const items = state.trips.map((t, i) => {
     const st = shownTimes(t);
+    const ch = changesOf(t);
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
-    return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
-      ${i === match || i === rec ? `<span class="trip-flags">${i === match ? '<span class="match-label">Passar din tid</span>' : ''}${i === rec ? '<span class="rec-label">Rekommenderad</span>' : ''}</span>` : ''}
-      <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
-      <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
+    const flags = [i === rec ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
+    const foot = [leaveText(t), t.vehicles.length ? transfersText(t.changes) : '', ch.length === 1 ? ch[0].short : ''].filter(Boolean).join(' · ');
+    return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
+      ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
+      <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
+      <span class="legs">${t.vehicles.length ? legBadges(t) : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
       ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
-      <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
+      <span class="trip-foot">${foot}</span>
     </button>${mapBtn}</li>`;
   }).join('');
-  show(`<div class="head"><h2>Resor dit</h2>
+  const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Resor dit';
+  show(`<div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
+      <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
     <div class="toolbar">
-      <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
-      <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
-      <button class="btn btn--small btn--toggle" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Räkna med gångtid</button>
-      <button class="btn btn--small btn--toggle" type="button" data-action="times" aria-pressed="${showTimes}">${clockIcon}Tider</button>
-    </div>
-    <div class="chips chips--changes" role="group" aria-label="Antal byten">
-      ${CHANGE_CHOICES.map(([v, t]) => `<button class="chip" type="button" data-changes="${v ?? ''}" aria-pressed="${(state.maxChange ?? null) === v}">${t}</button>`).join('')}
+      <button class="cp${state.when ? ' cp--sel' : ''}" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}${downIcon}</button>
+      <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
+        ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
+      </select>${downIcon}</label>
+      <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Med gångtid</button>
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${state.earlier ? '<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare</button></div>' : ''}
@@ -812,16 +842,84 @@ function ring(color) {
 function renderDetail(i) {
   const t = state.trips[i];
   state.selected = i;
-  const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
-      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.bg)};color:${esc(s.vehicle.text)}${ring(s.vehicle.bg)}"` : ''}>${s.kind === 'ride' && s.vehicle ? icon(s.vehicle.kind) : s.kind === 'walk' ? icon('walk') : ''}</span>
-      <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}${s.stopId ? `<button class="link-btn" type="button" data-board-id="${esc(s.stopId)}" data-board-name="${esc(s.stopName)}">${clockIcon}Avgångar från ${esc(s.stopName)}</button>` : ''}</div></li>`).join('');
   const st = shownTimes(t);
-  show(`<div class="head">${backButton}<h2>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
-    <p class="summary">${esc(formatDuration(st.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}${!walkTimes && t.vehicles.length ? ` · med gång ${esc(t.depTime)}–${esc(t.arrTime)}` : ''}</p>
-    ${t.vehicles.length ? '<div class="actions start"><button class="btn btn--primary" type="button" data-action="live">Starta resan</button></div>' : ''}
-    ${timeline(t)}
-    <ol class="steps">${steps}</ol>${ticketButton(t)}`);
+  const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
+  const leave = leaveText(t);
+  show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
+    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave">${esc(leave)}</p>` : ''}</div>` : ''}
+    ${itinerary(t)}${ticketButton(t)}`);
   drawTrip(t);
+}
+
+const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
+const walkLine = (p) => `Gå ${Math.max(10, Math.round((p.meters || 0) / 10) * 10)} m, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
+
+// F-055: the trip as one line from top to bottom: a time per place, the line in the
+// vehicle's colour (dotted where you walk), and each change explained (F-056).
+function itinerary(t) {
+  const parts = t.parts || [];
+  if (!parts.length) {
+    return `<ol class="steps">${t.steps.map((x) => `<li class="step step--${x.kind}"><div class="step-title">${esc(x.title)}</div></li>`).join('')}</ol>`;
+  }
+  const changes = changesOf(t);
+  const rows = [];
+  const row = (o) => rows.push(o);
+  parts.forEach((p, k) => {
+    const prev = parts[k - 1];
+    const next = parts[k + 1];
+    if (p.type === 'walk') {
+      if (k === 0) row({ time: p.start, name: 'Din position', sub: esc(walkLine(p)), line: 'walk', dot: '' });
+      // A walk after a ride is told on the row where you got off.
+      return;
+    }
+    const v = p.vehicle;
+    const hpl = Math.max(0, (p.stops?.length || 1) - 1);
+    const rideMin = Math.max(1, Math.round((p.end - p.start) / 60000));
+    if (!(prev && prev.type === 'ride')) {
+      // Boarding where no ride arrived: the place, the line, and its departures.
+      row({
+        time: p.start,
+        name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
+        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}<span class="trip-meta">${hpl ? `${hpl} hpl, ` : ''}${rideMin} min</span></span>${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        line: v.color, dot: v.color,
+      });
+    }
+    const change = changes.find((c) => c.after === k);
+    const last = !parts.slice(k + 1).some((q) => q.type === 'ride');
+    let sub = '';
+    if (change) sub = `<span class="chg chg--${change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}${esc(change.text)}</span>`;
+    else if (last && next?.type === 'walk') sub = esc(walkLine(next));
+    row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true });
+    if (change) {
+      const n = parts.slice(k + 1).find((q) => q.type === 'ride');
+      const nv = n.vehicle;
+      const nh = Math.max(0, (n.stops?.length || 1) - 1);
+      const nm = Math.max(1, Math.round((n.end - n.start) / 60000));
+      row({
+        time: n.start,
+        name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
+        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}<span class="trip-meta">${nh ? `${nh} hpl, ` : ''}${nm} min</span></span>${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        line: nv.color, dot: nv.color, board: true,
+      });
+    }
+  });
+  const lastPart = parts[parts.length - 1];
+  if (lastPart.type === 'walk' && parts.length > 1) {
+    row({ time: lastPart.end, name: state.destNamed ? cleanStopName(state.destLabel) : 'Framme', sub: '', line: 'none', dot: 'var(--accent)' });
+  }
+  // A change's next ride is added twice (after the change, and as its own ride): keep one.
+  const seen = new Set();
+  const out = rows.filter((r) => {
+    const key = `${r.time?.getTime?.()}|${r.name}|${r.line}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return `<ol class="it">${out.map((r) => `<li class="it-row">
+      <span class="it-t">${esc(hm(r.time))}</span>
+      <span class="it-r it-r--${r.line === 'walk' ? 'walk' : r.line === 'none' ? 'none' : 'ride'}"${r.line !== 'walk' && r.line !== 'none' ? ` style="--c:${esc(r.line)}"` : ''}><span class="it-d"${r.dot ? ` style="--dc:${esc(r.dot)}"` : ''}></span></span>
+      <div class="it-c"><div class="it-n">${esc(r.name)}</div>${r.sub ? `<div class="it-s">${r.sub}</div>` : ''}</div>
+    </li>`).join('')}</ol>`;
 }
 
 // ---------- Route drawing ----------
@@ -1025,8 +1123,8 @@ function renderBoard() {
   const dirNames = [...new Set(byLine.map((d) => d.direction).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'sv'));
   for (const x of [...b.dirs]) if (!dirNames.includes(x)) b.dirs.delete(x);
   const dirChips = dirNames.length > 1 ? `<div class="chips chips--dirs" role="group" aria-label="Visa riktningar">
-      <button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla riktningar</button>
-      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">Mot ${esc(x)}</button>`).join('')}
+      <button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla</button>
+      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">mot ${esc(x)}</button>`).join('')}
     </div>` : '';
   const now = Date.now();
   const rows = byLine.filter((d) => !b.dirs.size || b.dirs.has(d.direction)).map((d) => {
@@ -1035,20 +1133,23 @@ function renderBoard() {
     const real = d.rtTime ? d.rtTime.slice(0, 5) : '';
     const when = toSwedishDate(d.rtDate || d.date, real || planned);
     const mins = when ? Math.round((when - now) / 60000) : null;
+    const plannedAt = toSwedishDate(d.date, planned);
+    const late = when && plannedAt ? Math.round((when - plannedAt) / 60000) : 0;
+    const extra = [late > 0 ? `<span class="late">+${late} min</span>` : '', d.track ? `Läge ${esc(d.track)}` : ''].filter(Boolean).join(' · ');
     return `<li class="dep">
-        <span class="dep-time">${real && real !== planned ? `<s>${esc(planned)}</s> <b>${esc(real)}</b>` : `<b>${esc(planned)}</b>`}</span>
+        <span class="dep-time"><b>${esc(real || planned)}</b>${real && real !== planned ? `<s><span class="sr-only">tidtabell </span>${esc(planned)}</s>` : ''}</span>
         <span class="dep-line">${badge(v)}</span>
-        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(d.direction)}` : ''}${d.track ? `<span class="trip-meta"> · läge ${esc(d.track)}</span>` : ''}</span>
-        <span class="dep-in trip-meta">${mins == null ? '' : inText(when - now)}</span>
+        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(d.direction)}` : ''}${extra ? `<span class="dep-sub">${extra}</span>` : ''}</span>
+        <span class="dep-in${mins != null && mins <= 0 ? ' dep-in--now' : ''}">${mins == null ? '' : inText(when - now).replace(/^nu$/, 'Nu')}</span>
       </li>`;
   }).join('');
   const keep = !!content.querySelector('.board');
   show(`<div class="board">
-      <div class="head">${backTo()}<h2>Avgångar från ${esc(b.stop.name)}</h2>${closeButton}</div>
+      <div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
-      ${Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon) ? `<div class="actions"><button class="btn btn--small" type="button" data-action="board-go">${pinIcon}Res hit</button></div>` : ''}
-      ${chips}
+      ${Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon) ? `<div class="actions"><button class="btn btn--primary btn--small" type="button" data-action="board-go">${goIcon}Res hit</button></div>` : ''}
       ${dirChips}
+      ${chips}
       ${b.list.length ? `<ul class="deps">${rows}</ul>` : b.loading ? '' : `<p class="trip-meta">${b.error ? 'Kunde inte hämta avgångarna just nu.' : 'Inga avgångar de närmaste två timmarna.'}</p>`}
       ${b.loading ? '<div class="status"><span class="spinner" aria-hidden="true"></span><p>Hämtar avgångar…</p></div>' : ''}
       ${b.error && b.list.length ? '<p class="trip-meta">Kunde inte hämta fler just nu.</p>' : ''}
@@ -1626,6 +1727,9 @@ function renderSettings() {
     <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
     <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
     ${alertTestResult ? `<p class="trip-meta" role="status">${esc(alertTestResult)}</p>` : ''}
+    <fieldset class="choices"><legend>Resorna</legend>
+      <label class="choice"><input type="checkbox" name="show-times"${showTimes ? ' checked' : ''}> Visa tider under tidslinjen</label>
+    </fieldset>
     <fieldset class="choices"><legend>Startsidan</legend>
       <label class="choice"><input type="checkbox" name="near-on"${getNearOn() ? ' checked' : ''}> Visa avgångar nära dig</label>
     </fieldset>
@@ -2067,6 +2171,8 @@ panel.addEventListener('keydown', (e) => {
 });
 panel.addEventListener('change', (e) => {
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
+  if (e.target.name === 'changes') { state.maxChange = e.target.value === '' ? null : Number(e.target.value); search(); return; }
+  if (e.target.name === 'show-times') { showTimes = e.target.checked; setShowTimes(showTimes); return; }
   if (e.target.name === 'near-on') {
     setNearOn(e.target.checked);
     if (e.target.checked) loadNear(); else { near.stops = []; near.at = 0; renderNear(); }
