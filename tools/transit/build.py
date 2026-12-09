@@ -7,6 +7,8 @@ Output under data/transit/<operator>/:
                  the route shapes in each direction that at least a tenth of the trips use
                  (at most four), simplified to about 4 m and in 1e-5 degrees (delta-coded);
                  lines.json's third field names the file ("" when the line has none).
+  trips/<file>.json   per line: {"v":1, "t": [[trip ids, direction 0], [trip ids, direction 1]]}
+                 to find the line of a bus in GTFS Realtime, which gives only the trip (F-020).
 A station is a GTFS stop with location_type 1 (its platforms are merged into it). Lines are
 those whose trips stop at any of its platforms. Sorted output, so the same data gives the
 same files. Data from Trafiklab GTFS Regional (Samtrafiken), CC0 1.0.
@@ -71,7 +73,13 @@ def main(zpath, out):
         out_s.append([sid, clean(s['stop_name']), round(c[0], 6), round(c[1], 6), sorted({index[name] for name, _ in served[sid]})])
     os.makedirs(out, exist_ok=True)
     files = write_shapes(z, trips, routes, names, os.path.join(out, 'shapes'))
+    write_trips(trips, routes, files, os.path.join(out, 'trips'))
     lines = [(n, kind[n], files.get(n, '')) for n in names]
+    try:
+        days = sorted(r['date'] for r in rows(z, 'calendar_dates.txt'))
+        print(f'service dates {days[0]}..{days[-1]}' if days else 'no calendar_dates')
+    except KeyError:
+        print('no calendar_dates.txt')
     with open(os.path.join(out, 'stations.json'), 'w') as f:
         json.dump({'v': 1, 's': out_s}, f, ensure_ascii=False, separators=(',', ':'))
     with open(os.path.join(out, 'lines.json'), 'w') as f:
@@ -150,6 +158,18 @@ def write_shapes(z, trips, routes, names, out):
             json.dump({'v': 1, 'line': line, 'd': dirs}, f, separators=(',', ':'))
         files[line] = fname
     return files
+
+def write_trips(trips, routes, files, out):
+    """The trip ids of each line, by direction."""
+    by = collections.defaultdict(lambda: ([], []))
+    for t in trips:
+        r = routes.get(t['route_id'])
+        if r and r[0] in files:
+            by[r[0]][1 if t.get('direction_id') == '1' else 0].append(t['trip_id'])
+    os.makedirs(out, exist_ok=True)
+    for line, ids in by.items():
+        with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:
+            json.dump({'v': 1, 't': [sorted(set(ids[0])), sorted(set(ids[1]))]}, f, separators=(',', ':'))
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2])
