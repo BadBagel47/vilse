@@ -39,6 +39,7 @@
 
 - **2026-12-09 – D-016 and F-017 ("Kör A och B rek"):** timeline bar + transfer label + line names on the map, not all alternatives at once; a small UL ticket button only on UL trips.
 - **2026-12-09 – F-019 and F-020 ("Kör C och D rek"):** Thunderforest key hidden behind the Worker (tiles cached at Cloudflare); the owner gets a Trafiklab key for GTFS Regional Realtime for the F-020 investigation.
+- **2026-12-09 – F-026, F-010, F-009, F-027 ("Kör A, B och C rek"):** theme choice (light/dark/follow the phone) and saved trips are kept on the phone only (localStorage; no sync, no login); search results as a list after Enter, from ResRobot `location.name`; a saved trip holds name, destination and optionally leave/arrive time with a date (one-off) or weekdays (recurring). Device storage replaces the earlier note "no local storage" (only what the user saves, nothing else).
 - **2026-12-09 – F-024 and F-018 ("Kör A och B rek"):** dark mode follows the phone's setting (no switch); the OpenStreetMap tiles are darkened in the browser (no new service); real route lines from ResRobot `poly=1`.
 - **2026-12-09 – "Kör A, B och D rek":** F-021 (automatic new search), F-022 (a "Koordinater" button in the panel), B-003 + F-015 (colours and rules as in the proof sheet; per-region colours verified against real answers once the agent has access). Owner: use the Fable model where useful.
 - **2026-12-09 – F-021 "at the stop":** owner: "80 m är lite långt. Ta 40 m. Men ha GPSens noggrannhet i åtanke." Rule: missed only when distance to the stop minus GPS accuracy is over 40 m; accuracy worse than about 100 m → wait for a better fix. New search runs automatically with a short notice ("Q2: rek").
@@ -46,7 +47,7 @@
 
 ## Third-party services (GDPR note)
 
-The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobot. The map tiles come from tile.openstreetmap.org (reveals which area is viewed and the IP address), Leaflet from unpkg.com, geo-kit from cdn.jsdelivr.net (IP address). No cookies or local storage. Not legal advice; see https://www.imy.se/.
+The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobot. The map tiles come from tile.openstreetmap.org (reveals which area is viewed and the IP address), Leaflet from unpkg.com, geo-kit from cdn.jsdelivr.net (IP address). No cookies. Local storage on the phone only for what the user saves (theme, saved trips; F-026/F-027, 2026-12-09); never sent anywhere except the destination in a search. Not legal advice; see https://www.imy.se/.
 
 ## Environment notes (2026-12-08)
 
