@@ -24,7 +24,9 @@ Snapshot 2026-12-09. Run A (F-021), B (F-022) and D (B-003, F-015) were run 2026
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-004 | High | Proposed | The Worker lost `TRAFIKLAB_KEY` again (owner's phone 2026-12-09 18:08: `not_configured`; worked at 17:22). Every push to `main` redeploys the Worker with Workers Builds (`wrangler deploy`), last at 18:06; `wrangler deploy` removes dashboard variables of type Text that are not in `wrangler.toml`, while Secrets stay. Likely the key was saved as Text (or the wrong copy deleted). Fix: owner re-adds it as type Secret; agent adds `keep_vars = true` to `wrangler.toml` as a safeguard; owner sets Workers Builds "build watch paths" to `worker/*` so only Worker changes redeploy it (today every docs commit does; several builds failed when they overlapped) |
 
 ## Done
 
