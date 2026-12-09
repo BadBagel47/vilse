@@ -142,6 +142,34 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .privacy { margin: 10px 0 0; font-size: .85rem; color: var(--muted); text-align: center; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.suggest-box:empty, .quick:empty { display: none; }
+.suggest-box { width: 100%; }
+/* While typing in the start view, only the suggestions show. */
+.hint--typing > :not(.search):not(.suggest-box) { display: none; }
+/* Suggestions while typing (F-048) */
+.suggest { list-style: none; margin: 6px 0 0; padding: 0; width: 100%; text-align: left; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; background: var(--surface); }
+.suggest li + li { border-top: 1px solid var(--border); }
+.suggest-item { appearance: none; border: 0; background: transparent; width: 100%; min-height: 52px; padding: 8px 12px; display: flex; align-items: center; gap: 12px; text-align: left; color: var(--text); }
+.suggest-item:active { background: var(--pressed); }
+.suggest-icon { flex: none; width: 32px; height: 32px; border-radius: 50%; background: var(--pressed-accent); color: var(--accent-ink); display: grid; place-items: center; }
+.suggest-icon svg { width: 18px; height: 18px; margin: 0; }
+.suggest-text { display: grid; gap: 2px; min-width: 0; }
+.suggest-text .result-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest-empty { margin: 6px 0 0; }
+/* Start view (F-047): quick chips and "Nära dig" */
+.quick { width: 100%; }
+.quick-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.quick-row::-webkit-scrollbar { display: none; }
+.quick-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--text); min-height: 44px; padding: 4px 14px; }
+.quick-chip .btn-icon { color: var(--accent-ink); }
+.near { width: 100%; text-align: left; color: var(--text); display: grid; gap: 10px; }
+.near-title { margin: 4px 0 0; font-size: 1rem; }
+.near-stop { display: grid; gap: 4px; }
+.near-name { justify-self: start; font-weight: 700; }
+.near-deps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.near-dep { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 32px; }
+.near-dir { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.near-in { font-weight: 700; font-variant-numeric: tabular-nums; }
 .home-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
 .search { display: flex; gap: 8px; width: 100%; }
 .search input, .tripform input[type="text"], .timeform input, .tripform input[type="date"], .tripform input[type="time"] {

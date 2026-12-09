@@ -141,3 +141,21 @@ export function setMapStyle(style) {
     return false;
   }
 }
+
+/** Recent destinations with a name (F-047): newest first, at most 6. */
+export function getRecent() {
+  const data = read('recent', null);
+  if (!data || data.v !== 1 || !Array.isArray(data.list)) return [];
+  return data.list.filter((r) => r && typeof r.name === 'string' && r.name && Number.isFinite(r.lat) && Number.isFinite(r.lon)).slice(0, 6);
+}
+
+export function addRecent({ name, lat, lon }) {
+  if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  const same = (r) => r.name === name || (Math.abs(r.lat - lat) < 0.0005 && Math.abs(r.lon - lon) < 0.0008);
+  const list = [{ name: String(name).slice(0, 120), lat, lon }, ...getRecent().filter((r) => !same(r))].slice(0, 6);
+  return write('recent', { v: 1, list });
+}
+
+export function clearRecent() {
+  try { window.localStorage.removeItem(PREFIX + 'recent'); return true; } catch { return false; }
+}
