@@ -5,6 +5,15 @@
   --muted: #5b6470;
   --surface: #fff;
   --border: rgba(0, 0, 0, .12);
+  --accent-ink: #115e59;
+  --app-bg: #e5e7eb;
+  --pressed: rgba(0, 0, 0, .08);
+  --pressed-accent: #e6f2f1;
+  --notice-bg: #fff7e6;
+  --notice-border: #f3c56b;
+  --wait-a: #e5e7eb;
+  --wait-b: #f3f4f6;
+  color-scheme: light dark;
   --error: #b91c1c;
   --walk: #6b7280;
   --bus: #dc2626;
@@ -23,8 +32,8 @@
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 html, body { margin: 0; height: 100%; overflow: hidden; }
-#app { background: #e5e7eb; position: fixed; inset: 0; display: flex; flex-direction: column; height: 100dvh; }
-#map { flex: 1; min-height: 0; background: #e5e7eb; }
+#app { background: var(--app-bg); position: fixed; inset: 0; display: flex; flex-direction: column; height: 100dvh; }
+#map { flex: 1; min-height: 0; background: var(--app-bg); }
 
 #panel {
   flex: none;
@@ -41,7 +50,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 }
 .hint { display: grid; justify-items: center; gap: 8px; text-align: center; color: var(--muted); font-size: 1rem; }
 .hint p { margin: 0; }
-.btn--small { min-height: 40px; padding: 6px 14px; font-size: .95rem; color: var(--accent-dark); }
+.btn--small { min-height: 40px; padding: 6px 14px; font-size: .95rem; color: var(--accent-ink); }
 
 .coords { display: grid; gap: 8px; }
 .coords label { font-weight: 600; }
@@ -54,31 +63,31 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .coord-error { margin: 0; color: var(--error); font-weight: 600; }
 .coords .actions { display: flex; gap: 8px; }
 
-.notice { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #fff7e6; border: 1px solid #f3c56b; color: var(--text); font-weight: 600; }
+.notice { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--notice-bg); border: 1px solid var(--notice-border); color: var(--text); font-weight: 600; }
 
 button { font: inherit; color: inherit; cursor: pointer; }
 .btn {
   appearance: none; border: 1px solid var(--border); background: transparent;
   border-radius: 999px; min-height: 44px; padding: 8px 16px; font-weight: 600;
 }
-.btn:active { background: rgba(0, 0, 0, .08); }
+.btn:active { background: var(--pressed); }
 .btn--primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn--primary:active { background: var(--accent-dark); }
 .icon-btn {
   appearance: none; border: 0; background: transparent; width: 44px; height: 44px;
   border-radius: 50%; display: inline-grid; place-items: center; flex: none;
 }
-.icon-btn:active { background: rgba(0, 0, 0, .08); }
+.icon-btn:active { background: var(--pressed); }
 .icon-btn svg { width: 22px; height: 22px; }
 
 .fab {
   position: absolute; right: 12px; z-index: 900;
   bottom: calc(var(--panel-height, 80px) + 12px);
   width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border);
-  background: var(--surface); color: var(--accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+  background: var(--surface); color: var(--accent-ink); box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
   display: grid; place-items: center;
 }
-.fab:active { background: #e6f2f1; }
+.fab:active { background: var(--pressed-accent); }
 .fab svg { width: 26px; height: 26px; }
 
 .head { display: flex; align-items: center; gap: 4px; margin: -6px -8px 8px 0; }
@@ -89,7 +98,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   width: 100%; text-align: left; appearance: none; background: var(--surface);
   border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px;
 }
-.trip:active { background: #f1f5f4; }
+.trip:active { background: var(--pressed); }
 .trip-times { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
 .trip-times strong { font-size: 1.15rem; }
 .trip-meta { color: var(--muted); font-size: .92rem; }
@@ -133,11 +142,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .tl--ride { background: var(--other); }
 .tl--walk { background: repeating-linear-gradient(90deg, var(--walk) 0 4px, transparent 4px 7px); opacity: .7; }
-.tl--wait { background: repeating-linear-gradient(135deg, #e5e7eb 0 4px, #f3f4f6 4px 8px); }
+.tl--wait { background: repeating-linear-gradient(135deg, var(--wait-a) 0 4px, var(--wait-b) 4px 8px); }
 
 .ticket { display: grid; gap: 6px; justify-items: start; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.btn--ticket { text-decoration: none; display: inline-flex; align-items: center; color: var(--accent-dark); border-color: var(--accent); }
-.btn--ticket:active { background: #e6f2f1; }
+.btn--ticket { text-decoration: none; display: inline-flex; align-items: center; color: var(--accent-ink); border-color: var(--accent); }
+.btn--ticket:active { background: var(--pressed-accent); }
 
 /* Map markers */
 .map-tag-anchor { position: relative; }
@@ -147,9 +156,41 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3);
 }
 .map-tag--side .map-tag { transform: translate(10px, -50%); }
-.map-tag--change { background: #fff; color: var(--text); border-color: var(--muted); }
+.map-tag--change { background: var(--surface); color: var(--text); border-color: var(--muted); }
 .dest-pin svg { width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .leaflet-container { font: inherit; }
 [hidden] { display: none !important; }
 /* geo-kit moves focus to each screen's title for screen readers; no ring needed there. */
 [tabindex="-1"]:focus-visible { outline: none; }
+
+/* Dark mode follows the phone's setting (F-024). */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #eef1f5;
+    --muted: #a3acb8;
+    --surface: #16191e;
+    --border: rgba(255, 255, 255, .14);
+    --error: #ff8a8a;
+    --accent-ink: #5eead4;
+    --app-bg: #0e1013;
+    --pressed: rgba(255, 255, 255, .1);
+    --pressed-accent: rgba(94, 234, 212, .14);
+    --notice-bg: #3a2c0c;
+    --notice-border: #a17a1f;
+    --wait-a: #2a2f37;
+    --wait-b: #1f232a;
+    --walk: #9aa3af;
+  }
+  #panel { box-shadow: 0 -6px 24px rgba(0, 0, 0, .5); }
+  /* OpenStreetMap has no dark map: turn its tiles dark in the browser. Lines and markers on top keep their colours. */
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7); }
+  .leaflet-container .leaflet-control-attribution { background: rgba(22, 25, 30, .85); color: var(--muted); }
+  .leaflet-container .leaflet-control-attribution a { color: var(--accent-ink); }
+  .tl--walk { opacity: .9; }
+  /* geo-kit's screens in the same dark colours. */
+  html .gk-root {
+    --gk-backdrop: rgba(0, 0, 0, .6); --gk-surface: #16191e; --gk-text: #eef1f5; --gk-muted: #a3acb8;
+    --gk-border: rgba(255, 255, 255, .14); --gk-button-text: #eef1f5;
+    --gk-bar-background: rgba(22, 25, 30, .92); --gk-bar-text: #eef1f5;
+  }
+}

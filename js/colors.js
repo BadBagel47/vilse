@@ -75,5 +75,7 @@ export const textOn = (hex) => {
   return white >= 4.5 || white >= contrast(hex, DARK) ? '#ffffff' : DARK;
 };
 
-/** A step dot on the white panel needs a dark ring below 3:1. */
-export const needsRing = (hex) => contrast(hex, '#ffffff') < 3;
+/** A step dot needs a ring when it reaches less than 3:1 against the panel behind it. */
+export const needsRing = (hex, panel = '#ffffff') => contrast(hex, panel) < 3;
+
+export const DARK_PANEL = '#16191e';

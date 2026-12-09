@@ -1,7 +1,7 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
 import { parseResponse, distanceMeters, formatDuration, missedStatus } from './trips.js';
-import { KIND_COLORS, DARK, needsRing } from './colors.js';
+import { KIND_COLORS, DARK, DARK_PANEL, needsRing } from './colors.js';
 import { parseCoords } from './coords.js';
 
 const L = window.L;
@@ -16,6 +16,10 @@ const content = $('#content');
 const locateBtn = $('#locate');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- Light or dark (F-024) ----------
+const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => darkScheme.matches;
 
 // ---------- Map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([62.0, 15.0], 5);
@@ -315,11 +319,18 @@ function renderList() {
     <ul class="trips">${items}</ul><p class="privacy">${esc(PRIVACY)}</p>`);
 }
 
+// A ring around a step dot that would not show against the panel.
+function ring(color) {
+  const panelColor = isDark() ? DARK_PANEL : '#ffffff';
+  if (!needsRing(color, panelColor)) return '';
+  return `;box-shadow:0 0 0 2px ${isDark() ? '#eef1f5' : DARK}`;
+}
+
 function renderDetail(i) {
   const t = state.trips[i];
   state.selected = i;
   const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
-      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.color)}${needsRing(s.vehicle.color) ? `;box-shadow:0 0 0 2px ${DARK}` : ''}"` : ''}></span>
+      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.color)}${ring(s.vehicle.color)}"` : ''}></span>
       <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}</div></li>`).join('');
   show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
     <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}</p>
@@ -329,7 +340,8 @@ function renderDetail(i) {
 }
 
 // ---------- Route drawing ----------
-// Rides get a dark casing so every colour shows on every map ground (B-003).
+// Rides get a casing so every colour shows on every map ground: dark on the light map
+// (B-003), light on the darkened map (F-024).
 
 // A small text tag on the map (line name or transfer time). Not clickable: it only labels.
 function mapTag(latlng, html, cls) {
@@ -356,8 +368,8 @@ function drawTrip(trip) {
   routeLayer.clearLayers();
   for (const s of trip.shapes) {
     const latlngs = s.points.map((p) => [p.lat, p.lon]);
-    const color = s.walk ? KIND_COLORS.walk : s.color;
-    if (!s.walk) L.polyline(latlngs, { color: DARK, weight: 9, opacity: 0.75, interactive: false }).addTo(routeLayer);
+    const color = s.walk ? (isDark() ? '#9aa3af' : KIND_COLORS.walk) : s.color;
+    if (!s.walk) L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
     L.polyline(latlngs, {
       color,
       weight: s.walk ? 4 : 6,
@@ -422,6 +434,10 @@ content.addEventListener('submit', (e) => {
   const pos = parseCoords(value);
   if (!pos) return renderCoords(value, 'Hittar inga koordinater i texten. Exempel: N 59° 51.123 E 017° 38.456');
   setDest(pos);
+});
+
+darkScheme.addEventListener('change', () => {
+  if (state.trips && state.selected != null) renderDetail(state.selected);
 });
 
 // ---------- Panel actions ----------

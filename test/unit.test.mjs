@@ -214,7 +214,6 @@ test('worker: forwards only whitelisted params with the key', async () => {
     assert.equal(called.searchParams.get('accessId'), 'secret');
     assert.equal(called.searchParams.get('numF'), '3');
     assert.equal(called.searchParams.get('format'), 'json');
-    assert.equal(called.searchParams.get('poly'), '1');
     assert.equal(called.searchParams.get('extra'), null);
     assert.equal(called.searchParams.get('originCoordLat'), '59.858000');
   } finally {

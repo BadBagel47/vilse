@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-09:** F-024 dark mode published (owner to try). F-018 stopped: ResRobot `poly=1` gives only the stops; needs GTFS shapes (owner's GTFS key) or a routing service. Suggestion for geo-kit (other repo, not written from here): a theme that follows `prefers-color-scheme`; vilse overrides geo-kit's CSS variables in a media query meanwhile.
 0. **2026-12-09:** `TRAFIKLAB_KEY` must be a runtime **Secret** on the Worker (Settings → Variables and Secrets), never Text: Text variables vanish at every Workers Builds deploy (B-004). Optional one-time action for the owner: Workers Builds "build watch paths" `worker/*`, so docs commits do not redeploy the Worker.
 0. **2026-12-09 (later):** F-021 (missed departure), F-022 (coordinates), B-003 + F-015 (colours) built; owner to try outdoors. F-015's region colours are matched on `Product.operator`; only "UL" is seen in a real answer, the other operator names and line rules are unverified (docs/bus-colours.md).
 0. **2026-12-09:** D-016 (timeline bar, line names and transfer time on the map) and F-017 (UL ticket button) published; owner to try on the phone. Unknown until then: whether real answers carry `Product.operator` = "UL" (else no button shows), whether the Android intent opens the UL app in Brave/Chrome or falls back to Google Play, and whether map tags crowd each other.
