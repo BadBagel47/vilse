@@ -40,6 +40,12 @@ jobs:
           done
           cp tools/transit/README.md data/transit/README.md
           du -sh data/transit/*; ls -l data/transit/*/
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        with:
+          name: transit-data
+          path: data/transit
+          retention-days: 3
       - name: Commit on main
         if: github.ref == 'refs/heads/main'
         run: |
