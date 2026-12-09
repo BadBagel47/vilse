@@ -417,7 +417,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cp-down { width: 16px; height: 16px; color: var(--muted); }
 .cp--sel, .cp[aria-pressed="true"] { background: var(--text); color: var(--surface); border-color: var(--text); }
 .cp--sel .btn-icon, .cp--sel .cp-down, .cp[aria-pressed="true"] .btn-icon, .cp[aria-pressed="true"] .mode-icon { color: inherit; }
-.cp select { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: inherit; padding: 0; margin: 0; }
+.cp select:not([multiple]):not([size]) { appearance: none; -webkit-appearance: none; border: 0; background: transparent; color: inherit; font: inherit; padding: 0; margin: 0; min-height: 0; height: auto; box-shadow: none; }
+.cp select:not([multiple]):not([size]):focus-visible { outline: none; }
 .cp select:focus-visible { outline: none; }
 .cp:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .cp:active { background: var(--pressed); }
@@ -484,3 +485,66 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-dark .dep-in--now { color: #5eead4; }
 .status--quiet { display: block; padding: 0 0 8px; text-align: left; }
 .status--quiet p { margin: 0; color: var(--muted); }
+
+/* Live trip view (F-055): one big instruction, minutes beside it */
+.live-head { margin-bottom: 6px; }
+.live-to { flex: 1; margin: 0; font-size: .9375rem; font-weight: 600; color: var(--muted); padding-left: 8px; }
+.live-now { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; align-items: start; }
+.live-title { font-size: 1.75rem; line-height: 1.1; letter-spacing: -.02em; }
+.live-big { margin: 0; min-width: 76px; text-align: center; background: var(--pressed-accent); color: var(--accent-ink); border-radius: var(--r-m); padding: 8px 12px; }
+.live-big b { display: block; font-size: 2rem; font-weight: 800; line-height: 1; }
+.live-big span { font-size: .875rem; font-weight: 600; }
+.theme-dark .live-big { background: #1f3533; color: #5eead4; }
+.prog--dots { position: relative; overflow: visible; margin: 18px 0 6px; }
+.prog--dots em { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--surface); border: 3px solid var(--muted); }
+.prog-meta { display: flex; justify-content: space-between; margin: 0; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.live-h { margin: 16px 0 4px; font-size: .9375rem; color: var(--muted); }
+.live-next { list-style: none; margin: 0; padding: 0; }
+.live-next li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 44px; border-top: 1px solid var(--border); }
+.live-next li:first-child { border-top: 0; }
+/* Switches (F-055): a real on/off control with an explanation */
+.sw { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; border-top: 1px solid var(--border); cursor: pointer; }
+.sw-t { display: flex; gap: 8px; align-items: center; font-weight: 650; }
+.sw-t .btn-icon { width: 20px; height: 20px; margin: 0; color: var(--accent-ink); }
+.sw-s { display: block; margin-top: 2px; color: var(--muted); font-size: .875rem; }
+.sw input { appearance: none; -webkit-appearance: none; flex: none; width: 52px; height: 32px; border-radius: 16px; background: var(--surface); border: 2px solid var(--muted); position: relative; margin: 0; cursor: pointer; }
+.sw input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--muted); transition: transform .2s; }
+.sw input:checked { background: var(--accent); border-color: var(--accent); }
+.sw input:checked::before { transform: translateX(20px); background: #fff; }
+@media (prefers-reduced-motion: reduce) { .sw input::before { transition: none; } }
+.live-switches { border-top: 0; padding-top: 0; margin-top: 12px; }
+
+/* Start view (F-055): a search field with an icon, chips and "Nära dig" cards */
+.hint { justify-items: stretch; text-align: left; gap: var(--s3); grid-template-columns: minmax(0, 1fr); }
+.hint > * { min-width: 0; }
+.hint > p { text-align: center; font-size: .875rem; }
+.search--home { align-items: center; }
+.sf { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 52px; border-radius: var(--r-m); background: var(--surface-2); padding: 0 12px 0 14px; color: var(--muted); }
+.sf:focus-within { box-shadow: 0 0 0 2px var(--accent) inset; background: var(--surface); }
+.sf-icon { width: 20px; height: 20px; flex: none; }
+.search .sf input { flex: 1; border: 0; background: none; font: inherit; font-size: 1.0625rem; color: var(--text); min-height: 44px; padding: 0; outline: none; }
+.search .sf input:focus { outline: none; }
+.sf input::placeholder { color: var(--muted); opacity: 1; }
+.sf-gear { color: var(--text); }
+.sf-cancel { display: none; min-height: 44px; font-size: 1rem; padding: 0 4px; }
+.hint--typing .sf-cancel { display: inline-flex; }
+.hint--typing .sf-gear { display: none; }
+.quick-row { gap: var(--s2); -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); padding-right: 24px; }
+.quick-chip .btn-icon { width: 18px; height: 18px; margin: 0; }
+.near { gap: var(--s3); }
+.near-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 4px; }
+.near-title { margin: 0; font-size: 1.0625rem; }
+.near-stop { border: 1px solid var(--border); border-radius: var(--r-l); padding: 0 12px; gap: 0; }
+.near-name { appearance: none; border: 0; background: none; width: 100%; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font: inherit; color: var(--text); }
+.near-stopname { font-weight: 700; text-align: left; }
+.near-dist { display: inline-flex; align-items: center; gap: 4px; }
+.near-dist .mode-icon { width: 16px; height: 16px; }
+.near-dep { min-height: 44px; border-top: 1px solid var(--border); }
+.near-in { font-size: 1rem; }
+/* Suggestions (F-055): an icon tile, the typed part in bold */
+.suggest { border: 0; border-radius: 0; }
+.suggest-item { min-height: 60px; padding: 8px 0; }
+.suggest-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); color: var(--muted); }
+.suggest-icon .btn-icon, .suggest-icon .mode-icon { width: 20px; height: 20px; }
+.suggest-text .result-name { font-weight: 500; }
+.suggest-text .result-name b { font-weight: 800; }

@@ -37,20 +37,21 @@
       </div>
       <div id="sheet-body">
       <div id="hint" class="hint">
-        <form class="search" role="search">
-          <label class="sr-only" for="home-search">Sök resmål</label>
-          <input id="home-search" name="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="80"
-            placeholder="Sök plats, adress eller koordinater">
-          <button class="btn btn--primary" type="submit">Sök</button>
+        <form class="search search--home" role="search">
+          <label class="sf">
+            <svg class="sf-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M20 20l-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <span class="sr-only">Vart vill du åka? Sök plats, adress eller koordinater</span>
+            <input id="home-search" name="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="80"
+              placeholder="Vart vill du åka?">
+          </label>
+          <button class="sr-only" type="submit">Sök</button>
+          <button class="link-btn sf-cancel" type="button" data-action="search-cancel">Avbryt</button>
+          <button class="icon-btn sf-gear" type="button" data-action="settings" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1L5.3 5.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
         </form>
         <div id="home-suggest" class="suggest-box"></div>
         <div id="home-quick" class="quick" hidden></div>
-        <p>Eller tryck på kartan där du vill åka.</p>
         <div id="near" class="near" hidden></div>
-        <div class="home-actions">
-          <button class="btn btn--small" type="button" data-action="saved">Sparade resor</button>
-          <button class="icon-btn" type="button" data-action="settings" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1L5.3 5.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
-        </div>
+        <p>Eller tryck på kartan där du vill åka.</p>
       </div>
       <div id="content" hidden></div>
       </div>

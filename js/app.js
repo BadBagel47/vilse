@@ -738,6 +738,10 @@ const mapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5
 const downIcon = '<svg class="cp-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const swapIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const goIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const bellIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const homeIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const workIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 7V5h6v2M3 13h18" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const historyIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 // ---------- Walking time switch (F-042) ----------
@@ -995,10 +999,15 @@ function drawTrip(trip, { fit = true } = {}) {
     if (s.walk || !s.label) continue;
     mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.bg)};color:${esc(s.text)}">${icon(s.kind)}${s.line ? esc(s.line) : esc(s.label)}</span>`, 'map-tag--line');
   }
-  for (const x of trip.transfers) {
-    if (x.minutes == null) continue;
-    mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">Byte ${x.minutes} min${x.walk ? ', gå' : ''}</span>`, 'map-tag--side');
-  }
+  const ch = changesOf(trip);
+  trip.transfers.forEach((x, k) => {
+    if (x.minutes == null) return;
+    // F-056: on the map too, whether to stay, change platform or walk.
+    const c = ch[k];
+    const text = c?.kind === 'walk' ? `Byte: gå ${Math.max(10, Math.round(c.meters / 10) * 10)} m · ${c.spareMin} min över`
+      : c?.kind === 'track' ? `Byte ${x.minutes} min, samma läge` : `Byte ${x.minutes} min${x.walk ? ', gå' : ''}`;
+    mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">${esc(text)}</span>`, 'map-tag--side');
+  });
   if (fit) fitToTrip(trip);
 }
 
@@ -1261,22 +1270,33 @@ function renderLive() {
           <button class="btn btn--primary" type="button" data-alt="${k}">Byt</button></li>`).join('')}</ul>`;
   }
   const pct = Math.round(s.progress * 100);
-  const summary = s.phase === 'arrived' ? '' : `<div class="prog" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
-    <p class="trip-meta">Framme ${esc(s.arrTime)}${s.remaining ? ` · ${esc(s.remaining)} kvar` : ''}</p>`;
-  const full = L1.full ? fullTimeline(t, s.current) : timeline(t);
+  // A dot on the bar where each ride starts, in its colour (F-055).
+  const span = (t.parts[t.parts.length - 1]?.end || t.arr) - t.dep;
+  const dots = span > 0 ? t.parts.filter((p) => p.type === 'ride').map((p) => `<em style="left:${Math.max(0, Math.min(100, ((p.start - t.dep) / span) * 100)).toFixed(1)}%;border-color:${esc(p.vehicle.color)}"></em>`).join('') : '';
+  const now = new Date();
+  const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--dots" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i>${dots}</div>
+    <p class="prog-meta"><span>Nu ${esc(hm(now))}</span><span>${s.remaining ? `${esc(s.remaining)} kvar` : ''}</span></p>`;
+  // The minutes until the next ride leaves, or the stops left on board, as a big figure.
+  const nextRide = t.parts.find((p, k) => p.type === 'ride' && k >= Math.max(0, s.current) && p.start > now);
+  const big = s.phase === 'ride' && Number.isFinite(s.left) ? { n: s.left, unit: s.left === 1 ? 'hpl' : 'hpl' }
+    : nextRide && ['before', 'walk', 'hurry', 'atstop', 'change'].includes(s.phase) ? { n: Math.max(0, Math.ceil((nextRide.start - now) / 60000)), unit: 'min' } : null;
+  const later = t.parts.filter((p, k) => p.type === 'ride' && k > Math.max(0, s.current));
+  const sedan = L1.full ? fullTimeline(t, s.current) : later.length ? `<h3 class="live-h">Sedan</h3><ul class="live-next">${later.map((p) => `<li>${badge(p.vehicle)}<span>till ${esc(p.to.name)}</span><span class="tn">${esc(hm(p.start))}–${esc(hm(p.end))}</span></li>`).join('')}</ul>` : '';
+  const full = `${sedan}<button class="link-btn" type="button" data-action="live-full">${L1.full ? 'Visa kortare' : 'Visa hela resan'}</button>`;
   const keep = !!content.querySelector('.live');
   show(`<div class="live">
-      <div class="head"><button class="icon-btn" type="button" data-action="live-end" aria-label="Avsluta resan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <h2>Resan</h2><button class="btn btn--small" type="button" data-action="live-full">${L1.full ? 'Kompakt' : 'Visa hela'}</button></div>
+      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · ` : ''}framme ${esc(s.arrTime)}</h2>
+        <button class="btn btn--small" type="button" data-action="live-end">Avsluta</button></div>
       ${banner}
-      <p class="live-title">${esc(s.title)}</p>
-      ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}
+      <div class="live-now"><div><p class="live-title">${esc(s.title)}</p>
+      ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}</div>
+      ${big ? `<p class="live-big" aria-hidden="true"><b class="tn">${big.n}</b><span>${big.unit}</span></p>` : ''}</div>
       ${alts}
       ${summary}
       ${full}
       <div class="live-switches">
-        <label class="choice"><input type="checkbox" name="alert-live"${L1.alert ? ' checked' : ''}> Säg till när jag ska gå av</label>
-        ${L1.alert && screenLockSupported() ? `<label class="choice"><input type="checkbox" name="screen-live"${L1.screen ? ' checked' : ''}> Håll skärmen tänd</label>` : ''}
+        <label class="sw"><span><span class="sw-t">${bellIcon}Säg till när jag ska gå av</span><span class="sw-s">Ljud, vibration och uppläst besked en hållplats innan</span></span><input type="checkbox" role="switch" name="alert-live"${L1.alert ? ' checked' : ''}></label>
+        ${L1.alert && screenLockSupported() ? `<label class="sw"><span><span class="sw-t">Håll skärmen tänd</span><span class="sw-s">Behövs för att larmet ska komma</span></span><input type="checkbox" role="switch" name="screen-live"${L1.screen ? ' checked' : ''}></label>` : ''}
       </div>
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
     </div>`, { keep });
@@ -1858,17 +1878,19 @@ const pinSvg = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><pa
 
 function renderHome() {
   const recent = getRecent().filter((r) => !trips.some((t) => t.dest.label === r.name));
+  const savedIcon = (name) => (/^hem/i.test(name) ? homeIcon : /^jobb|^arbete|^skola/i.test(name) ? workIcon : starIcon);
   const chips = [
-    ...trips.slice(0, 4).map((t) => `<button class="chip quick-chip" type="button" data-saved="${esc(t.id)}">${starIcon}${esc(t.name)}</button>`),
-    ...recent.slice(0, 4).map((r, i) => `<button class="chip quick-chip" type="button" data-recent="${i}">${clockIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
-  ];
+    ...trips.slice(0, 4).map((t) => `<button class="cp quick-chip" type="button" data-saved="${esc(t.id)}">${savedIcon(t.name)}${esc(t.name)}</button>`),
+    ...recent.slice(0, 4).map((r, i) => `<button class="cp quick-chip" type="button" data-recent="${i}">${historyIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
+    trips.length ? `<button class="cp quick-chip" type="button" data-action="saved">${starIcon}Sparade resor</button>` : '',
+  ].filter(Boolean);
   homeQuick.hidden = !chips.length;
   homeQuick.innerHTML = chips.length ? `<div class="quick-row" role="group" aria-label="Sparade och senaste resmål">${chips.join('')}</div>` : '';
   renderNear();
 }
 
 const nearList = (now = Date.now()) => near.stops
-  .map((x) => ({ ...x, future: (x.departures || []).filter((d) => d.when > now - 30000).slice(0, 3) }))
+  .map((x) => ({ ...x, future: (x.departures || []).filter((d) => d.when > now - 30000).slice(0, 2) }))
   .filter((x) => x.future.length);
 
 function renderNear() {
@@ -1876,9 +1898,9 @@ function renderNear() {
   nearBox.hidden = !list.length;
   if (!list.length) { nearBox.innerHTML = ''; return; }
   const now = Date.now();
-  nearBox.innerHTML = `<h2 class="near-title">Nära dig</h2>${list.map((x, si) => {
-    const rows = x.future.map((d) => `<li class="near-dep">${badge(boardVehicle(d))}<span class="near-dir"><span class="trip-meta">mot </span>${esc(d.direction)}</span><span class="near-in" data-when="${d.when.getTime()}">${esc(inText(d.when - now))}</span></li>`).join('');
-    return `<div class="near-stop"><button class="link-btn near-name" type="button" data-near="${si}">${clockIcon}${esc(cleanStopName(x.stop.name))}<span class="trip-meta"> · ${esc(formatKm(x.stop.d))}</span></button><ul class="near-deps">${rows}</ul></div>`;
+  nearBox.innerHTML = `<div class="near-head"><h2 class="near-title">Nära dig</h2><span class="trip-meta">Realtid ${esc(hm(new Date(near.at || now)))}</span></div>${list.map((x, si) => {
+    const rows = x.future.slice(0, 2).map((d) => `<li class="near-dep">${badge(boardVehicle(d))}<span class="near-dir"><span class="trip-meta">mot </span>${esc(d.direction)}</span><span class="near-in" data-when="${d.when.getTime()}">${esc(inText(d.when - now))}</span></li>`).join('');
+    return `<div class="near-stop"><button class="near-name" type="button" data-near="${si}"><span class="near-stopname">${esc(cleanStopName(x.stop.name))}</span><span class="trip-meta near-dist">${icon('walk')}${esc(formatKm(x.stop.d))}<svg class="leg-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><ul class="near-deps">${rows}</ul></div>`;
   }).join('')}`;
 }
 
@@ -1985,7 +2007,14 @@ async function remoteSuggest(q) {
   }
 }
 
-const SUGGEST_ICON = { stop: () => icon('bus'), saved: () => starIcon, recent: () => clockIcon };
+const SUGGEST_ICON = { stop: () => icon('bus'), saved: () => starIcon, recent: () => historyIcon };
+let suggestQuery = '';
+// The typed part in bold, so it shows why a row matches.
+function boldMatch(name, q) {
+  const i = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) return esc(name);
+  return `${esc(name.slice(0, i))}<b>${esc(name.slice(i, i + q.length))}</b>${esc(name.slice(i + q.length))}`;
+}
 function renderSuggest(box, items, pending) {
   suggestItems = items;
   if (!items.length) {
@@ -1995,7 +2024,7 @@ function renderSuggest(box, items, pending) {
   }
   box.innerHTML = `<ul class="suggest" aria-label="Förslag">${items.map((r, i) => `<li><button class="suggest-item" type="button" data-suggest="${i}">
       <span class="suggest-icon" aria-hidden="true">${(SUGGEST_ICON[r.kind] || (() => pinSvg))()}</span>
-      <span class="suggest-text"><span class="result-name">${esc(r.name)}</span><span class="trip-meta">${esc(r.kind === 'saved' ? `Sparad · ${r.sub}` : r.kind === 'recent' ? 'Senaste' : KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span></span>
+      <span class="suggest-text"><span class="result-name">${boldMatch(r.name, suggestQuery)}</span><span class="trip-meta">${esc(r.kind === 'saved' ? `Sparad · ${r.sub}` : r.kind === 'recent' ? 'Senaste' : KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span></span>
     </button></li>`).join('')}</ul>`;
   if (!pending) announce(`${items.length} förslag`, { force: true });
 }
@@ -2007,6 +2036,8 @@ function onSuggestInput(input) {
   const seq = ++suggestSeq;
   hint.classList.toggle('hint--typing', input.id === 'home-search' && q.length >= 2);
   if (q.length < 2) { box.innerHTML = ''; suggestItems = []; return; }
+  suggestQuery = q;
+  if (input.id === 'home-search' && sheet.mode !== 'full') setSheet('full'); // room for the list (F-055)
   const local = localSuggest(q);
   renderSuggest(box, local, true);
   suggestTimer = setTimeout(async () => {
@@ -2022,6 +2053,7 @@ function closeSuggest(input) {
   suggestSeq++;
   clearTimeout(suggestTimer);
   if (input) suggestBoxFor(input).innerHTML = '';
+  if (hint.classList.contains('hint--typing') && !hint.hidden) setSheet(null);
   hint.classList.remove('hint--typing');
 }
 
@@ -2370,6 +2402,7 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
+  else if (action === 'search-cancel') { homeSearch.value = ''; closeSuggest(homeSearch); homeSearch.blur(); }
   else if (action === 'clear-recent') {
     clearRecent();
     renderHome();
