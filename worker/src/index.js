@@ -81,6 +81,19 @@ async function trip(url, env, cors) {
     params.set('time', time);
     if (url.searchParams.get('searchForArrival') === '1') params.set('searchForArrival', '1');
   }
+  // Optional: a few trips before the chosen time (F-036; numB + numF ≤ 6) and the most
+  // changes allowed (F-037).
+  const numB = url.searchParams.get('numB');
+  if (numB !== null) {
+    if (!/^[0-5]$/.test(numB)) return json({ error: 'bad_request', param: 'numB' }, 400, cors);
+    params.set('numB', numB);
+    params.set('numF', String(6 - Number(numB)));
+  }
+  const maxChange = url.searchParams.get('maxChange');
+  if (maxChange !== null) {
+    if (!/^[0-9]$/.test(maxChange)) return json({ error: 'bad_request', param: 'maxChange' }, 400, cors);
+    params.set('maxChange', maxChange);
+  }
   const context = url.searchParams.get('context');
   if (context !== null) {
     if (!CONTEXT.test(context)) return json({ error: 'bad_request', param: 'context' }, 400, cors);

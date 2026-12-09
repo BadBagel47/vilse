@@ -545,3 +545,19 @@ test('stops on the map: data, filter and clusters (F-025)', () => {
   const groups = cluster(stations, (s) => pos[s.id], 50);
   assert.deepEqual(groups.map((g) => g.items.length).sort(), [1, 2]);
 });
+
+test('worker: earlier trips and change limit (F-036, F-037)', async () => {
+  const realFetch = globalThis.fetch;
+  let called;
+  globalThis.fetch = async (url) => { called = new URL(url); return new Response('{"Trip":[]}', { status: 200 }); };
+  try {
+    await worker.fetch(req(`/trip?${q}&numB=1&maxChange=0`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(called.searchParams.get('numB'), '1');
+    assert.equal(called.searchParams.get('numF'), '5');
+    assert.equal(called.searchParams.get('maxChange'), '0');
+    assert.equal((await worker.fetch(req(`/trip?${q}&numB=9`), { TRAFIKLAB_KEY: 'k' })).status, 400);
+    assert.equal((await worker.fetch(req(`/trip?${q}&maxChange=x`), { TRAFIKLAB_KEY: 'k' })).status, 400);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
