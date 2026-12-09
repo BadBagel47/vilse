@@ -2,18 +2,22 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: what the owner asked for, cheapest big win first.
+Snapshot 2026-12-09. Prioritised for: what helps on the way first.
 
-- **A** – strong model, medium level – Real route on the map – waits for agent access to vilse-api
-  - F-018 – The bus line follows the streets instead of straight lines between stops.
-- **B** – strong model, medium level – Bus colours like the real buses – waits for the owner's approval of docs/bus-colours.md and agent access
-  - F-015 – Real bus colours for all regions.
-- **C** – standard model, medium level – Public transport map from Thunderforest
-  - F-019 – Map switch between today's map and Thunderforest's transport map.
-  - Question: the key in the browser (simple; anyone can copy it and use up the monthly quota) or behind the Worker (key hidden; tiles pass Cloudflare)? Rec: behind the Worker, with caching.
-- **D** – strong model, high level – Live bus positions: investigation – waits for the owner's answer
-  - F-020 – Find out whether the bus on your trip can be matched in UL's live data, and what it costs in calls; result as a proposal before any building.
-  - Question: apply for a Trafiklab key for GTFS Regional Realtime (same Trafiklab project)? Rec: yes, Bronze is enough for the investigation.
+- **A** – strong model, high level – New alternatives when you miss the bus
+  - F-021 – Notices a missed departure and shows new suggestions from where you are.
+  - Question: search automatically or ask first? Rec: automatically, with a short notice.
+  - Question: how close counts as "at the stop"? Rec: 80 m (GPS is often off by 20–50 m in town).
+- **B** – strong model, medium level – Colours that show everywhere (B-003 can run alone; F-015 waits for agent access to vilse-api)
+  - B-003 – Readable text on all badges, dark casing on map lines, ring on pale step dots.
+  - F-015 – Real bus colours per region, by the proof sheet.
+  - Question: approve the colours and rules in the proof sheet? Rec: yes; adjust shades later if a bus looks wrong.
+- **C** – strong model, medium level – Real route on the map – waits for agent access to vilse-api
+  - F-018 – The line follows the streets.
+- **D** – Thunderforest map – waits for the owner's answer (key visible, ask Thunderforest, or drop)
+  - F-019
+- **E** – Live bus positions – waits for the owner's Trafiklab GTFS key
+  - F-020
 
 ## Features
 
