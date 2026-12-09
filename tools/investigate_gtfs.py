@@ -13,6 +13,17 @@ def get(url):
             import gzip; data = gzip.decompress(data)
         return data
 
+import urllib.error
+def probe(name, url):
+    try:
+        get(url); print(f"{name}: OK"); return True
+    except urllib.error.HTTPError as e:
+        print(f"{name}: HTTP {e.code}"); return False
+rt_ok = probe("realtime VehiclePositions", f"https://opendata.samtrafiken.se/gtfs-rt/{OP}/VehiclePositions.pb?key={KEY}")
+st_ok = probe("static zip", f"https://opendata.samtrafiken.se/gtfs/{OP}/{OP}.zip?key={KEY}")
+if not st_ok:
+    print("The key does not open GTFS Regional Static; stopping.")
+    sys.exit(0)
 zbytes = get(f"https://opendata.samtrafiken.se/gtfs/{OP}/{OP}.zip?key={KEY}")
 print(f"static zip: {len(zbytes)/1e6:.1f} MB")
 z = zipfile.ZipFile(io.BytesIO(zbytes))
