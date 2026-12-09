@@ -1,0 +1,15 @@
+{
+ "v": 1,
+ "bbox": [
+  16.7,
+  59.3,
+  18.95,
+  60.75
+ ],
+ "tileLat": 0.01,
+ "tileLon": 0.02,
+ "scale": 100000,
+ "tiles": 13193,
+ "edges": 578523,
+ "source": "OpenStreetMap via Geofabrik; \u00a9 OpenStreetMap contributors, ODbL 1.0"
+}
