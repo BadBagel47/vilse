@@ -6,6 +6,7 @@ import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS, labelColors, ap
 import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { liveStatus, alternatives, inText } from '../js/live.js';
+import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures } from '../worker/src/index.js';
 
@@ -519,10 +520,28 @@ test('worker: departures for a stop from the map by position and name (F-025)', 
   try {
     const res = await worker.fetch(req('/departures?lat=59.8585&lon=17.6390&name=Uppsala%20Stora%20torget%20(Uppsala)'), { TRAFIKLAB_KEY: 'k' });
     assert.equal(res.status, 200);
-    assert.equal((await res.json()).id, '740000005', 'matched by name, not the nearest');
+    const body = await res.json();
+    assert.equal(body.id, '740000005', 'matched by name, not the nearest');
+    assert.equal(body.matched, true);
     assert.equal(calls[1].searchParams.get('id'), '740000005');
     assert.equal((await worker.fetch(req('/departures?lat=999&lon=1'), { TRAFIKLAB_KEY: 'k' })).status, 400);
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('stops on the map: data, filter and clusters (F-025)', () => {
+  const { stations, lines } = readTransit(
+    { v: 1, s: [['a', 'Centralstationen', 59.858, 17.647, [0, 1]], ['b', 'Stora torget', 59.8586, 17.6389, [0]], ['c', 'Gamla Uppsala', 59.898, 17.632, [2]]] },
+    { v: 1, l: [['3', 700], ['40', 101], ['5', 900]] },
+  );
+  assert.deepEqual(lines.map((l) => l.kind), ['bus', 'train', 'tram']);
+  assert.equal(kindOfRouteType(1501), 'taxi');
+  assert.equal(filterStations(stations, new Set()).length, 3, 'no choice: all');
+  assert.deepEqual(filterStations(stations, new Set([1])).map((s) => s.id), ['a']);
+  assert.deepEqual(filterStations(stations, new Set([0, 2])).map((s) => s.id), ['a', 'b', 'c']);
+  // Screen positions: a and b 10 px apart, c far away → two groups with a cell of 50 px.
+  const pos = { a: { x: 100, y: 100 }, b: { x: 110, y: 104 }, c: { x: 300, y: 20 } };
+  const groups = cluster(stations, (s) => pos[s.id], 50);
+  assert.deepEqual(groups.map((g) => g.items.length).sort(), [1, 2]);
 });

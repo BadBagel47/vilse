@@ -224,6 +224,26 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .vt-item.now { background: var(--pressed); border-radius: 10px; }
 .you { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563eb; vertical-align: 1px; margin-left: 6px; }
 
+/* Stops on the map (F-025) */
+.fab--lines { bottom: calc(var(--panel-height, 80px) + 72px); }
+.fab--on { background: var(--accent); color: #fff; }
+.fab-count {
+  position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
+  background: var(--text); color: var(--surface); font-size: .75rem; font-weight: 700; display: grid; place-items: center;
+}
+.stop-pin span {
+  display: block; width: 14px; height: 14px; margin: 1px; border-radius: 50%;
+  background: #fff; border: 3px solid #1b1f24; box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+}
+.stop-pin:focus-visible span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stop-cluster span {
+  display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%;
+  background: #1b1f24; color: #fff; font-weight: 700; font-size: .8rem; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .35);
+}
+.theme-dark .stop-pin span { background: #16191e; border-color: #eef1f5; }
+.theme-dark .stop-cluster span { background: #eef1f5; color: #16191e; border-color: #16191e; }
+.chips--lines { max-height: 40dvh; overflow: auto; }
+
 /* Timeline bar: one part per walk, ride and wait, in proportion to time */
 .timeline { display: flex; gap: 2px; height: 20px; border-radius: 6px; overflow: hidden; }
 .summary + .timeline { margin: -2px 0 10px; }

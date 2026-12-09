@@ -156,15 +156,17 @@ async function stopIdNear(url, env, cors) {
   if (r.response) return r;
   const near = simplifyLocations(r.body).filter((x) => x.id);
   const want = bare(url.searchParams.get('name'));
-  const hit = near.find((x) => want && bare(x.name) === want) || near.find((x) => want && bare(x.name).startsWith(want)) || near[0];
-  if (!hit) return { response: json({ errorCode: 'SVC_NO_RESULT' }, 404, cors) };
-  return { id: hit.id };
+  const named = near.find((x) => want && bare(x.name) === want) || near.find((x) => want && bare(x.name).startsWith(want));
+  const hit = named || near[0];
+  if (!hit) return { response: json({ errorCode: 'NO_STOP_NEAR' }, 404, cors) };
+  return { id: hit.id, name: hit.name, matched: !!named };
 }
 
 async function departures(url, env, cors) {
   let id = url.searchParams.get('id') || '';
+  let found = null;
   if (!id && url.searchParams.has('lat')) {
-    const found = await stopIdNear(url, env, cors);
+    found = await stopIdNear(url, env, cors);
     if (found.response) return found.response;
     id = found.id;
   }
@@ -180,7 +182,8 @@ async function departures(url, env, cors) {
   }
   const r = await upstream('departureBoard', params, env, cors);
   if (r.response) return r.response;
-  return json({ id, departures: simplifyDepartures(r.body) }, 200, cors);
+  const extra = found ? { name: found.name, matched: found.matched } : {};
+  return json({ id, ...extra, departures: simplifyDepartures(r.body) }, 200, cors);
 }
 
 export default {

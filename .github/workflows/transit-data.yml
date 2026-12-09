@@ -1,0 +1,58 @@
+# Builds the stop and line data (F-025) from Trafiklab GTFS Regional once a week and when
+# the builder changes. On main the files are committed to data/transit/ (published with
+# the app); on the agent's work branch it only reports their size.
+name: Transit data
+
+on:
+  schedule:
+    - cron: '13 4 * * 1'   # 04:13 UTC on Mondays
+  workflow_dispatch:
+  push:
+    branches: [main, 'claude/**']
+    paths: ['tools/transit/**', '.github/workflows/transit-data.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: transit-data
+  cancel-in-progress: false
+
+env:
+  OPERATORS: 'ul'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build
+        env:
+          KEY: ${{ secrets.TRAFIKLAB_GTFS_STATIC_KEY }}
+        run: |
+          [ -n "$KEY" ] || { echo "::error::TRAFIKLAB_GTFS_STATIC_KEY missing"; exit 1; }
+          for op in $OPERATORS; do
+            curl -sSf --compressed -H 'Accept-Encoding: gzip' -o "$op.zip" "https://opendata.samtrafiken.se/gtfs/$op/$op.zip?key=$KEY"
+            python tools/transit/build.py "$op.zip" "data/transit/$op"
+          done
+          cp tools/transit/README.md data/transit/README.md
+          du -sh data/transit/*; ls -l data/transit/*/
+      - uses: actions/upload-artifact@v4
+        if: github.ref != 'refs/heads/main'
+        with:
+          name: transit-data
+          path: data/transit
+          retention-days: 3
+      - name: Commit on main
+        if: github.ref == 'refs/heads/main'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/transit
+          if git diff --cached --quiet; then echo "No change."; exit 0; fi
+          git commit -m "Update stops and lines from Trafiklab GTFS (F-025)"
+          git pull --rebase origin main
+          git push origin HEAD:main
