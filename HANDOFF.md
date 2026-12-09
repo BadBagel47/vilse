@@ -35,6 +35,7 @@
 - **2026-12-09 – Pages from branch `main`:** the owner chose "Kör A rek" (Q1): keep publishing straight from `main`; the workflow only runs tests (B-002).
 
 - **2026-12-09 – D-016 and F-017 ("Kör A och B rek"):** timeline bar + transfer label + line names on the map, not all alternatives at once; a small UL ticket button only on UL trips.
+- **2026-12-09 – F-019 and F-020 ("Kör C och D rek"):** Thunderforest key hidden behind the Worker (tiles cached at Cloudflare); the owner gets a Trafiklab key for GTFS Regional Realtime for the F-020 investigation.
 - **2026-12-09 – F-015 bus colours, all regions:** the owner chose "Kör A, alla län": buses (and where it applies other vehicles) are drawn in the real colours of each region, e.g. UL city buses green, regional buses yellow. Regions without a clear rule keep today's colour.
 
 ## Third-party services (GDPR note)
