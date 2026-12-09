@@ -125,6 +125,7 @@ locateBtn.addEventListener('click', () => {
 
 // ---------- Destination ----------
 function setDest(dest, label = '', notice = null) {
+  clearPeek();
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
@@ -177,19 +178,13 @@ async function search({ notice = null } = {}) {
   try {
     const first = await fetchTrips(null);
     if (id !== state.request) return;
-    let list = first.trips;
-    let next = first.next;
-    // ResRobot gives at most six per call: fetch one more page to show about ten (F-029).
-    if (list.length < PAGE && next) {
-      const more = await fetchTrips(next).catch(() => null);
-      if (id !== state.request) return;
-      if (more) { list = mergeTrips(list, more.trips); next = more.next; }
-    }
-    state.trips = list;
-    state.next = next;
-    state.shown = Math.min(PAGE, list.length);
+    state.trips = mergeTrips([], first.trips);
+    state.next = first.next;
+    state.shown = Math.min(PAGE, state.trips.length);
     renderList();
     fitToTrip(null);
+    // ResRobot gives at most six per call: fetch the next page in the background to show about ten (F-029).
+    if (state.trips.length < PAGE && state.next) fillUp(id);
   } catch (err) {
     if (id !== state.request) return;
     renderError(err);
@@ -226,12 +221,28 @@ async function fetchTrips(context) {
   return { trips: parseResponse(body, 100), next: typeof next === 'string' && next ? next : null };
 }
 
+// Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
+async function fillUp(id) {
+  const more = await fetchTrips(state.next).catch((err) => (err?.type === 'noTrip' ? { trips: [], next: null } : null));
+  if (id !== state.request || !more || !listShown()) return;
+  const before = state.trips.length;
+  state.trips = mergeTrips(state.trips, more.trips);
+  state.next = state.trips.length > before ? more.next : null;
+  state.shown = Math.min(PAGE, state.trips.length);
+  renderList();
+}
+
+const listShown = () => !!content.querySelector('ul.trips') && state.selected == null;
+
 const tripKey = (t) => `${t.depDate} ${t.depTime}|${t.arrTime}|${t.vehicles.map((v) => v.label).join(',')}`;
 
+// Joined without duplicates, in time order; for "arrive by" the latest first, since those
+// arrive closest to the chosen time and "Visa fler" adds earlier ones below.
 function mergeTrips(a, b) {
   const seen = new Set(a.map(tripKey));
   const out = [...a, ...b.filter((t) => !seen.has(tripKey(t)))];
-  return out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
+  out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
+  return state.when?.mode === 'arr' ? out.reverse() : out;
 }
 
 async function loadMore(button) {
@@ -244,6 +255,7 @@ async function loadMore(button) {
   button.textContent = 'Hämtar fler…';
   let list = state.trips;
   let next = state.next;
+  let failed = false;
   try {
     // Up to two calls (six each) for the next ten.
     for (let i = 0; i < 2 && next && list.length < state.shown + PAGE; i++) {
@@ -253,13 +265,15 @@ async function loadMore(button) {
       list = mergeTrips(list, more.trips);
       next = list.length > before ? more.next : null;
     }
-  } catch {
-    next = state.next; // keep the old token so the button can be tried again
+  } catch (err) {
+    if (err?.type === 'noTrip') next = null; // end of the timetable
+    else failed = true;                       // keep the token that failed, to try again
   }
-  if (id !== state.request) return;
+  if (id !== state.request || !listShown()) return;
   state.trips = list;
   state.next = next;
   state.shown = Math.min(list.length, state.shown + PAGE);
+  state.notice = failed ? 'Kunde inte hämta fler resor just nu. Försök igen.' : state.notice;
   renderList();
 }
 
@@ -501,27 +515,7 @@ function fitToTrip(trip) {
   map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
 }
 
-// ---------- Coordinates (F-022) ----------
-function renderCoords(value = '', error = '') {
-  show(`<form class="coords" novalidate>
-      <div class="head"><h2>Koordinater för resmålet</h2>${closeButton}</div>
-      <label for="coord-input">Skriv eller klistra in koordinater</label>
-      <input id="coord-input" name="coords" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
-        placeholder="N 59° 51.123 E 017° 38.456" value="${esc(value)}"${error ? ' aria-invalid="true" aria-describedby="coord-error"' : ''}>
-      <p class="trip-meta">Även 59.85205, 17.64093 och länkar från kartappar fungerar.</p>
-      ${error ? `<p id="coord-error" class="coord-error" role="alert">${esc(error)}</p>` : ''}
-      <div class="actions"><button class="btn btn--primary" type="submit">Sök resa dit</button></div>
-    </form>`);
-  const input = $('#coord-input');
-  input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
-}
 
-content.addEventListener('input', (e) => {
-  if (e.target.id !== 'coord-input') return;
-  e.target.removeAttribute('aria-invalid');
-  $('#coord-error')?.remove();
-});
 
 // ---------- Going back from a side view ----------
 // Settings, saved trips and forms open over what was shown; "back" restores it.
@@ -550,12 +544,41 @@ darkScheme.addEventListener('change', () => {
   if (state.trips && state.selected != null && !content.querySelector('.choices')) renderDetail(state.selected);
 });
 
+// ---------- Peek at a search result on the map (F-030) ----------
+let peekMarker = null;
+const peekIcon = L.divIcon({
+  className: 'peek-pin',
+  iconSize: [28, 36],
+  iconAnchor: [14, 34],
+  html: '<svg viewBox="0 0 28 36" aria-hidden="true"><path d="M14 1C6.8 1 1 6.7 1 13.9 1 23.5 14 35 14 35s13-11.5 13-21.1C27 6.7 21.2 1 14 1z" fill="#fff" stroke="#1b1f24" stroke-width="2"/><circle cx="14" cy="13.5" r="4.5" fill="#1b1f24"/></svg>',
+});
+function peek(r) {
+  if (!peekMarker) peekMarker = L.marker([r.lat, r.lon], { icon: peekIcon, keyboard: false, interactive: false }).addTo(map);
+  else peekMarker.setLatLng([r.lat, r.lon]);
+  map.invalidateSize({ pan: false });
+  map.setView([r.lat, r.lon], Math.max(map.getZoom(), 16));
+}
+function clearPeek() {
+  if (peekMarker) { peekMarker.remove(); peekMarker = null; }
+}
+
 // ---------- Search by name (F-010) ----------
-const KIND_TEXT = { stop: 'Hållplats', address: 'Adress', place: 'Plats' };
+const KIND_TEXT = { stop: 'Hållplats', address: 'Adress', place: 'Plats', coords: 'Koordinater' };
 let lastNameSearch = '';
 async function searchName(q) {
   const query = q.trim();
   lastNameSearch = query;
+  clearPeek();
+  // Coordinates are read here, without asking ResRobot (F-031).
+  const pos = parseCoords(query);
+  if (pos) {
+    state.request++;
+    state.trips = null;
+    state.selected = null;
+    routeLayer.clearLayers();
+    state.results = { query, list: sortNear([{ name: formatDDM(pos), lat: pos.lat, lon: pos.lon, kind: 'coords' }]) };
+    return renderResults();
+  }
   if (query.length < 2) return renderMessage({ title: 'Skriv minst två tecken', text: 'Skriv namnet på en hållplats, en adress eller en plats.', retry: false });
   if (!WORKER_URL) return renderMessage({ error: true, title: 'Reseplaneraren är inte uppkopplad än', text: 'Sökningen behöver kopplingen till Trafiklab.', retry: false });
   const id = ++state.request;
@@ -593,10 +616,11 @@ function sortNear(list) {
 
 function renderResults() {
   const { query, list } = state.results;
-  const items = list.map((r, i) => `<li><button class="result" type="button" data-result="${i}">
+  const items = list.map((r, i) => `<li class="saved-item"><button class="result" type="button" data-result="${i}">
       <span class="result-name">${esc(r.name)}</span>
       <span class="trip-meta">${esc(KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span>
-    </button></li>`).join('');
+    </button>
+    <button class="icon-btn" type="button" data-peek="${i}" aria-label="Visa ${esc(r.name)} på kartan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z M9 4v13.5 M15 6.5V20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button></li>`).join('');
   show(`<div class="head"><h2>Sökresultat</h2>${closeButton}</div>
     ${searchForm(query)}
     ${list.length ? `<ul class="results">${items}</ul>` : `<p class="trip-meta">Inget hittades för "${esc(query)}". Prova en annan stavning eller en del av namnet.</p>`}`);
@@ -608,7 +632,7 @@ function searchForm(value = '') {
   return `<form class="search" role="search">
       <label class="sr-only" for="search-input">Sök resmål</label>
       <input id="search-input" name="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="80"
-        placeholder="Sök hållplats, adress eller plats" value="${esc(value)}">
+        placeholder="Sök plats, adress eller koordinater" value="${esc(value)}">
       <button class="btn btn--primary" type="submit">Sök</button>
     </form>`;
 }
@@ -760,13 +784,6 @@ panel.addEventListener('change', (e) => {
 panel.addEventListener('submit', (e) => {
   const form = e.target;
   e.preventDefault();
-  if (form.matches('form.coords')) {
-    const value = $('#coord-input').value;
-    const pos = parseCoords(value);
-    if (!pos) return renderCoords(value, 'Hittar inga koordinater i texten. Exempel: N 59° 51.123 E 017° 38.456');
-    state.when = null;
-    return setDest(pos);
-  }
   if (form.matches('form.search')) return searchName(form.elements.q.value);
   if (form.matches('form.timeform')) {
     const mode = form.elements.mode.value === 'arr' ? 'arr' : 'dep';
@@ -801,6 +818,8 @@ panel.addEventListener('submit', (e) => {
 panel.addEventListener('click', (e) => {
   const tripBtn = e.target.closest('[data-trip]');
   if (tripBtn) return renderDetail(Number(tripBtn.dataset.trip));
+  const peekBtn = e.target.closest('[data-peek]');
+  if (peekBtn) return peek(state.results.list[Number(peekBtn.dataset.peek)]);
   const resultBtn = e.target.closest('[data-result]');
   if (resultBtn) {
     const r = state.results.list[Number(resultBtn.dataset.result)];
@@ -819,8 +838,7 @@ panel.addEventListener('click', (e) => {
     return t && renderEdit(structuredClone(t));
   }
   const action = e.target.closest('[data-action]')?.dataset.action;
-  if (action === 'close') { state.results = null; clearAll(); }
-  else if (action === 'coords') renderCoords();
+  if (action === 'close') { state.results = null; clearPeek(); clearAll(); }
   else if (action === 'settings') renderSettings();
   else if (action === 'saved') renderSaved();
   else if (action === 'restore') {

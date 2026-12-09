@@ -154,16 +154,24 @@ try {
   await page.keyboard.press('Enter');
   await page.locator('.steps').waitFor();
 
-  // F-022: destination from typed coordinates.
+  // F-022/F-031: coordinates in the ordinary search box show as a result; F-030: peek on the map.
   await page.locator('[data-action="close"]').first().click();
-  await page.locator('[data-action="coords"]').click();
-  await page.locator('#coord-input').fill('hej');
-  await page.locator('form.coords button[type="submit"]').click();
-  assert.match(await page.locator('.coord-error').innerText(), /Hittar inga koordinater/);
-  await page.locator('#coord-input').fill('N 59° 53.880 E 017° 37.920');
-  await page.screenshot({ path: new URL('./out/6-coords.png', import.meta.url).pathname });
+  assert.equal(await page.locator('[data-action="coords"]').count(), 0, 'no separate coordinates button');
+  let searchCalls = 0;
+  page.on('request', (r) => { if (r.url().startsWith(`${WORKER}/search`)) searchCalls++; });
+  await page.locator('#home-search').fill('N 59° 53.880 E 017° 37.920');
   await page.keyboard.press('Enter');
+  await page.locator('.result').first().waitFor();
+  assert.deepEqual(await page.locator('.result-name').allInnerTexts(), ['N 59° 53.880 E 017° 37.920']);
+  assert.match(await page.locator('.result .trip-meta').first().innerText(), /^Koordinater · /);
+  assert.equal(searchCalls, 0, 'coordinates are not sent to ResRobot');
+  await page.locator('[data-peek="0"]').click();
+  assert.equal(await page.locator('.peek-pin').count(), 1);
+  assert.equal(await page.locator('.result').count(), 1, 'the list stays open');
+  await page.screenshot({ path: new URL('./out/6-coords.png', import.meta.url).pathname });
+  await page.locator('.result').first().click();
   await page.locator('.trip').first().waitFor();
+  assert.equal(await page.locator('.peek-pin').count(), 0, 'peek marker gone once chosen');
   assert.equal(await page.locator('.dest-pin').count(), 1);
   assert.equal(await page.locator('.notice').count(), 0);
 
@@ -253,8 +261,7 @@ try {
   // F-029: about ten trips at once, more with "Visa fler resor".
   paging = true;
   await page.mouse.click(box.x + box.width / 2, box.y + 80);
-  await page.locator('.trip').first().waitFor();
-  assert.equal(await page.locator('.trip').count(), 4, 'two pages of two sample trips');
+  await page.waitForFunction(() => document.querySelectorAll('.trip').length === 4);
   await page.locator('[data-action="more"]').click();
   await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
   paging = false;

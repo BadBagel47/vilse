@@ -2,18 +2,17 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: what the owner asked for, visible errors first.
+Snapshot 2026-12-09. Runs for B-005, F-029, F-030, F-031 done 2026-12-09.
 
-- **A** – standard model, medium level – Swedish clock
-  - B-005 – 24-hour time and Swedish dates in all time choices, whatever the phone's language.
-  - Question: minutes one by one (00–59) or in steps of 5? Rec: one by one.
-- **B** – strong model, medium level – More trips
-  - F-029 – 10 trips at once and a "Visa fler" button.
-- **C** – strong model, high level – Walking routes along the streets, computed by Vilse itself (Uppsala län first) – waits for the owner's answer (Q12)
+- **A** – strong model, high level – Walking routes computed by Vilse (Uppsala län first) – ready (Q12 answered)
   - F-028
-- **D** – strong model, high level – Real bus routes from GTFS – waits for the GTFS key and Q7
+- **B** – strong model, high level – Real bus routes from GTFS – waits for a GTFS Static key
   - F-018
-- Waiting: F-025, F-020 (GTFS key), F-023 (Geocaching share text), F-019 (Thunderforest).
+- **C** – strong model, high level – Stops on the map – waits for a GTFS Static key
+  - F-025
+- **D** – Live bus positions – realtime works; matching to lines waits for a GTFS Static key
+  - F-020
+- Waiting: F-023 (Geocaching share text), F-019 (Thunderforest).
 
 ## Features
 
@@ -26,16 +25,11 @@ Snapshot 2026-12-09. Prioritised for: what the owner asked for, visible errors f
 | F-023 | Medium | Proposed | Receive a shared destination (owner, 2026-12-09: from the Geocaching app). Investigated 2026-12-09: an installed PWA can appear in Android's share menu (Web Share Target, manifest `share_target`) and get the shared text, from which Vilse can read coordinates. It cannot appear in the Geocaching app's "navigate with" list: that list shows apps for `geo:`/navigation links, which a PWA cannot take on Android (unverified on the owner's phone). iPhone: no share target for PWAs. What the Geocaching app's share text contains (coordinates or only a GC link) must be checked on the phone. Needs Vilse to become installable (manifest + service worker; storage that is strictly necessary, no consent needed under LEK 9:28, to confirm). Builds on F-022's coordinate reading |
 | F-025 | Medium | Proposed | Stops on the map (owner, 2026-12-09), grouped so nothing is missed. Proposal: one marker per stop area (platforms A, B, C… merged, as GTFS `parent_station`), shown from about zoom 15; further out, numbered clusters that split when zoomed in (Leaflet.markercluster); stop names at high zoom. Data: Trafiklab GTFS static stops (CC0), turned once a day by GitHub Actions into small files per area on GitHub Pages (no Trafiklab call per map view); same GTFS key as F-020. Alternative: ResRobot "nearby stops" through the Worker (one call per map view, uses the ResRobot quota). Questions: data source; what a tap on a stop does |
 | F-028 | Medium | Proposed | Walking routes along the streets (to the first stop, between stops when changing, to the destination) instead of straight dashed lines (owner, 2026-12-09). ResRobot gives no walking geometry (walk legs carry only `GisRoute` with distance and duration). Needs a routing service through the Worker, e.g. OpenRouteService (foot-walking; free key, about 2 000 routes/day; run from Heidelberg, EU) or GraphHopper (free tier about 500/day); the same service could also draw approximate bus routes for F-018. A further third party receives the coordinates of each walk (GDPR note). Question: which service, or wait for GTFS shapes for buses and keep straight walks. Owner asked 2026-12-09 whether we can do it ourselves: yes, by turning OpenStreetMap's footpaths for an area into small files on GitHub Pages (GitHub Actions, e.g. weekly from the Geofabrik extract) and finding the route in the browser; no outside service sees the walks, but it is a bigger build (start with Uppsala län) |
-| F-029 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | More trips: 10 by default and a "Visa fler" button (owner, 2026-12-09). ResRobot gives at most 6 per call (`numF` ≤ 6) and a paging token `scrF` for the next ones, so 10 = two calls, each "Visa fler" one more. Worker passes `context` (the token) through; the app joins the lists and drops duplicates. Uses about twice the ResRobot calls per search |
-| F-030 | Medium | Proposed | A map button next to each search result (owner, 2026-12-09): shows the place on the map (a temporary marker, map moves there, the list stays open) without choosing it as destination; tapping the result itself still searches trips there |
-| F-031 | Medium | Proposed | Coordinates in the ordinary search box (owner, 2026-12-09): remove the "Koordinater" button; text that reads as coordinates (F-022's formats) gives a result row "Koordinater N 59° 51.123 E 017° 38.456" first in the list, without calling ResRobot; with F-030's map button it can be checked before choosing |
 | F-012 | Low | Parked | Real-time delays |
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-005 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Times are not in Swedish format (owner, 2026-12-09: "Klockan ska ha svensk standard"): the time and date fields use the phone's own pickers, which show 07:30 AM / 12/10/2026 when the phone's language is English. Replace with 24-hour pickers in Swedish: hour 00–23 and minute 00–59, and a date list ("i dag", "i morgon", "fre 11 dec" …), as selects with the project's own arrow (WEB.md point 2), in the time form and the saved-trip form |
+None open.
 
 ## Done
 
@@ -65,3 +59,7 @@ Snapshot 2026-12-09. Prioritised for: what the owner asked for, visible errors f
 | F-009 | Choose time in the trips list: leave at or arrive by a date and time (Worker passes `date`, `time`, `searchForArrival`); the missed-departure check only runs for "leave now" | 2026-12-09, arrive-by checked with real answers; app tested in Chromium |
 | F-027 | Saved trips on the phone (`vilse.trips`, v1): name, destination, no time / once / weekdays with leave-at or arrive-by; list with next occurrence, tap to search (a passed one-off searches from now with a notice), edit, delete; "Spara resan" from the trips list; damaged entries skipped, storage failures shown. Includes F-011 (favourite places). Reviewed by a second model (Fable) before publishing | 2026-12-09, tested in Chromium; not yet on the owner's phone |
 | F-011 | Save favourite places: merged into F-027 | 2026-12-09 |
+| B-005 | Swedish clock: own 24-hour pickers (hour 00–23, minute 00–59) and a Swedish date list ("i dag", "i morgon", "fre 11 dec"; 60 days, a saved date outside kept) instead of the phone's pickers, with the project's select arrow in light and dark | 2026-12-09, tested in Chromium; not yet on the owner's phone |
+| F-029 | About 10 trips: first page (6, the most ResRobot gives) shown at once, the next page fetched in the background; "Visa fler resor" adds 10 more (up to two calls); paging token passed by the Worker (`context`); arrive-by lists latest first and pages to earlier trips; end of timetable and errors handled. Reviewed by Fable | 2026-12-09, tested in Chromium with paged sample answers; not yet with real paging |
+| F-030 | Map button beside each search result: a temporary marker and the map moves there; the list stays open | 2026-12-09, tested in Chromium |
+| F-031 | Coordinates in the ordinary search box (shown as a result row, not sent to ResRobot); the separate "Koordinater" button removed | 2026-12-09, tested in Chromium |

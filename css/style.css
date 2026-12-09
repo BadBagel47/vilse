@@ -51,16 +51,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
 .hint p { margin: 0; }
 .btn--small { min-height: 40px; padding: 6px 14px; font-size: .95rem; color: var(--accent-ink); }
 
-.coords { display: grid; gap: 8px; }
-.coords label { font-weight: 600; }
-.coords input {
-  font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; width: 100%;
-  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text);
-}
-.coords input:focus-visible, .coords input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
-.coords input[aria-invalid="true"] { border-color: var(--error); }
 .coord-error { margin: 0; color: var(--error); font-weight: 600; }
-.coords .actions { display: flex; gap: 8px; }
 
 .notice { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--notice-bg); border: 1px solid var(--notice-border); color: var(--text); font-weight: 600; }
 
@@ -209,6 +200,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .map-tag--side .map-tag { transform: translate(10px, -50%); }
 .map-tag--change { background: var(--surface); color: var(--text); border-color: var(--muted); }
+.peek-pin svg { width: 28px; height: 36px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .dest-pin svg { width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .leaflet-container { font: inherit; }
 [hidden] { display: none !important; }
