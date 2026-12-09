@@ -319,6 +319,25 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
   paging = false;
 
+  // F-041: double tap and drag down zooms in, without setting a destination.
+  const gz = await newPage();
+  await start(gz);
+  const zoomOf = () => gz.evaluate(() => document.querySelector('.leaflet-tile-container')?.style.transform || '');
+  const z0 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
+  const box2 = await gz.locator('#map').boundingBox();
+  const cx = box2.x + box2.width / 2; const cy = box2.y + 200;
+  await gz.evaluate(([x, y]) => {
+    const el = document.querySelector('#map');
+    const t = (yy) => [new Touch({ identifier: 1, target: el, clientX: x, clientY: yy })];
+    const fire = (type, yy) => el.dispatchEvent(new TouchEvent(type, { touches: type === 'touchend' ? [] : t(yy), changedTouches: t(yy), bubbles: true, cancelable: true }));
+    fire('touchstart', y); fire('touchend', y);
+    fire('touchstart', y); fire('touchmove', y + 60); fire('touchmove', y + 120); fire('touchend', y + 120);
+  }, [cx, cy]);
+  await gz.waitForTimeout(400);
+  const z1 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
+  assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
+  assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
+
   // Too close: tap right on the position.
   const page2 = await newPage();
   await start(page2);

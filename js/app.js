@@ -35,7 +35,7 @@ function applyTheme() {
 applyTheme();
 
 // ---------- Map ----------
-const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([62.0, 15.0], 5);
+const map = L.map('map', { zoomControl: false, attributionControl: false, doubleClickZoom: false, zoomSnap: 0 }).setView([62.0, 15.0], 5);
 L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
@@ -139,10 +139,74 @@ function setDest(dest, label = '', notice = null) {
   search({ notice });
 }
 
+// A tap sets the destination after a short wait (Q28), so that a double tap (zoom in) or
+// double tap and drag (zoom with one finger, F-041) does not set one too.
+const TAP_WAIT_MS = 250;
+let tapTimer = null;
+let lastGestureAt = 0;
 map.on('click', (e) => {
-  state.when = null;
-  setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
+  clearTimeout(tapTimer);
+  if (Date.now() - lastGestureAt < 400) return;
+  tapTimer = setTimeout(() => {
+    state.when = null;
+    setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
+  }, TAP_WAIT_MS);
 });
+// Mouse double click: zoom in (Leaflet's own is off, the touch gesture below handles fingers).
+map.on('dblclick', (e) => {
+  clearTimeout(tapTimer);
+  if (Date.now() - lastGestureAt < 600) return;
+  map.setZoomAround(e.containerPoint, map.getZoom() + 1);
+});
+
+// ---------- One-finger zoom (F-041) ----------
+window.__vilseZoom = () => map.getZoom(); // read by the browser test
+// Double tap and hold, then drag down to zoom in and up to zoom out, around the finger, as
+// in Google Maps. A double tap without dragging zooms in one step.
+{
+  const el = map.getContainer();
+  let lastTap = null; // { t, x, y } of the last single-finger tap
+  let g = null;       // the running gesture
+  const pt = (e) => ({ x: e.touches[0].clientX, y: e.touches[0].clientY });
+  el.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { g = null; return; }
+    const p = pt(e);
+    const now = Date.now();
+    if (lastTap && now - lastTap.t < 300 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40) {
+      const rect = el.getBoundingClientRect();
+      g = { y: p.y, zoom: map.getZoom(), at: L.point(p.x - rect.left, p.y - rect.top), moved: false };
+      clearTimeout(tapTimer);
+      map.dragging.disable();
+      e.preventDefault();
+      e.stopPropagation();
+      lastTap = null;
+      return;
+    }
+    lastTap = { t: now, x: p.x, y: p.y };
+  }, { passive: false, capture: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!g) return;
+    const dy = pt(e).y - g.y;
+    if (Math.abs(dy) > 8) g.moved = true;
+    if (g.moved) {
+      const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), g.zoom + dy / 120));
+      map.setZoomAround(g.at, z, { animate: false });
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }, { passive: false, capture: true });
+  const end = (e) => {
+    if (!g) return;
+    if (!g.moved) map.setZoomAround(g.at, Math.min(map.getMaxZoom(), g.zoom + 1));
+    g = null;
+    lastGestureAt = Date.now();
+    clearTimeout(tapTimer);
+    map.dragging.enable();
+    e.preventDefault();
+  };
+  el.addEventListener('touchend', end, { capture: true });
+  el.addEventListener('touchcancel', end, { capture: true });
+}
 
 function clearAll() {
   state.request++;
