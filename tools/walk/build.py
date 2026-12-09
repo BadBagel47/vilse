@@ -3,8 +3,9 @@
 Input: an .osm.pbf already cut to the area and filtered to highways.
 Output: data/walk/meta.json and data/walk/<row>/<col>.json, one file per tile with edges:
   {"v": 1, "e": [[a, b, metres, [lat, lon, lat, lon, ...]], ...]}
-where a and b are node numbers shared across tiles and coordinates are in 1e-5 degrees,
-delta-coded after the first pair. The browser loads the tiles around a walk and finds
+where a and b are OpenStreetMap node ids (stable, so a monthly rebuild only changes the
+tiles where the map changed) and coordinates are in 1e-5 degrees, delta-coded after the
+first pair. Edges are sorted, so the same map gives the same files. The browser loads the tiles around a walk and finds
 the route itself (js/walk.js), so no outside service sees where anyone walks.
 Data © OpenStreetMap contributors, ODbL 1.0.
 """
@@ -61,11 +62,10 @@ def hav(a, b):
 def main(pbf, out, bbox):
     h = Ways()
     h.apply_file(pbf, locations=True, idx='flex_mem')
-    ids = {}
+    ids = set()
     def node(ref):
-        if ref not in ids:
-            ids[ref] = len(ids)
-        return ids[ref]
+        ids.add(ref)
+        return ref
     tiles = collections.defaultdict(list)
     edges = 0
     for pts in h.ways:
@@ -90,16 +90,17 @@ def main(pbf, out, bbox):
                 edges += 1
                 start = i
     total = 0
-    for (row, col), es in tiles.items():
+    for (row, col), es in sorted(tiles.items()):
         d = os.path.join(out, str(row))
         os.makedirs(d, exist_ok=True)
+        es.sort(key=lambda e: (e[0], e[1], e[2]))
         data = json.dumps({'v': 1, 'e': es}, separators=(',', ':'))
         total += len(data)
         with open(os.path.join(d, f'{col}.json'), 'w') as f:
             f.write(data)
     meta = {
         'v': 1, 'bbox': bbox, 'tileLat': TILE_LAT, 'tileLon': TILE_LON, 'scale': SCALE,
-        'built': datetime.date.today().isoformat(), 'tiles': len(tiles), 'edges': edges,
+        'tiles': len(tiles), 'edges': edges,
         'source': 'OpenStreetMap via Geofabrik; © OpenStreetMap contributors, ODbL 1.0',
     }
     with open(os.path.join(out, 'meta.json'), 'w') as f:

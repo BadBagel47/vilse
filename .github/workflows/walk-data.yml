@@ -1,5 +1,6 @@
 # Builds the walking-graph tiles (F-028) from OpenStreetMap once a month and when the
-# builder changes. On main the tiles are committed to data/walk/ (published with the app);
+# builder changes. Node ids are OpenStreetMap's own, so a rebuild only changes the tiles
+# where the map changed (keeps the repository from growing much). On main the tiles are committed to data/walk/ (published with the app);
 # on the agent's work branch it only reports their size.
 name: Walking graph
 
