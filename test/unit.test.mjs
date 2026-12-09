@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
 import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS } from '../js/colors.js';
 import { parseCoords, formatDDM } from '../js/coords.js';
-import worker, { isAllowedOrigin } from '../worker/src/index.js';
+import worker, { isAllowedOrigin, simplifyLocations } from '../worker/src/index.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixture-trip.json', import.meta.url)));
 
@@ -253,4 +253,54 @@ test('worker: passes on only the error code from ResRobot', async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('worker: trip with leave-at or arrive-by time (F-009)', async () => {
+  const realFetch = globalThis.fetch;
+  let called;
+  globalThis.fetch = async (url) => { called = new URL(url); return new Response('{"Trip":[]}', { status: 200 }); };
+  try {
+    let res = await worker.fetch(req(`/trip?${q}&date=2026-12-10&time=07:30&searchForArrival=1`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 200);
+    assert.equal(called.searchParams.get('date'), '2026-12-10');
+    assert.equal(called.searchParams.get('time'), '07:30');
+    assert.equal(called.searchParams.get('searchForArrival'), '1');
+    res = await worker.fetch(req(`/trip?${q}&date=2026-12-10&time=7:3`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 400);
+    res = await worker.fetch(req(`/trip?${q}&time=07:30`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 400);
+    await worker.fetch(req(`/trip?${q}`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(called.searchParams.get('date'), null);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('worker: search by name passes on only names and positions (F-010)', async () => {
+  const realFetch = globalThis.fetch;
+  let called;
+  const answer = { stopLocationOrCoordLocation: [
+    { StopLocation: { name: 'Uppsala Stora torget', lat: 59.8586, lon: 17.6389, extId: '740000005', weight: 1 } },
+    { CoordLocation: { name: 'Svartbäcksgatan 10, Uppsala', lat: 59.862, lon: 17.637, type: 'ADR' } },
+    { CoordLocation: { name: 'Uppsala domkyrka', lat: 59.858, lon: 17.633, type: 'POI' } },
+    { CoordLocation: { name: 'broken' } },
+  ], TechnicalMessages: {}, serverVersion: 'x' };
+  globalThis.fetch = async (url) => { called = new URL(url); return new Response(JSON.stringify(answer), { status: 200 }); };
+  try {
+    const res = await worker.fetch(req('/search?q=stora%20torget'), { TRAFIKLAB_KEY: 'secret' });
+    assert.equal(res.status, 200);
+    assert.equal(called.pathname, '/v2.1/location.name');
+    assert.equal(called.searchParams.get('input'), 'stora torget?');
+    assert.equal(called.searchParams.get('type'), 'ALL');
+    assert.deepEqual(await res.json(), { results: [
+      { name: 'Uppsala Stora torget', lat: 59.8586, lon: 17.6389, kind: 'stop' },
+      { name: 'Svartbäcksgatan 10, Uppsala', lat: 59.862, lon: 17.637, kind: 'address' },
+      { name: 'Uppsala domkyrka', lat: 59.858, lon: 17.633, kind: 'place' },
+    ] });
+    assert.equal((await worker.fetch(req('/search?q=a'), { TRAFIKLAB_KEY: 'k' })).status, 400);
+    assert.equal((await worker.fetch(req(`/search?q=${'x'.repeat(81)}`), { TRAFIKLAB_KEY: 'k' })).status, 400);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(simplifyLocations({}), []);
 });

@@ -1,17 +1,20 @@
-// Cloudflare Worker: forwards trip searches to Trafiklab's ResRobot v2.1 with the
-// API key kept as the secret TRAFIKLAB_KEY. Only GET /trip with four coordinates is
-// accepted, only from the app's own origin. Nothing is stored or logged.
+// Cloudflare Worker: forwards trip searches and name searches to Trafiklab's ResRobot v2.1
+// with the API key kept as the secret TRAFIKLAB_KEY. Only GET /trip (four coordinates and
+// optionally a date and time) and GET /search (a name) are accepted, only from the app's
+// own origin. Nothing is stored or logged.
 
-const UPSTREAM = 'https://api.resrobot.se/v2.1/trip';
+const BASE = 'https://api.resrobot.se/v2.1';
 const ALLOWED_ORIGINS = ['https://badbagel47.github.io'];
 // ResRobot error codes look like H895, SVC_NO_RESULT, API_AUTH: anything else is not passed on.
 const ERROR_CODE = /^[A-Za-z0-9_.-]{1,40}$/;
 const COORDS = {
   originCoordLat: 90, originCoordLong: 180, destCoordLat: 90, destCoordLong: 180,
 };
-// Fixed upstream options: depart now, three trips, stops along the way for drawing.
-// (poly=1 was tried for F-018: ResRobot returns only the stops again, no street shape.)
-const FIXED = { format: 'json', lang: 'sv', numF: '3', passlist: '1' };
+// Fixed upstream options: three trips, stops along the way for drawing.
+const TRIP_FIXED = { format: 'json', lang: 'sv', numF: '3', passlist: '1' };
+const SEARCH_FIXED = { format: 'json', lang: 'sv', maxNo: '10', type: 'ALL' };
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const isAllowedOrigin = (origin) => !!origin && ALLOWED_ORIGINS.includes(origin);
 
@@ -31,6 +34,83 @@ function json(body, status, headers = {}) {
   });
 }
 
+// Calls ResRobot. Returns { body } on success, or { response } with only the error code,
+// since an error answer may echo the request, key included.
+async function upstream(path, params, env, cors) {
+  if (!env.TRAFIKLAB_KEY) return { response: json({ error: 'not_configured' }, 500, cors) };
+  params.set('accessId', env.TRAFIKLAB_KEY);
+  let res;
+  try {
+    res = await fetch(`${BASE}/${path}?${params}`, { signal: AbortSignal.timeout(15000) });
+  } catch {
+    return { response: json({ error: 'upstream_unreachable' }, 502, cors) };
+  }
+  const text = await res.text();
+  let body = null;
+  try { body = JSON.parse(text); } catch { /* not JSON: handled below */ }
+  if (!res.ok || !body || typeof body !== 'object' || body.errorCode !== undefined) {
+    const code = String(body?.errorCode ?? '');
+    const status = res.ok ? 502 : res.status;
+    return { response: json(ERROR_CODE.test(code) ? { errorCode: code } : { error: 'upstream_error' }, status, cors) };
+  }
+  return { body, text };
+}
+
+async function trip(url, env, cors) {
+  const params = new URLSearchParams(TRIP_FIXED);
+  for (const [name, limit] of Object.entries(COORDS)) {
+    const raw = url.searchParams.get(name);
+    const value = Number(raw);
+    if (raw === null || raw.trim() === '' || !Number.isFinite(value) || Math.abs(value) > limit) {
+      return json({ error: 'bad_request', param: name }, 400, cors);
+    }
+    params.set(name, value.toFixed(6));
+  }
+  // Optional: leave at (or, with searchForArrival=1, arrive by) a date and time (F-009).
+  const date = url.searchParams.get('date');
+  const time = url.searchParams.get('time');
+  if (date !== null || time !== null) {
+    if (!DATE.test(date || '') || !TIME.test(time || '')) return json({ error: 'bad_request', param: 'date' }, 400, cors);
+    params.set('date', date);
+    params.set('time', time);
+    if (url.searchParams.get('searchForArrival') === '1') params.set('searchForArrival', '1');
+  }
+  const r = await upstream('trip', params, env, cors);
+  if (r.response) return r.response;
+  return new Response(r.text, {
+    status: 200,
+    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors },
+  });
+}
+
+const KIND = { ST: 'stop', ADR: 'address', POI: 'place' };
+
+/** ResRobot location.name answer → [{ name, lat, lon, kind }]. Nothing else is passed on. */
+export function simplifyLocations(body) {
+  const list = Array.isArray(body?.stopLocationOrCoordLocation) ? body.stopLocationOrCoordLocation : [];
+  const out = [];
+  for (const item of list) {
+    const loc = item?.StopLocation || item?.CoordLocation;
+    const lat = Number(loc?.lat);
+    const lon = Number(loc?.lon);
+    if (!loc || typeof loc.name !== 'string' || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+    const kind = item.StopLocation ? 'stop' : (KIND[loc.type] || 'place');
+    out.push({ name: loc.name.slice(0, 120), lat, lon, kind });
+  }
+  return out;
+}
+
+async function search(url, env, cors) {
+  const q = (url.searchParams.get('q') || '').replace(/[\u0000-\u001f]/g, ' ').trim();
+  if (q.length < 2 || q.length > 80) return json({ error: 'bad_request', param: 'q' }, 400, cors);
+  const params = new URLSearchParams(SEARCH_FIXED);
+  // A trailing "?" asks ResRobot for close matches too, not only exact ones.
+  params.set('input', q.endsWith('?') ? q : `${q}?`);
+  const r = await upstream('location.name', params, env, cors);
+  if (r.response) return r.response;
+  return json({ results: simplifyLocations(r.body) }, 200, cors);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -40,40 +120,8 @@ export default {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405, cors);
 
     const url = new URL(request.url);
-    if (url.pathname !== '/trip') return json({ error: 'not_found' }, 404, cors);
-
-    const params = new URLSearchParams(FIXED);
-    for (const [name, limit] of Object.entries(COORDS)) {
-      const raw = url.searchParams.get(name);
-      const value = Number(raw);
-      if (raw === null || raw.trim() === '' || !Number.isFinite(value) || Math.abs(value) > limit) {
-        return json({ error: 'bad_request', param: name }, 400, cors);
-      }
-      params.set(name, value.toFixed(6));
-    }
-
-    if (!env.TRAFIKLAB_KEY) return json({ error: 'not_configured' }, 500, cors);
-    params.set('accessId', env.TRAFIKLAB_KEY);
-
-    let upstream;
-    try {
-      upstream = await fetch(`${UPSTREAM}?${params}`, { signal: AbortSignal.timeout(15000) });
-    } catch {
-      return json({ error: 'upstream_unreachable' }, 502, cors);
-    }
-    const text = await upstream.text();
-    let body = null;
-    try { body = JSON.parse(text); } catch { /* not JSON: handled below */ }
-
-    // An error answer may echo the request, key included: pass on only the error code.
-    if (!upstream.ok || !body || typeof body !== 'object' || body.errorCode !== undefined) {
-      const code = String(body?.errorCode ?? '');
-      const status = upstream.ok ? 502 : upstream.status;
-      return json(ERROR_CODE.test(code) ? { errorCode: code } : { error: 'upstream_error' }, status, cors);
-    }
-    return new Response(text, {
-      status: 200,
-      headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...cors },
-    });
+    if (url.pathname === '/trip') return trip(url, env, cors);
+    if (url.pathname === '/search') return search(url, env, cors);
+    return json({ error: 'not_found' }, 404, cors);
   },
 };
