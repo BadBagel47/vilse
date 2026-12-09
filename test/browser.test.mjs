@@ -40,6 +40,7 @@ async function newPage() {
     timezoneId: 'Europe/Stockholm',
   });
   const page = await context.newPage();
+  await page.addInitScript(() => { window.__vilseNoRefresh = true; window.__vilseNoTips = !window.__vilseTips; }); // the clock jumps in these tests; tips tested on their own
   // The sample trips leave at 14:05 on 8 Dec 2026: start the page's clock before that.
   await page.clock.install({ time: new Date('2026-12-08T13:55:00+01:00') });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -89,6 +90,11 @@ try {
   assert.equal(await page.locator('#hint p').textContent(), 'Eller tryck på kartan där du vill åka.');
   assert.ok(await page.locator('#locate').isVisible(), 'locate button visible after fix');
   await page.screenshot({ path: new URL('./out/2-map.png', import.meta.url).pathname });
+  // D-034: times under the bar is a setting now (F-055).
+  await page.locator('[data-action="settings"]').click();
+  await page.locator('input[name="show-times"]').check();
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.times')), '1');
+  await page.locator('[data-action="restore"]').first().click();
 
   // Tap the map somewhere away from the position.
   const box = await page.locator('#map').boundingBox();
@@ -98,7 +104,7 @@ try {
   assert.ok(await page.locator('.dest-pin').isVisible());
   const first = await page.locator('.trip').first().innerText();
   // F-042: by default the vehicles' own times (Buss 3 14:05 → Tåg 40 14:30).
-  assert.match(first, /14:05 → 14:30/);
+  assert.match(first, /14:05 – 14:30/);
   assert.match(first, /25 min/);
   assert.match(first, /1 byte/);
   assert.match(first, /Buss\s*3/);
@@ -110,35 +116,34 @@ try {
   await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
   // F-042: "Räkna med gångtid" shows door to door, and is kept on the phone.
   await page.locator('[data-action="walk"]').click();
-  assert.match(await page.locator('.trip').first().innerText(), /14:01 → 14:38[\s\S]*37 min/);
+  assert.match(await page.locator('.trip').first().innerText(), /14:01 – 14:38[\s\S]*37 min/);
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.walk')), '1');
   await page.locator('[data-action="walk"]').click();
-  assert.match(await page.locator('.trip').first().innerText(), /14:05 → 14:30/);
-  // D-034: "Tider" shows when each ride leaves and arrives under the bar, kept on the phone.
-  await page.locator('[data-action="times"]').click();
+  assert.match(await page.locator('.trip').first().innerText(), /14:05 – 14:30/);
+  // D-034: when each ride leaves and arrives, under the bar.
   assert.deepEqual((await page.locator('.trip').first().locator('.ticks span').allInnerTexts()), ['14:05', '14:12', '14:20', '14:30']);
-  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.times')), '1');
+  // F-055: the parts in order, and when to leave.
+  assert.match(first, /Gå 14:01, om 6 min/);
   await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
   // F-037: the recommended trip (fewest changes within 5 min of the fastest) and the chips.
-  assert.equal(await page.locator('.trip').nth(1).locator('.rec-label').count(), 1);
+  assert.equal(await page.locator('.trip').nth(1).locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
   let tripUrl37 = '';
   const watch37 = (r) => { if (r.url().startsWith(`${WORKER}/trip`)) tripUrl37 = r.url(); };
   page.on('request', watch37);
-  await page.locator('[data-changes="0"]').click();
+  await page.locator('select[name="changes"]').selectOption('0');
   await page.locator('.trip').first().waitFor();
   assert.match(tripUrl37, /maxChange=0/);
-  assert.equal(await page.locator('[data-changes="0"]').getAttribute('aria-pressed'), 'true');
-  await page.locator('[data-changes=""]').click();
+  assert.equal(await page.locator('select[name="changes"]').inputValue(), '0');
+  await page.locator('select[name="changes"]').selectOption('');
   await page.locator('.trip').first().waitFor();
   page.off('request', watch37);
 
   await page.locator('.trip').first().click();
-  await page.locator('.steps').waitFor();
-  const steps = await page.locator('.step-title').allInnerTexts();
-  assert.deepEqual(steps, [
-    'Gå 340 m till Stora torget (ca 4 min)', 'Ta Buss 3 kl. 14:05 mot Gottsunda',
-    'Byt vid Uppsala Centralstation (8 min att byta)', 'Ta Tåg 40 kl. 14:20 mot Tierp', 'Gå 420 m till målet (ca 8 min)',
-  ]);
+  await page.locator('.it').waitFor();
+  // F-055: one line from top to bottom; F-056: the change says where.
+  assert.deepEqual(await page.locator('.it-n').allInnerTexts(), ['Din position', 'Stora torget, läge B', 'Uppsala Centralstation', 'Uppsala Centralstation', 'Gamla Uppsala station', 'Framme']);
+  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats · 8 min att byta');
+  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01, om 6 min/);
   // D-016: line names and the transfer time on the map.
   assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Byte 8 min']);
   assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);
@@ -154,7 +159,7 @@ try {
   await page.locator('[data-board-id="740000005"]').click();
   await page.locator('.dep').first().waitFor();
   assert.equal(await page.locator('.dep').count(), 3);
-  assert.match(await page.locator('.dep').first().innerText(), /14:05\s+14:07/);
+  assert.match(await page.locator('.dep').first().innerText(), /14:07[\s\S]*14:05[\s\S]*\+2 min/);
   // F-044: "mot" before the end stop, a chip per direction; B-007: no "Res hit" without a position.
   assert.match(await page.locator('.dep').first().innerText(), /mot Gottsunda/);
   assert.equal(await page.locator('[data-board-dir]').count(), 2);
@@ -167,7 +172,7 @@ try {
   assert.equal(await page.locator('.dep').count(), 2, 'only line 3');
   await page.screenshot({ path: new URL('./out/12-board.png', import.meta.url).pathname });
   await page.locator('.board [data-action="restore"]').click();
-  await page.locator('.steps').waitFor();
+  await page.locator('.it').waitFor();
 
   // D-035: live trip view.
   await page.locator('[data-action="live"]').click();
@@ -177,7 +182,7 @@ try {
   assert.equal(await page.locator('.vt-item').count(), 5);
   await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
   await page.locator('[data-action="live-end"]').first().click();
-  await page.locator('.steps').waitFor();
+  await page.locator('.it').waitFor();
 
   await page.locator('[data-action="back"]').click();
   await page.locator('.trip').first().waitFor();
@@ -192,7 +197,7 @@ try {
   assert.ok(await page.locator('ul.trips').isVisible(), 'the list stays open');
   // The second trip has no UL leg: no ticket button.
   await page.locator('.trip').nth(1).click();
-  await page.locator('.steps').waitFor();
+  await page.locator('.it').waitFor();
   assert.equal(await page.locator('.btn--ticket').count(), 0);
   await page.locator('[data-action="back"]').click();
   await page.locator('.trip').first().waitFor();
@@ -209,6 +214,11 @@ try {
   await page.locator('.message--error h2').waitFor();
   assert.equal(await page.locator('.message h2').innerText(), 'Ingen kontakt med reseplaneraren');
   await page.screenshot({ path: new URL('./out/5-network.png', import.meta.url).pathname });
+  // F-051: without a network, the last search can be read.
+  await page.locator('[data-action="last-search"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(await page.locator('.notice').innerText(), /^Utan nät: sökningen från \d\d:\d\d/);
+  assert.equal(await page.locator('.trip').count(), 2);
 
   // Close removes the destination.
   await page.locator('[data-action="close"]').first().click();
@@ -221,7 +231,7 @@ try {
   await page.locator('.trip').first().waitFor();
   await page.locator('.trip').first().focus();
   await page.keyboard.press('Enter');
-  await page.locator('.steps').waitFor();
+  await page.locator('.it').waitFor();
 
   // F-022/F-031: coordinates in the ordinary search box show as a result; F-030: peek on the map.
   await page.locator('[data-action="close"]').first().click();
@@ -370,6 +380,19 @@ try {
   const z1 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
   assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
   assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
+
+  // F-054: three tips the first time, then never again.
+  const pt = await newPage();
+  await pt.addInitScript(() => { window.__vilseNoTips = false; });
+  await start(pt);
+  await pt.locator('.tips-title').waitFor();
+  assert.equal(await pt.locator('.tips-title').innerText(), 'Tryck på kartan');
+  await pt.locator('[data-action="tips-next"]').click();
+  await pt.locator('[data-action="tips-next"]').click();
+  assert.equal(await pt.locator('.tips-step').innerText(), 'Tips 3 av 3');
+  await pt.locator('[data-action="tips-done"]').click();
+  assert.ok(await pt.locator('#hint').isVisible());
+  assert.equal(await pt.evaluate(() => localStorage.getItem('vilse.tips')), '1');
 
   // Too close: tap right on the position.
   const page2 = await newPage();

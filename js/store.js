@@ -157,7 +157,7 @@ export function addRecent({ name, lat, lon }) {
 }
 
 export function clearRecent() {
-  try { window.localStorage.removeItem(PREFIX + 'recent'); return true; } catch { return false; }
+  try { window.localStorage.removeItem(PREFIX + 'recent'); window.localStorage.removeItem(PREFIX + 'last'); return true; } catch { return false; }
 }
 
 /** "Nära dig" on the start view (F-047): on by default. */
@@ -173,6 +173,36 @@ export function setNearOn(on) {
   try {
     if (on) window.localStorage.removeItem(PREFIX + 'near');
     else window.localStorage.setItem(PREFIX + 'near', '0');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The last trip search (F-051), to read without a network: { at, dest, label, named, body }. */
+export function getLastSearch() {
+  const d = read('last', null);
+  if (!d || d.v !== 1 || !d.body || !d.dest || !Number.isFinite(d.dest.lat) || !Number.isFinite(d.dest.lon) || !Number.isFinite(d.at)) return null;
+  return d;
+}
+
+export function setLastSearch({ dest, label, named, body }) {
+  return write('last', { v: 1, at: Date.now(), dest: { lat: dest.lat, lon: dest.lon }, label: String(label || ''), named: !!named, body });
+}
+
+export function clearLastSearch() {
+  try { window.localStorage.removeItem(PREFIX + 'last'); return true; } catch { return false; }
+}
+
+/** First-run tips (F-054): shown once. */
+export function getTipsSeen() {
+  try { return window.localStorage.getItem(PREFIX + 'tips') === '1'; } catch { return true; }
+}
+
+export function setTipsSeen(seen) {
+  try {
+    if (seen) window.localStorage.setItem(PREFIX + 'tips', '1');
+    else window.localStorage.removeItem(PREFIX + 'tips');
     return true;
   } catch {
     return false;

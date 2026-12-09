@@ -1,6 +1,6 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
-import { parseResponse, distanceMeters, formatDuration, missedStatus, MODE_KIND, MODES } from './trips.js';
+import { parseResponse, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -249,9 +249,11 @@ locateBtn.addEventListener('click', () => {
 function setDest(dest, label = '', notice = null) {
   clearPeek();
   state.maxChange = null; // a new place starts with all trips
+  if (!getTipsSeen()) setTipsSeen(true); // used the app: the tips have done their job
   if (label) { addRecent({ name: label, lat: dest.lat, lon: dest.lon }); renderHome(); }
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
+  state.destNamed = !!label;
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
   search({ notice });
@@ -356,6 +358,7 @@ function clearAll() {
 // ---------- Search ----------
 async function search({ notice = null } = {}) {
   lastNameSearch = ''; // "Försök igen" now repeats this trip search
+  state.offline = false;
   endLive();
   const id = ++state.request;
   state.trips = null;
@@ -380,6 +383,8 @@ async function search({ notice = null } = {}) {
   try {
     const first = await fetchTrips(null);
     if (id !== state.request) return;
+    // Kept on the phone to read without a network (F-051); only the latest search, now only.
+    if (!state.when) setLastSearch({ dest: state.dest, label: state.destLabel, named: state.destNamed, body: first.body });
     state.trips = mergeTrips([], first.trips);
     state.next = first.next;
     state.earlier = state.when ? first.prev : null;
@@ -432,7 +437,7 @@ async function fetchTrips(context) {
   if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   const tok = (v) => (typeof v === 'string' && v ? v : null);
-  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB) };
+  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB), body };
 }
 
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
@@ -524,7 +529,7 @@ let lastAutoSearch = 0;
 
 function checkMissed() {
   // Only for "leave now": a chosen time is the traveller's own plan.
-  if (!state.trips || !state.dest || state.when || state.live || document.visibilityState === 'hidden') return;
+  if (!state.trips || !state.dest || state.when || state.live || state.offline || document.visibilityState === 'hidden') return;
   // Never replace a form the user is filling in (saving a trip, choosing a time).
   if (editing || content.querySelector('form, .board, .live')) return;
   const trip = state.selected != null ? state.trips[state.selected] : state.trips[0];
@@ -553,12 +558,13 @@ function show(html, { keep = false } = {}) {
   const top = sheetBody.scrollTop;
   const a = document.activeElement;
   const focusKey = keep && a && content.contains(a)
-    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-board-dir', 'data-board-dirs-all', 'data-line-name', 'data-lines-all', 'data-line-group', 'data-show-trip', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
+    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-board-dir', 'data-board-dirs-all', 'data-line-name', 'data-lines-all', 'data-line-group', 'data-show-trip', 'data-trip', 'data-board-id', 'data-near'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
       || (a.name ? `[name="${CSS.escape(a.name)}"]${a.type === 'radio' ? `[value="${CSS.escape(a.value)}"]` : ''}` : null))
     : null;
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
+  if (!keep) { content.classList.remove('view-in'); void content.offsetWidth; content.classList.add('view-in'); }
   sheetBody.scrollTop = keep ? top : 0;
   // A new view opens the panel at half height (Q37), unless it was pulled up to full.
   if (!keep && sheet.mode !== 'full' && !sheet.drag) setSheet('half');
@@ -588,7 +594,8 @@ const closeButton = '<button class="icon-btn" type="button" data-action="close" 
 const backButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Tillbaka till alla resor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 
 function renderLoading() {
-  show(`<div class="status"><span class="spinner" aria-hidden="true"></span><p>Söker resor…</p></div>`);
+  // F-052: the shape of the list while it loads, instead of a spinner.
+  show(`<div class="status status--quiet" role="status"><p>Söker resor…</p></div><div class="skel" aria-hidden="true"><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div></div>`);
 }
 
 function renderWaitingForGps() {
@@ -621,6 +628,11 @@ function renderError(err) {
     server: ['Reseplaneraren svarade med ett fel', 'Försök igen om en stund.'],
   };
   const [title, text] = texts[type] || texts.server;
+  const last = type === 'network' ? getLastSearch() : null;
+  if (last && Date.now() - last.at < LAST_SEARCH_MAX_MS) {
+    return renderMessage({ error: true, title, text, retry: true,
+      extra: `<div class="actions"><button class="btn" type="button" data-action="last-search">Visa senaste sökningen (${esc(lastWhen(last.at))})</button></div>` });
+  }
   if (type === 'noTrip' && state.maxChange != null) {
     // The change filter (F-037) found nothing: say so, and offer all trips.
     return renderMessage({ title, text: state.maxChange === 0 ? 'Det finns ingen resa utan byten dit just nu.' : 'Det finns ingen resa med högst ett byte dit just nu.', retry: false,
@@ -628,6 +640,14 @@ function renderError(err) {
   }
   renderMessage({ error: type !== 'noTrip' && type !== 'tooClose', title, text, code: err?.code, retry: type !== 'tooClose' });
 }
+
+// The last search is offered without a network for 12 hours; its day is named when not today.
+const LAST_SEARCH_MAX_MS = 12 * 3600000;
+const lastWhen = (at) => {
+  const d = new Date(at);
+  const day = swedishNow(d).date;
+  return `${day === swedishNow().date ? '' : `${describeDate(day)} `}${hm(d)}`;
+};
 
 function renderMessage({ error = false, title, text, code, retry = true, extra = '' }) {
   announce(title);
@@ -701,6 +721,85 @@ function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
 
+// F-056: what each change means, worked out once per trip.
+const changesOf = (t) => t._changes || (t._changes = changeInfo(t.parts || []));
+
+// "Gå 14:01, om 3 min" (the door-to-door start); "Gå nu"; the time alone once it has passed.
+function leaveText(t) {
+  if (!t.dep) return '';
+  return leaveAt(t.dep.getTime(), t.depTime);
+}
+function leaveAt(ms0, time) {
+  const ms = ms0 - Date.now();
+  if (ms <= 0) return ms > -60000 ? 'Gå nu' : `Skulle gå ${time}`;
+  return `Gå ${time}, om ${inText(ms)}`;
+}
+const firstRideLabel = (t) => esc((t.parts || []).find((p) => p.type === 'ride')?.vehicle?.label || '');
+
+// ---------- Living times (F-049) ----------
+// The "Gå 14:01, om 3 min" texts tick every 15 s without redrawing the view (focus stays).
+// While a list, a trip or the live view shows, the trips are asked for again every minute
+// for realtime (delays, platforms), at most LIVE_REFRESHES times per search.
+const LIVE_REFRESH_MS = 60000;
+const LIVE_REFRESHES = 30;
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  for (const el of content.querySelectorAll('.leave[data-leave]')) el.textContent = leaveAt(Number(el.dataset.leave), el.dataset.time);
+}, 15000);
+
+let refreshCount = 0;
+let refreshFor = 0;
+async function refreshTrips() {
+  if (window.__vilseNoRefresh || state.offline) return; // the test's clock jumps; offline copy stays
+  if (document.visibilityState !== 'visible' || !state.trips?.length || !state.from || !state.dest || !WORKER_URL) return;
+  const showing = content.querySelector('ul.trips, .it, .live');
+  if (!showing) return;
+  if (refreshFor !== state.request) { refreshFor = state.request; refreshCount = 0; }
+  if (refreshCount >= LIVE_REFRESHES) return;
+  // Only worth it when something leaves within the hour.
+  // A search "from now" cannot find a trip whose first ride has left: then stop.
+  const firstLeave = (t) => (t.parts || []).find((p) => p.type === 'ride')?.start || t.dep;
+  const soon = state.trips.some((t) => firstLeave(t) > Date.now() && t.dep - Date.now() < 3600000);
+  if (!soon) return;
+  // Not under an open choice (the select for changes) or a form.
+  if (content.querySelector('select[name="changes"]:focus, form')) return;
+  refreshCount++;
+  const id = state.request;
+  const fresh = await fetchTrips(null).catch(() => null);
+  if (!fresh || id !== state.request || !state.trips) return;
+  // The same trips, updated in place (the drawn and selected trip stay the same objects).
+  const byKey = new Map(fresh.trips.map((t) => [rideKey(t), t]));
+  let changed = false;
+  for (const t of state.trips) {
+    const f = byKey.get(rideKey(t));
+    if (!f) continue;
+    const before = JSON.stringify([t.dep, t.arr, (t.parts || []).map((p) => [p.start, p.end, p.from?.track, p.to?.track])]);
+    Object.assign(t, f, { _changes: null });
+    if (JSON.stringify([t.dep, t.arr, (t.parts || []).map((p) => [p.start, p.end, p.from?.track, p.to?.track])]) !== before) changed = true;
+  }
+  if (!changed) return;
+  const L1 = state.live;
+  const lt = state.trips[state.selected];
+  if (L1 && lt && L1.missedFor === lt && lt.rides?.[0]?.dep > Date.now() + 60000) { L1.missedFor = null; L1.altsFor = null; L1.alts = null; }
+  if (state.drawn && listShown()) drawTrip(state.drawn, { fit: false });
+  if (content.querySelector('.live')) renderLive();
+  else if (content.querySelector('.it') && state.selected != null) renderDetail(state.selected, { keep: true });
+  else if (listShown()) renderList();
+}
+// A trip is the same trip when its rides are the same lines at the same planned times.
+const rideKey = (t) => (t.parts || []).filter((p) => p.type === 'ride').map((p) => `${p.vehicle?.label}@${p.from?.name}@${hm(new Date(p.start - (p.late || 0) * 60000))}`).join('|') || tripKey(t);
+setInterval(refreshTrips, LIVE_REFRESH_MS);
+
+// The trip's parts in order as small badges: walks as minutes, rides as line badges (F-055).
+function legBadges(t) {
+  const sep = '<svg class="leg-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  return (t.parts || []).map((p) => {
+    if (p.type === 'ride') return badge(p.vehicle);
+    const min = Math.max(1, Math.round((p.end - p.start) / 60000));
+    return `<span class="badge badge--walk">${icon('walk')}<span class="sr-only">Gå </span>${min}<span class="sr-only"> min</span></span>`;
+  }).join(sep);
+}
+
 // " i morgon" or " 15 dec" after the times when the trip is not today (Swedish dates).
 function dayNote(trip) {
   if (!trip.dep) return '';
@@ -711,6 +810,13 @@ function dayNote(trip) {
 const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const pinIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>';
 const mapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z M9 4.5v13 M15 6.5v13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
+const downIcon = '<svg class="cp-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const swapIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const goIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const bellIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 20.5a2 2 0 0 0 4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const homeIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+const workIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 7V5h6v2M3 13h18" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+const historyIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 // ---------- Walking time switch (F-042) ----------
@@ -738,7 +844,7 @@ function matchIndex(list) {
 // ---------- Fewer changes, recommended trip (F-037) ----------
 // Chips "Alla · Utan byten · Högst 1 byte" search again with ResRobot's maxChange. The
 // recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
-const CHANGE_CHOICES = [[null, 'Alla'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
+const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
 
 function recommendedIndex(list) {
   const rides = list.filter((t) => t.vehicles.length);
@@ -769,26 +875,32 @@ function renderList() {
   }
   const items = state.trips.map((t, i) => {
     const st = shownTimes(t);
+    const ch = changesOf(t);
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
-    return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
-      ${i === match || i === rec ? `<span class="trip-flags">${i === match ? '<span class="match-label">Passar din tid</span>' : ''}${i === rec ? '<span class="rec-label">Rekommenderad</span>' : ''}</span>` : ''}
-      <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
-      <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
+    const flags = [i === rec ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
+    const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
+    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leaveText(t))}</span>` : '',
+      late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
+      t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
+    return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
+      ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
+      <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
+      <span class="legs">${t.vehicles.length ? legBadges(t) : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
       ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
-      <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
+      <span class="trip-foot"><span>${foot}</span></span>
     </button>${mapBtn}</li>`;
   }).join('');
-  show(`<div class="head"><h2>Resor dit</h2>
+  const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Resor dit';
+  show(`<div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
+      <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
     <div class="toolbar">
-      <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
-      <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
-      <button class="btn btn--small btn--toggle" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Räkna med gångtid</button>
-      <button class="btn btn--small btn--toggle" type="button" data-action="times" aria-pressed="${showTimes}">${clockIcon}Tider</button>
-    </div>
-    <div class="chips chips--changes" role="group" aria-label="Antal byten">
-      ${CHANGE_CHOICES.map(([v, t]) => `<button class="chip" type="button" data-changes="${v ?? ''}" aria-pressed="${(state.maxChange ?? null) === v}">${t}</button>`).join('')}
+      <button class="cp${state.when ? ' cp--sel' : ''}" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}${downIcon}</button>
+      <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
+        ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
+      </select>${downIcon}</label>
+      <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Med gångtid</button>
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${state.earlier ? '<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare</button></div>' : ''}
@@ -809,19 +921,87 @@ function ring(color) {
   return `;box-shadow:0 0 0 2px ${isDark() ? '#eef1f5' : DARK}`;
 }
 
-function renderDetail(i) {
+function renderDetail(i, { keep = false } = {}) {
   const t = state.trips[i];
   state.selected = i;
-  const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
-      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.bg)};color:${esc(s.vehicle.text)}${ring(s.vehicle.bg)}"` : ''}>${s.kind === 'ride' && s.vehicle ? icon(s.vehicle.kind) : s.kind === 'walk' ? icon('walk') : ''}</span>
-      <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}${s.stopId ? `<button class="link-btn" type="button" data-board-id="${esc(s.stopId)}" data-board-name="${esc(s.stopName)}">${clockIcon}Avgångar från ${esc(s.stopName)}</button>` : ''}</div></li>`).join('');
   const st = shownTimes(t);
-  show(`<div class="head">${backButton}<h2>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
-    <p class="summary">${esc(formatDuration(st.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}${!walkTimes && t.vehicles.length ? ` · med gång ${esc(t.depTime)}–${esc(t.arrTime)}` : ''}</p>
-    ${t.vehicles.length ? '<div class="actions start"><button class="btn btn--primary" type="button" data-action="live">Starta resan</button></div>' : ''}
-    ${timeline(t)}
-    <ol class="steps">${steps}</ol>${ticketButton(t)}`);
-  drawTrip(t);
+  const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
+  const leave = leaveText(t);
+  show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
+    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leave)}</span></p>` : ''}</div>` : ''}
+    ${itinerary(t)}${ticketButton(t)}`, { keep });
+  drawTrip(t, { fit: !keep });
+}
+
+const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
+const walkLine = (p) => `Gå ${Math.max(10, Math.round((p.meters || 0) / 10) * 10)} m, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
+
+// F-055: the trip as one line from top to bottom: a time per place, the line in the
+// vehicle's colour (dotted where you walk), and each change explained (F-056).
+function itinerary(t) {
+  const parts = t.parts || [];
+  if (!parts.length) {
+    return `<ol class="steps">${t.steps.map((x) => `<li class="step step--${x.kind}"><div class="step-title">${esc(x.title)}</div></li>`).join('')}</ol>`;
+  }
+  const changes = changesOf(t);
+  const rows = [];
+  const row = (o) => rows.push(o);
+  parts.forEach((p, k) => {
+    const prev = parts[k - 1];
+    const next = parts[k + 1];
+    if (p.type === 'walk') {
+      if (k === 0) row({ time: p.start, name: 'Din position', sub: esc(walkLine(p)), line: 'walk', dot: '' });
+      // A walk after a ride is told on the row where you got off.
+      return;
+    }
+    const v = p.vehicle;
+    const hpl = Math.max(0, (p.stops?.length || 1) - 1);
+    const rideMin = Math.max(1, Math.round((p.end - p.start) / 60000));
+    if (!(prev && prev.type === 'ride')) {
+      // Boarding where no ride arrived: the place, the line, and its departures.
+      row({
+        time: p.start,
+        name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
+        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}<span class="trip-meta">${hpl ? `${hpl} hpl, ` : ''}${rideMin} min</span>${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        line: v.color, dot: v.color,
+      });
+    }
+    const change = changes.find((c) => c.after === k);
+    const last = !parts.slice(k + 1).some((q) => q.type === 'ride');
+    let sub = '';
+    if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}${esc(change.text)}</span>`;
+    else if (last && next?.type === 'walk') sub = esc(walkLine(next));
+    row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true });
+    if (change) {
+      const n = parts.slice(k + 1).find((q) => q.type === 'ride');
+      const nv = n.vehicle;
+      const nh = Math.max(0, (n.stops?.length || 1) - 1);
+      const nm = Math.max(1, Math.round((n.end - n.start) / 60000));
+      row({
+        time: n.start,
+        name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
+        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}<span class="trip-meta">${nh ? `${nh} hpl, ` : ''}${nm} min</span>${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        line: nv.color, dot: nv.color, board: true,
+      });
+    }
+  });
+  const lastPart = parts[parts.length - 1];
+  if (lastPart.type === 'walk') {
+    row({ time: lastPart.end, name: state.destNamed ? cleanStopName(state.destLabel) : 'Framme', sub: '', line: 'none', dot: 'var(--accent)' });
+  }
+  // A change's next ride is added twice (after the change, and as its own ride): keep one.
+  const seen = new Set();
+  const out = rows.filter((r) => {
+    const key = `${r.time?.getTime?.()}|${r.name}|${r.line}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return `<ol class="it">${out.map((r) => `<li class="it-row">
+      <span class="it-t">${esc(hm(r.time))}</span>
+      <span class="it-r it-r--${r.line === 'walk' ? 'walk' : r.line === 'none' ? 'none' : 'ride'}"${r.line !== 'walk' && r.line !== 'none' ? ` style="--c:${esc(r.line)}"` : ''}><span class="it-d"${r.dot ? ` style="--dc:${esc(r.dot)}"` : ''}></span></span>
+      <div class="it-c"><div class="it-n">${esc(r.name)}</div>${r.sub ? `<div class="it-s">${r.sub}</div>` : ''}</div>
+    </li>`).join('')}</ol>`;
 }
 
 // ---------- Route drawing ----------
@@ -897,10 +1077,15 @@ function drawTrip(trip, { fit = true } = {}) {
     if (s.walk || !s.label) continue;
     mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.bg)};color:${esc(s.text)}">${icon(s.kind)}${s.line ? esc(s.line) : esc(s.label)}</span>`, 'map-tag--line');
   }
-  for (const x of trip.transfers) {
-    if (x.minutes == null) continue;
-    mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">Byte ${x.minutes} min${x.walk ? ', gå' : ''}</span>`, 'map-tag--side');
-  }
+  const ch = changesOf(trip);
+  trip.transfers.forEach((x, k) => {
+    if (x.minutes == null) return;
+    // F-056: on the map too, whether to stay, change platform or walk.
+    const c = ch[k];
+    const text = c?.kind === 'walk' ? `Byte: gå ${Math.max(10, Math.round(c.meters / 10) * 10)} m · ${c.spareMin} min över`
+      : c?.kind === 'track' ? `Byte ${c.waitMin} min, samma läge` : `Byte ${c ? c.waitMin : x.minutes} min${x.walk ? ', gå' : ''}`;
+    mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">${esc(text)}</span>`, 'map-tag--side');
+  });
   if (fit) fitToTrip(trip);
 }
 
@@ -1025,8 +1210,8 @@ function renderBoard() {
   const dirNames = [...new Set(byLine.map((d) => d.direction).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'sv'));
   for (const x of [...b.dirs]) if (!dirNames.includes(x)) b.dirs.delete(x);
   const dirChips = dirNames.length > 1 ? `<div class="chips chips--dirs" role="group" aria-label="Visa riktningar">
-      <button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla riktningar</button>
-      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">Mot ${esc(x)}</button>`).join('')}
+      <button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla</button>
+      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">mot ${esc(x)}</button>`).join('')}
     </div>` : '';
   const now = Date.now();
   const rows = byLine.filter((d) => !b.dirs.size || b.dirs.has(d.direction)).map((d) => {
@@ -1035,20 +1220,23 @@ function renderBoard() {
     const real = d.rtTime ? d.rtTime.slice(0, 5) : '';
     const when = toSwedishDate(d.rtDate || d.date, real || planned);
     const mins = when ? Math.round((when - now) / 60000) : null;
+    const plannedAt = toSwedishDate(d.date, planned);
+    const late = when && plannedAt ? Math.round((when - plannedAt) / 60000) : 0;
+    const extra = [late > 0 ? `<span class="late">+${late} min</span>` : '', d.track ? `Läge ${esc(d.track)}` : ''].filter(Boolean).join(' · ');
     return `<li class="dep">
-        <span class="dep-time">${real && real !== planned ? `<s>${esc(planned)}</s> <b>${esc(real)}</b>` : `<b>${esc(planned)}</b>`}</span>
+        <span class="dep-time"><b>${esc(real || planned)}</b>${real && real !== planned ? `<s><span class="sr-only">tidtabell </span>${esc(planned)}</s>` : ''}</span>
         <span class="dep-line">${badge(v)}</span>
-        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(d.direction)}` : ''}${d.track ? `<span class="trip-meta"> · läge ${esc(d.track)}</span>` : ''}</span>
-        <span class="dep-in trip-meta">${mins == null ? '' : inText(when - now)}</span>
+        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(d.direction)}` : ''}${extra ? `<span class="dep-sub">${extra}</span>` : ''}</span>
+        <span class="dep-in${mins != null && mins <= 0 ? ' dep-in--now' : ''}">${mins == null ? '' : inText(when - now).replace(/^nu$/, 'Nu')}</span>
       </li>`;
   }).join('');
   const keep = !!content.querySelector('.board');
   show(`<div class="board">
-      <div class="head">${backTo()}<h2>Avgångar från ${esc(b.stop.name)}</h2>${closeButton}</div>
+      <div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
-      ${Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon) ? `<div class="actions"><button class="btn btn--small" type="button" data-action="board-go">${pinIcon}Res hit</button></div>` : ''}
-      ${chips}
+      ${Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon) ? `<div class="actions"><button class="btn btn--primary btn--small" type="button" data-action="board-go">${goIcon}Res hit</button></div>` : ''}
       ${dirChips}
+      ${chips}
       ${b.list.length ? `<ul class="deps">${rows}</ul>` : b.loading ? '' : `<p class="trip-meta">${b.error ? 'Kunde inte hämta avgångarna just nu.' : 'Inga avgångar de närmaste två timmarna.'}</p>`}
       ${b.loading ? '<div class="status"><span class="spinner" aria-hidden="true"></span><p>Hämtar avgångar…</p></div>' : ''}
       ${b.error && b.list.length ? '<p class="trip-meta">Kunde inte hämta fler just nu.</p>' : ''}
@@ -1081,7 +1269,7 @@ let lastLiveRender = 0;
 function startLive() {
   unlock(); // this tap lets the alert make sound later
   const alert = getAlertOn();
-  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set() };
+  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set(), follow: true };
   keepScreenOn(alert);
   clearInterval(liveTimer);
   liveTimer = setInterval(() => {
@@ -1093,6 +1281,7 @@ function startLive() {
 }
 
 function endLive() {
+  followBtn.hidden = true;
   clearInterval(liveTimer);
   liveTimer = null;
   if (state.live) keepScreenOn(false);
@@ -1129,8 +1318,9 @@ function checkAlert() {
   const s = liveStatus(t, state.fix, new Date(), { missed: L1.missedFor === t });
   if (s.phase !== 'ride' || s.left > 1) return;
   const part = t.parts[s.current];
-  if (!part || L1.alerted.has(part)) return;
-  L1.alerted.add(part);
+  const key = `${rideKey(t)}#${s.current}`; // survives a realtime update of the trip
+  if (!part || L1.alerted.has(key)) return;
+  L1.alerted.add(key);
   alertNow(s.left === 1 ? `Nästa hållplats: ${s.alight}. Dags att gå av.` : `Kliv av här, vid ${s.alight}.`);
 }
 
@@ -1160,27 +1350,93 @@ function renderLive() {
           <button class="btn btn--primary" type="button" data-alt="${k}">Byt</button></li>`).join('')}</ul>`;
   }
   const pct = Math.round(s.progress * 100);
-  const summary = s.phase === 'arrived' ? '' : `<div class="prog" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
-    <p class="trip-meta">Framme ${esc(s.arrTime)}${s.remaining ? ` · ${esc(s.remaining)} kvar` : ''}</p>`;
-  const full = L1.full ? fullTimeline(t, s.current) : timeline(t);
+  // A dot on the bar where each ride starts, in its colour (F-055).
+  const span = (t.parts[t.parts.length - 1]?.end || t.arr) - t.dep;
+  const dots = span > 0 ? t.parts.filter((p) => p.type === 'ride').map((p) => `<em style="left:${Math.max(0, Math.min(100, ((p.start - t.dep) / span) * 100)).toFixed(1)}%;border-color:${esc(p.vehicle.color)}"></em>`).join('') : '';
+  const now = new Date();
+  const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--dots" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i>${dots}</div>
+    <p class="prog-meta"><span>Nu ${esc(hm(now))}</span><span>${s.remaining ? `${esc(s.remaining)} kvar` : ''}</span></p>`;
+  // The minutes until the next ride leaves, or the stops left on board, as a big figure.
+  const nextRide = t.parts.find((p, k) => p.type === 'ride' && k >= Math.max(0, s.current) && p.start > now);
+  const big = s.phase === 'ride' && Number.isFinite(s.left) ? { n: s.left, unit: 'hpl' }
+    : nextRide && ['before', 'walk', 'hurry', 'atstop', 'change'].includes(s.phase) ? { n: Math.max(0, Math.ceil((nextRide.start - now) / 60000)), unit: 'min' } : null;
+  const later = t.parts.filter((p, k) => p.type === 'ride' && k > Math.max(0, s.current));
+  const sedan = L1.full ? fullTimeline(t, s.current) : later.length ? `<h3 class="live-h">Sedan</h3><ul class="live-next">${later.map((p) => `<li>${badge(p.vehicle)}<span>till ${esc(p.to.name)}</span><span class="tn">${esc(hm(p.start))}–${esc(hm(p.end))}</span></li>`).join('')}</ul>` : '';
+  const full = `${sedan}<button class="link-btn" type="button" data-action="live-full">${L1.full ? 'Visa kortare' : 'Visa hela resan'}</button>`;
   const keep = !!content.querySelector('.live');
   show(`<div class="live">
-      <div class="head"><button class="icon-btn" type="button" data-action="live-end" aria-label="Avsluta resan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-        <h2>Resan</h2><button class="btn btn--small" type="button" data-action="live-full">${L1.full ? 'Kompakt' : 'Visa hela'}</button></div>
+      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · ` : ''}framme ${esc(s.arrTime)}</h2>
+        <button class="btn btn--small" type="button" data-action="live-end">Avsluta</button></div>
       ${banner}
-      <p class="live-title">${esc(s.title)}</p>
-      ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}
+      <div class="live-now"><div><p class="live-title">${esc(s.title)}</p>
+      ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}</div>
+      ${big ? `<p class="live-big" aria-hidden="true"><b class="tn">${big.n}</b><span>${big.unit}</span></p>` : ''}</div>
       ${alts}
       ${summary}
       ${full}
       <div class="live-switches">
-        <label class="choice"><input type="checkbox" name="alert-live"${L1.alert ? ' checked' : ''}> Säg till när jag ska gå av</label>
-        ${L1.alert && screenLockSupported() ? `<label class="choice"><input type="checkbox" name="screen-live"${L1.screen ? ' checked' : ''}> Håll skärmen tänd</label>` : ''}
+        <label class="sw"><span><span class="sw-t">${bellIcon}Säg till när jag ska gå av</span><span class="sw-s">Ljud, vibration och uppläst besked en hållplats innan</span></span><input type="checkbox" role="switch" name="alert-live"${L1.alert ? ' checked' : ''}></label>
+        ${L1.alert && screenLockSupported() ? `<label class="sw"><span><span class="sw-t">Håll skärmen tänd</span><span class="sw-s">Behövs för att larmet ska komma</span></span><input type="checkbox" role="switch" name="screen-live"${L1.screen ? ' checked' : ''}></label>` : ''}
       </div>
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
     </div>`, { keep });
   announce(s.title);
+  followCamera(t, s);
 }
+
+// ---------- Follow mode (F-050) ----------
+// During the trip the map shows you and where you are going next: the stop to walk to,
+// the stop to get off at, or the destination. Moving the map yourself pauses it; "Följ"
+// on the map turns it on again. (The map is not turned with your heading: Leaflet cannot
+// rotate the map.)
+const followBtn = document.createElement('button');
+followBtn.type = 'button';
+followBtn.className = 'fab fab--follow';
+followBtn.hidden = true;
+followBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 18-7-4-7 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Följ</span>';
+followBtn.setAttribute('aria-label', 'Följ mig på kartan');
+$('#app').append(followBtn);
+let followMoving = false;
+followBtn.addEventListener('click', () => {
+  if (!state.live) return;
+  state.live.follow = true;
+  followBtn.hidden = true;
+  renderLive();
+});
+// The user's own gestures pause following: a drag, a pinch (two fingers) or the wheel.
+function pauseFollow() {
+  if (state.live?.follow) { state.live.follow = false; followBtn.hidden = false; }
+}
+map.on('dragstart', pauseFollow);
+map.on('zoomstart', () => { if (!followMoving) pauseFollow(); });
+map.getContainer().addEventListener('touchstart', (e) => { if (e.touches.length > 1) pauseFollow(); }, { passive: true });
+map.getContainer().addEventListener('wheel', pauseFollow, { passive: true });
+map.on('moveend', () => { followMoving = false; });
+
+function followTarget(t, s) {
+  const parts = t.parts || [];
+  const part = parts[Math.max(0, s.current)];
+  if (s.phase === 'arrived' || s.phase === 'missed' || !part) return null;
+  if (s.phase === 'ride') return part.to;
+  if (s.phase === 'final') return parts[parts.length - 1]?.to || state.dest;
+  const nextRide = parts.slice(Math.max(0, s.current)).find((p) => p.type === 'ride');
+  return nextRide?.from || state.dest;
+}
+
+function followCamera(t, s) {
+  if (!state.live?.follow || !state.fix) { followBtn.hidden = !state.live || !!state.live?.follow; return; }
+  followBtn.hidden = true;
+  const target = followTarget(t, s);
+  const me = [state.fix.lat, state.fix.lon];
+  followMoving = true;
+  if (target && Number.isFinite(target.lat)) {
+    map.fitBounds(L.latLngBounds([me, [target.lat, target.lon]]), { padding: [56, 56], maxZoom: 17, animate: !reduceMotion() });
+  } else {
+    map.setView(me, Math.max(map.getZoom(), 16), { animate: !reduceMotion() });
+  }
+  setTimeout(() => { followMoving = false; }, 400); // moveend clears it sooner
+}
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // D: the whole trip from top to bottom, you as a dot on the part you are in.
 function fullTimeline(t, current) {
@@ -1274,7 +1530,7 @@ function loadTripIds(op, file) {
   return tripIdsCache.get(key);
 }
 
-const shownTrip = () => (state.trips && state.selected != null && content.querySelector('.steps, .live') ? state.trips[state.selected] : null);
+const shownTrip = () => (state.trips && state.selected != null && content.querySelector('.it, .steps, .live') ? state.trips[state.selected] : null);
 const rideOp = (p) => String(p.vehicle?.operator || '').toLowerCase();
 
 // The rides that can show buses: line, direction and the line's trip ids known.
@@ -1626,12 +1882,16 @@ function renderSettings() {
     <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
     <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
     ${alertTestResult ? `<p class="trip-meta" role="status">${esc(alertTestResult)}</p>` : ''}
+    <fieldset class="choices"><legend>Resorna</legend>
+      <label class="choice"><input type="checkbox" name="show-times"${showTimes ? ' checked' : ''}> Visa tider under tidslinjen</label>
+    </fieldset>
     <fieldset class="choices"><legend>Startsidan</legend>
       <label class="choice"><input type="checkbox" name="near-on"${getNearOn() ? ' checked' : ''}> Visa avgångar nära dig</label>
     </fieldset>
     <p class="trip-meta">Avgångarna hämtas från de närmaste hållplatserna när Vilse öppnas. Bara hållplatsens läge skickas, inte din exakta position.</p>
-    ${getRecent().length ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
-    <p class="trip-meta">Valen, dina sparade resor och senaste resmål finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
+    ${getRecent().length || getLastSearch() ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
+    <div class="actions"><button class="btn" type="button" data-action="tips-again">Visa tipsen igen</button></div>
+    <p class="trip-meta">Valen, dina sparade resor, senaste resmål och den senaste sökningen (för att kunna läsas utan nät) finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
 }
 let alertTestResult = '';
 
@@ -1639,7 +1899,7 @@ darkScheme.addEventListener('change', () => {
   applyTheme();
   drawLines();
   if (mapStyle === 'transport') applyMapStyle();
-  if (state.trips && state.selected != null && content.querySelector('.steps')) renderDetail(state.selected);
+  if (state.trips && state.selected != null && content.querySelector('.it')) renderDetail(state.selected);
   else if (state.live && content.querySelector('.live')) renderLive();
 });
 
@@ -1754,17 +2014,19 @@ const pinSvg = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><pa
 
 function renderHome() {
   const recent = getRecent().filter((r) => !trips.some((t) => t.dest.label === r.name));
+  const savedIcon = (name) => (/^hem/i.test(name) ? homeIcon : /^jobb|^arbete|^skola/i.test(name) ? workIcon : starIcon);
   const chips = [
-    ...trips.slice(0, 4).map((t) => `<button class="chip quick-chip" type="button" data-saved="${esc(t.id)}">${starIcon}${esc(t.name)}</button>`),
-    ...recent.slice(0, 4).map((r, i) => `<button class="chip quick-chip" type="button" data-recent="${i}">${clockIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
-  ];
+    ...trips.slice(0, 4).map((t) => `<button class="cp quick-chip" type="button" data-saved="${esc(t.id)}">${savedIcon(t.name)}${esc(t.name)}</button>`),
+    ...recent.slice(0, 4).map((r, i) => `<button class="cp quick-chip" type="button" data-recent="${i}">${historyIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
+    trips.length ? `<button class="cp quick-chip" type="button" data-action="saved">${starIcon}Sparade resor</button>` : '',
+  ].filter(Boolean);
   homeQuick.hidden = !chips.length;
   homeQuick.innerHTML = chips.length ? `<div class="quick-row" role="group" aria-label="Sparade och senaste resmål">${chips.join('')}</div>` : '';
   renderNear();
 }
 
 const nearList = (now = Date.now()) => near.stops
-  .map((x) => ({ ...x, future: (x.departures || []).filter((d) => d.when > now - 30000).slice(0, 3) }))
+  .map((x) => ({ ...x, future: (x.departures || []).filter((d) => d.when > now - 30000).slice(0, 2) }))
   .filter((x) => x.future.length);
 
 function renderNear() {
@@ -1772,9 +2034,9 @@ function renderNear() {
   nearBox.hidden = !list.length;
   if (!list.length) { nearBox.innerHTML = ''; return; }
   const now = Date.now();
-  nearBox.innerHTML = `<h2 class="near-title">Nära dig</h2>${list.map((x, si) => {
-    const rows = x.future.map((d) => `<li class="near-dep">${badge(boardVehicle(d))}<span class="near-dir"><span class="trip-meta">mot </span>${esc(d.direction)}</span><span class="near-in" data-when="${d.when.getTime()}">${esc(inText(d.when - now))}</span></li>`).join('');
-    return `<div class="near-stop"><button class="link-btn near-name" type="button" data-near="${si}">${clockIcon}${esc(cleanStopName(x.stop.name))}<span class="trip-meta"> · ${esc(formatKm(x.stop.d))}</span></button><ul class="near-deps">${rows}</ul></div>`;
+  nearBox.innerHTML = `<div class="near-head"><h2 class="near-title">Nära dig</h2><span class="trip-meta">Realtid ${esc(hm(new Date(near.at || now)))}</span></div>${list.map((x, si) => {
+    const rows = x.future.slice(0, 2).map((d) => `<li class="near-dep">${badge(boardVehicle(d))}<span class="near-dir"><span class="trip-meta">mot </span>${esc(d.direction)}</span><span class="near-in" data-when="${d.when.getTime()}">${esc(inText(d.when - now))}</span></li>`).join('');
+    return `<div class="near-stop"><button class="near-name" type="button" data-near="${si}"><span class="near-stopname">${esc(cleanStopName(x.stop.name))}</span><span class="trip-meta near-dist">${icon('walk')}${esc(formatKm(x.stop.d))}<svg class="leg-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button><ul class="near-deps">${rows}</ul></div>`;
   }).join('')}`;
 }
 
@@ -1881,7 +2143,14 @@ async function remoteSuggest(q) {
   }
 }
 
-const SUGGEST_ICON = { stop: () => icon('bus'), saved: () => starIcon, recent: () => clockIcon };
+const SUGGEST_ICON = { stop: () => icon('bus'), saved: () => starIcon, recent: () => historyIcon };
+let suggestQuery = '';
+// The typed part in bold, so it shows why a row matches.
+function boldMatch(name, q) {
+  const i = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) return esc(name);
+  return `${esc(name.slice(0, i))}<b>${esc(name.slice(i, i + q.length))}</b>${esc(name.slice(i + q.length))}`;
+}
 function renderSuggest(box, items, pending) {
   suggestItems = items;
   if (!items.length) {
@@ -1891,7 +2160,7 @@ function renderSuggest(box, items, pending) {
   }
   box.innerHTML = `<ul class="suggest" aria-label="Förslag">${items.map((r, i) => `<li><button class="suggest-item" type="button" data-suggest="${i}">
       <span class="suggest-icon" aria-hidden="true">${(SUGGEST_ICON[r.kind] || (() => pinSvg))()}</span>
-      <span class="suggest-text"><span class="result-name">${esc(r.name)}</span><span class="trip-meta">${esc(r.kind === 'saved' ? `Sparad · ${r.sub}` : r.kind === 'recent' ? 'Senaste' : KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span></span>
+      <span class="suggest-text"><span class="result-name">${boldMatch(r.name, suggestQuery)}</span><span class="trip-meta">${esc(r.kind === 'saved' ? `Sparad · ${r.sub}` : r.kind === 'recent' ? 'Senaste' : KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span></span>
     </button></li>`).join('')}</ul>`;
   if (!pending) announce(`${items.length} förslag`, { force: true });
 }
@@ -1903,6 +2172,8 @@ function onSuggestInput(input) {
   const seq = ++suggestSeq;
   hint.classList.toggle('hint--typing', input.id === 'home-search' && q.length >= 2);
   if (q.length < 2) { box.innerHTML = ''; suggestItems = []; return; }
+  suggestQuery = q;
+  if (input.id === 'home-search' && sheet.mode !== 'full') setSheet('full'); // room for the list (F-055)
   const local = localSuggest(q);
   renderSuggest(box, local, true);
   suggestTimer = setTimeout(async () => {
@@ -1918,6 +2189,7 @@ function closeSuggest(input) {
   suggestSeq++;
   clearTimeout(suggestTimer);
   if (input) suggestBoxFor(input).innerHTML = '';
+  if (hint.classList.contains('hint--typing') && !hint.hidden) setSheet(null);
   hint.classList.remove('hint--typing');
 }
 
@@ -2067,6 +2339,8 @@ panel.addEventListener('keydown', (e) => {
 });
 panel.addEventListener('change', (e) => {
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
+  if (e.target.name === 'changes') { state.maxChange = e.target.value === '' ? null : Number(e.target.value); search(); return; }
+  if (e.target.name === 'show-times') { showTimes = e.target.checked; setShowTimes(showTimes); return; }
   if (e.target.name === 'near-on') {
     setNearOn(e.target.checked);
     if (e.target.checked) loadNear(); else { near.stops = []; near.at = 0; renderNear(); }
@@ -2264,6 +2538,31 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
+  else if (action === 'last-search') {
+    const last = getLastSearch();
+    if (!last) return;
+    try {
+      state.dest = last.dest;
+      state.destLabel = last.label;
+      state.destNamed = last.named;
+      if (!destMarker) destMarker = L.marker([last.dest.lat, last.dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
+      else destMarker.setLatLng([last.dest.lat, last.dest.lon]);
+      state.trips = parseResponse(last.body, 100).sort((x, y) => x.dep - y.dep);
+      state.selected = null;
+      state.next = null;
+      state.earlier = null;
+      state.when = null;
+      state.maxChange = null;
+      state.shown = state.trips.length;
+      state.offline = true; // no new searches by themselves until the next real one
+      state.notice = `Utan nät: sökningen från ${lastWhen(last.at)}. Tiderna kan ha ändrats.`;
+      renderList();
+    } catch { /* an old or broken copy: stay on the message */ }
+  }
+  else if (action === 'tips-next') { tipAt = Math.min(TIPS.length - 1, tipAt + 1); renderTips(); }
+  else if (action === 'tips-done') { setTipsSeen(true); restore(); sheetGrip.focus({ preventScroll: true }); }
+  else if (action === 'tips-again') startTips();
+  else if (action === 'search-cancel') { homeSearch.value = ''; closeSuggest(homeSearch); homeSearch.blur(); }
   else if (action === 'clear-recent') {
     clearRecent();
     renderHome();
@@ -2324,3 +2623,36 @@ panel.addEventListener('click', (e) => {
     fitToTrip(null);
   }
 });
+
+// ---------- Installable app (F-051) ----------
+// The service worker keeps the app's files so Vilse opens without a network. Only over
+// https (the published app), not in local tests.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}
+
+// ---------- First-run tips (F-054) ----------
+// Three short cards the first time Vilse opens; again from Settings.
+const TIPS = [
+  ['Tryck på kartan', 'Tryck där du vill åka, eller skriv i sökrutan. Resorna dit kommer direkt, med gångvägar och byten.'],
+  ['Zooma med ett finger', 'Tryck två gånger och håll kvar, dra sedan nedåt för att zooma in och uppåt för att zooma ut. Panelen längst ned går att dra upp och ned.'],
+  ['Hållplatser och linjer', 'Knappen med linjen på kartan visar hållplatser och linjer. Tryck på en hållplats för dess avgångar.'],
+];
+let tipAt = 0;
+function renderTips() {
+  const [title, text] = TIPS[tipAt];
+  const last = tipAt === TIPS.length - 1;
+  show(`<div class="tips">
+      <p class="tips-step">Tips ${tipAt + 1} av ${TIPS.length}</p>
+      <h2 class="tips-title" tabindex="-1">${esc(title)}</h2>
+      <p class="tips-text">${esc(text)}</p>
+      <div class="tips-dots" aria-hidden="true">${TIPS.map((_, k) => `<span${k === tipAt ? ' class="on"' : ''}></span>`).join('')}</div>
+      <div class="actions">
+        <button class="btn btn--primary" type="button" data-action="${last ? 'tips-done' : 'tips-next'}">${last ? 'Kom igång' : 'Nästa'}</button>
+        ${last ? '' : '<button class="btn" type="button" data-action="tips-done">Hoppa över</button>'}
+      </div>
+    </div>`);
+  content.querySelector('.tips-title')?.focus();
+}
+function startTips() { tipAt = 0; renderTips(); }
+if (!getTipsSeen() && !window.__vilseNoTips) setTimeout(() => { if (!hint.hidden) startTips(); }, 0);

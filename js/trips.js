@@ -165,6 +165,8 @@ export function buildParts(legs) {
       type: walk ? 'walk' : 'ride',
       start: departure(leg.Origin),
       end: departure(leg.Destination), // realtime if given, with the same midnight rollover
+      // Minutes late at the start by realtime (F-049); 0 when on time or unknown.
+      late: walk ? 0 : Math.max(0, Math.round((departure(leg.Origin) - toDate(leg.Origin?.date, leg.Origin?.time)) / 60000) || 0),
       from: place(leg.Origin),
       to: place(leg.Destination),
       vehicle: walk ? null : vehicle(leg),
@@ -373,4 +375,65 @@ export function parseResponse(body, max = 3) {
   const trips = toArray(body?.Trip).map(parseTrip).filter((t) => t.legs.length);
   if (!trips.length) throw Object.assign(new Error('no trips'), { type: 'noTrip' });
   return trips.slice(0, max);
+}
+
+const fmtMeters = (m) => (m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+const sameName = (a, b) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/**
+ * What each change between two rides means (F-056): stay at the same platform, change
+ * platform at the same stop, or walk to another stop; with the minutes to change and,
+ * after a walk, the minutes left over. From trip parts (buildParts).
+ * → [{ after (index of the arriving ride), kind: 'track'|'stop'|'walk', from, to, meters,
+ *      walkMin, waitMin, spareMin, text, short }]
+ */
+export function changeInfo(parts) {
+  const out = [];
+  parts.forEach((p, i) => {
+    if (p.type !== 'ride') return;
+    const j = parts.findIndex((q, k) => k > i && q.type === 'ride');
+    if (j < 0) return;
+    const walks = parts.slice(i + 1, j).filter((q) => q.type === 'walk');
+    const next = parts[j];
+    const from = p.to;
+    const to = next.from;
+    // ResRobot may give no walk between two stops: then the distance between them, a bit
+    // longer for the streets (or none, when the stops have no position).
+    const given = walks.reduce((s, w) => s + (w.meters || 0), 0);
+    const meters = given || (from && to && Number.isFinite(from.lat) && Number.isFinite(to.lat) ? Math.round(distanceMeters(from, to) * 1.25) : 0);
+    const walkMin = walks.reduce((s, w) => s + Math.max(0, Math.round((w.end - w.start) / 60000)), 0);
+    // Negative when realtime says the next ride leaves before this one arrives.
+    const waitMin = Math.round((next.start - p.end) / 60000);
+    const sameStop = (from?.id && from.id === to?.id) || (sameName(from?.name, to?.name) && meters < 100);
+    const wait = waitMin < 0 ? 'bytet hinns inte enligt realtid' : `${waitMin} min att byta`;
+    let kind;
+    let text;
+    let short;
+    if (sameStop) {
+      if (from?.track && to?.track && from.track === to.track) {
+        kind = 'track';
+        text = `Stanna kvar vid läge ${to.track} · ${wait}`;
+        short = 'byte vid samma läge';
+      } else if (from?.track && to?.track) {
+        kind = 'stop';
+        text = `Byt från läge ${from.track} till läge ${to.track} · ${wait}`;
+        short = `byte: läge ${from.track} → ${to.track}`;
+      } else {
+        kind = 'stop';
+        text = `Byt på samma hållplats${to?.track ? `, till läge ${to.track}` : ''} · ${wait}`;
+        short = 'byte på samma hållplats';
+      }
+      out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, text, short, risky: waitMin < 0 });
+      return;
+    }
+    const walkNeed = walkMin || (meters ? Math.ceil(meters / 75) : 0);
+    const spareMin = waitMin - walkNeed;
+    const where = `${to?.name || 'nästa hållplats'}${to?.track ? `, läge ${to.track}` : ''}`;
+    const dist = meters ? `${fmtMeters(meters)} ` : '';
+    const spare = spareMin < 0 ? 'bytet hinns troligen inte' : `${spareMin} min över`;
+    text = `Gå ${dist}till ${where}${walkNeed ? ` (ca ${walkNeed} min)` : ''} · ${spare}`;
+    short = meters ? `byte: gå ${fmtMeters(meters)}` : 'byte: annan hållplats';
+    out.push({ after: i, kind: 'walk', from, to, meters, walkMin: walkNeed, waitMin, spareMin, text, short, risky: spareMin < 0 });
+  });
+  return out;
 }

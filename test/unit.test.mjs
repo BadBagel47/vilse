@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
+import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus, changeInfo } from '../js/trips.js';
 import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS, labelColors, apca } from '../js/colors.js';
 import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
@@ -646,4 +646,33 @@ test('worker: the transport map key (F-019)', async () => {
   const res = await worker.fetch(req('/mapkey'), { THUNDERFOREST_KEY: 'abcdef0123456789abcdef0123456789' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { thunderforest: 'abcdef0123456789abcdef0123456789' });
+});
+
+test('change information: same platform, other platform, walk (F-056)', () => {
+  const d = (h, m) => new Date(2026, 11, 8, h, m);
+  const ride = (a, b, from, to) => ({ type: 'ride', start: a, end: b, from, to });
+  const S = (id, name, track) => ({ id, name, track });
+  const one = (parts) => changeInfo(parts)[0];
+  const r1 = ride(d(14, 5), d(14, 12), S('1', 'A', ''), S('2', 'Uppsala C', 'B'));
+  assert.equal(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', 'B'), S('3', 'D', ''))]).text, 'Stanna kvar vid läge B · 8 min att byta');
+  assert.equal(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', 'D'), S('3', 'D', ''))]).short, 'byte: läge B → D');
+  assert.equal(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', ''), S('3', 'D', ''))]).text, 'Byt på samma hållplats · 8 min att byta');
+  const w = one([r1, { type: 'walk', start: d(14, 12), end: d(14, 15), meters: 180 }, ride(d(14, 20), d(14, 30), S('5', 'Centralstationen', 'C'), S('3', 'D', ''))]);
+  assert.equal(w.kind, 'walk');
+  assert.equal(w.text, 'Gå 180 m till Centralstationen, läge C (ca 3 min) · 5 min över');
+  assert.equal(changeInfo([r1]).length, 0, 'one ride: no change');
+});
+
+test('change information: unknown walk and a change that is missed (F-056)', () => {
+  const d = (h, m) => new Date(2026, 11, 8, h, m);
+  const ride = (a, b, from, to) => ({ type: 'ride', start: a, end: b, from, to });
+  const A = { id: '1', name: 'A', track: '', lat: 59.8586, lon: 17.6389 };
+  const C = { id: '2', name: 'Uppsala C (buss)', track: '', lat: 59.8586, lon: 17.6389 };
+  const T = { id: '9', name: 'Uppsala C (tåg)', track: '3', lat: 59.8586, lon: 17.6429 };
+  const c = changeInfo([ride(d(14, 5), d(14, 12), A, C), ride(d(14, 20), d(14, 30), T, A)])[0];
+  assert.equal(c.kind, 'walk');
+  assert.ok(c.meters > 200 && c.meters < 400, `distance from the stops (${c.meters} m)`);
+  const late = changeInfo([ride(d(14, 5), d(14, 22), A, C), ride(d(14, 20), d(14, 30), C, A)])[0];
+  assert.ok(late.risky);
+  assert.match(late.text, /hinns inte/);
 });
