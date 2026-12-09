@@ -591,6 +591,20 @@ async function loadBoard() {
   const b = state.board;
   if (!b || !WORKER_URL) return;
   const id = b.request;
+  // Without an id, first try the name search (stops carry ResRobot's id there) and take the
+  // nearest stop with that name; the Worker's own position lookup is the fallback.
+  if (!b.stop.id && b.stop.name && !b.triedSearch) {
+    b.triedSearch = true;
+    try {
+      const su = new URL('/search', WORKER_URL);
+      su.searchParams.set('q', b.stop.name.replace(/\s*\([^)]*\)\s*$/, ''));
+      const sr = await fetch(su, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+      const sb = await sr.json().catch(() => null);
+      const near = (sb?.results || []).filter((r) => r.id).map((r) => ({ ...r, d: distanceMeters(b.stop, r) })).sort((x, y) => x.d - y.d)[0];
+      if (state.board?.request !== id) return;
+      if (near && near.d <= 300) b.stop.id = near.id;
+    } catch { /* fall back to the position lookup */ }
+  }
   const url = new URL('/departures', WORKER_URL);
   if (b.stop.id) url.searchParams.set('id', b.stop.id);
   else {
