@@ -5,6 +5,7 @@ import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuratio
 import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS, labelColors, apca } from '../js/colors.js';
 import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
+import { liveStatus, alternatives, inText } from '../js/live.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures } from '../worker/src/index.js';
 
@@ -433,4 +434,70 @@ test('worker: departure board for a stop (F-033)', async () => {
     globalThis.fetch = realFetch;
   }
   assert.deepEqual(simplifyDepartures({}), []);
+});
+
+test('live trip view: what to do now (D-035)', () => {
+  const [a] = parseResponse(fixture);
+  const at = (t) => new Date(`2026-12-08T${t}+01:00`);
+  const origin = { lat: 59.858, lon: 17.639, accuracy: 8 };
+  const stop = { lat: 59.8586, lon: 17.6389, accuracy: 8 };
+  const live = (fix, t) => liveStatus(a, fix, at(t));
+  let s = live(null, '13:55:00');
+  assert.equal(s.phase, 'before');
+  assert.equal(s.title, 'Gå om 6 min');
+  s = live(origin, '14:02:00');
+  assert.equal(s.phase, 'walk');
+  assert.equal(s.title, 'Buss 3 går om 3 min');
+  assert.match(s.sub, /kvar till Stora torget · du hinner$/);
+  s = live(origin, '14:04:30');
+  assert.equal(s.phase, 'hurry');
+  assert.equal(s.tone, 'warn');
+  assert.equal(s.title, 'Skynda: Buss 3 går om 1 min');
+  s = live(stop, '14:04:00');
+  assert.equal(s.phase, 'atstop');
+  assert.equal(s.sub, 'Du är vid Stora torget, läge B');
+  s = live({ lat: 59.8583, lon: 17.6430, accuracy: 10 }, '14:08:00');
+  assert.equal(s.phase, 'ride');
+  assert.equal(s.title, 'Kliv av vid nästa hållplats');
+  assert.match(s.sub, /^Buss 3 mot Gottsunda · Uppsala Centralstation kl\. 14:12$/);
+  s = live({ lat: 59.8580, lon: 17.6466, accuracy: 10 }, '14:15:00');
+  assert.equal(s.phase, 'change');
+  assert.equal(s.title, 'Byte: Tåg 40 går om 5 min');
+  s = live(null, '14:33:00');
+  assert.equal(s.phase, 'final');
+  assert.equal(live(null, '14:45:00').phase, 'arrived');
+  s = live({ ...origin, timestamp: at('14:07:00').getTime() }, '14:07:00');
+  assert.equal(s.phase, 'missed');
+  assert.equal(s.tone, 'bad');
+  assert.equal(s.title, 'Du hann inte med Buss 3 kl. 14:05');
+  assert.ok(live(null, '14:19:00').progress > 0.45 && live(null, '14:19:00').progress < 0.5);
+  assert.equal(inText(65 * 60000), '1 h 5 min');
+  const [, b] = parseResponse(fixture);
+  assert.deepEqual(alternatives('Buss 2', [a, b]).map((x) => x.why), ['Nästa Buss 2', 'Snabbast']);
+  assert.deepEqual(alternatives('Buss 3', [b, a]).map((x) => x.why), ['Nästa Buss 3'], 'the same trip is not offered twice');
+});
+
+test('live trip view: review cases (D-035)', () => {
+  const [a] = parseResponse(fixture);
+  const at = (t) => new Date(`2026-12-08T${t}+01:00`);
+  // Bus 3: Stora torget (59.8586, 17.6389) → Kungsgatan (59.8583, 17.6430) → Centralstationen.
+  // 60 % of the way to Kungsgatan: two stops left (Kungsgatan, then Centralstationen).
+  const p60 = { lat: 59.8586 + (59.8583 - 59.8586) * 0.6, lon: 17.6389 + (17.6430 - 17.6389) * 0.6, accuracy: 5 };
+  assert.equal(liveStatus(a, p60, at('14:07:00')).title, 'Kliv av om 2 hållplatser');
+  // Still at the stop after the planned departure (bus late): waiting, not "on board".
+  const s = liveStatus(a, { lat: 59.8586, lon: 17.6389, accuracy: 5 }, at('14:05:30'));
+  assert.equal(s.phase, 'atstop');
+  assert.equal(s.title, 'Buss 3 går nu');
+  // 250 m from the stop during the grace minute: hurry.
+  assert.equal(liveStatus(a, { lat: 59.8586 - 250 / 110540, lon: 17.6389, accuracy: 5 }, at('14:05:30')).phase, 'hurry');
+  // Missed stays missed when the app says so, even with no position.
+  assert.equal(liveStatus(a, null, at('14:08:00'), { missed: true }).phase, 'missed');
+  // A ride without a stop list names the stop.
+  const trip = { LegList: { Leg: [{ type: 'JNY', Product: { catCode: '7', num: '1', operator: 'UL' }, direction: 'X',
+    Origin: { name: 'A', lat: 59.85, lon: 17.64, date: '2026-12-08', time: '14:00:00' },
+    Destination: { name: 'B (Uppsala kn)', lat: 59.86, lon: 17.65, date: '2026-12-08', time: '14:10:00', rtTime: '14:14:00' } }] } };
+  const [t] = parseResponse({ Trip: [trip] });
+  const r = liveStatus(t, null, at('14:05:00'));
+  assert.equal(r.title, 'Kliv av vid B');
+  assert.equal(r.arrTime, '14:14', 'realtime arrival');
 });

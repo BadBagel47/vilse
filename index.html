@@ -27,7 +27,7 @@
     <button id="locate" class="fab" type="button" aria-label="Visa min position" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
-    <section id="panel" aria-live="polite">
+    <section id="panel" aria-label="Resor">
       <div id="hint" class="hint">
         <form class="search" role="search">
           <label class="sr-only" for="home-search">Sök resmål</label>
@@ -43,6 +43,7 @@
       </div>
       <div id="content" hidden></div>
     </section>
+    <div id="announce" class="sr-only" aria-live="polite"></div>
   </div>
 </body>
 </html>

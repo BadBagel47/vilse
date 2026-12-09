@@ -10,7 +10,7 @@
           "Destination": { "name": "Stora torget", "type": "ST", "lat": 59.8586, "lon": 17.6389, "time": "14:05:00", "date": "2026-12-08" } },
         { "type": "JNY", "name": "Länstrafik - Buss 3", "direction": "Gottsunda", "transportNumber": "3",
           "Product": [{ "name": "Länstrafik - Buss 3", "num": "3", "catCode": "7", "catOutL": "Länstrafik - Buss", "operator": "UL" }],
-          "Origin": { "name": "Stora torget", "type": "ST", "lat": 59.8586, "lon": 17.6389, "time": "14:05:00", "date": "2026-12-08", "track": "B" },
+          "Origin": { "name": "Stora torget", "type": "ST", "lat": 59.8586, "lon": 17.6389, "time": "14:05:00", "date": "2026-12-08", "track": "B", "extId": "740000005" },
           "Destination": { "name": "Uppsala Centralstation", "type": "ST", "lat": 59.8580, "lon": 17.6466, "time": "14:12:00", "date": "2026-12-08" },
           "Stops": { "Stop": [
             { "name": "Stora torget", "lat": 59.8586, "lon": 17.6389 },
