@@ -2,6 +2,10 @@
 
 Collected 2026-12-09 by an agent from public sources; **not yet approved by the owner** and not yet checked against real ResRobot answers. Confidence and sources per row. Liveries change with new traffic contracts (JLT 2028–31, Västerbotten 2026, Västernorrland Dec 2027): review this table now and then.
 
+## Proof sheet
+
+All colours in every app context and on OpenStreetMap grounds, with contrast values: the artifact "Bussfärger i Vilse" (https://claude.ai/artifact/KDar8kJ5qR2PhEiknBUzT5, private to the owner), 2026-12-09. Findings: 15 of 29 colours need dark text (white below 4.5:1); 28 of 29 fall below 3:1 against at least one map ground with today's white casing, so a dark casing (#1b1f24, at least 7:1 on all grounds) is proposed for all lines; 9 need a dark ring as a step dot on the white panel.
+
 ## What ResRobot v2.1 gives (Trip → Leg → Product)
 
 Fields: `name`, `internalName`, `displayNumber`, `num`, `line`, `lineId`, `catCode`, `cls`, `catIn`, `catOut`, `catOutS`, `catOutL`, `operator`, `operatorCode`, `operatorUrl`, `admin` (sources: https://www.trafiklab.se/api/our-apis/resrobot-v21/common/ and https://raw.githubusercontent.com/trafiklab/openApi-docs/master/resrobot-v21.yaml).
