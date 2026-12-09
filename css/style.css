@@ -182,6 +182,48 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .clock select { flex: 1; }
 .tripform label select, .timeform label select { width: 100%; font-weight: 400; }
 
+/* Departure board (F-033) */
+.link-btn {
+  appearance: none; background: none; border: 0; padding: 6px 0; margin-top: 2px; min-height: 36px;
+  color: var(--accent-ink); font-weight: 600; font-size: .92rem; display: inline-flex; align-items: center;
+}
+.link-btn:active { opacity: .7; }
+.btn-icon--solo { margin-right: 0; width: 22px; height: 22px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.chip {
+  appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  border-radius: 999px; padding: 4px 8px; min-height: 36px; display: inline-flex; align-items: center; font-weight: 600;
+}
+.chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.chip .badge { pointer-events: none; }
+.deps { list-style: none; margin: 0; padding: 0; }
+.dep { display: grid; grid-template-columns: max-content auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.dep-time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dep-time s { color: var(--muted); font-size: .85rem; }
+.dep-dir { min-width: 0; overflow-wrap: anywhere; }
+.dep-in { white-space: nowrap; }
+
+/* Live trip view (D-035) */
+.actions.start { margin: 0 0 10px; }
+.live-title { margin: 2px 0 0; font-size: 1.45rem; font-weight: 800; line-height: 1.2; }
+.live-sub { margin: 2px 0 10px; color: var(--muted); }
+.live-banner { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; font-weight: 600; }
+.live-banner--warn { background: var(--notice-bg); border: 1px solid var(--notice-border); }
+.live-banner--bad { background: #fde8e8; border: 1px solid #f2a5a5; color: #1b1f24; }
+.theme-dark .live-banner--bad { background: #3d1515; border-color: #8f3a3a; color: var(--text); }
+.prog { height: 8px; border-radius: 999px; background: var(--wait-a); overflow: hidden; margin: 6px 0 4px; }
+.prog i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.live .trip-meta { margin: 0 0 8px; }
+.alts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
+.alt { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
+.alt .badges { margin-top: 4px; }
+.vt-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.vt-item { display: grid; grid-template-columns: 3.2em 22px minmax(0, 1fr); gap: 8px; padding: 6px 0; align-items: start; }
+.vt-item time { font-variant-numeric: tabular-nums; font-weight: 700; padding-top: 2px; }
+.vt-item.done { opacity: .55; }
+.vt-item.now { background: var(--pressed); border-radius: 10px; }
+.you { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #2563eb; box-shadow: 0 0 0 2px #fff, 0 0 0 4px #2563eb; vertical-align: 1px; margin-left: 6px; }
+
 /* Timeline bar: one part per walk, ride and wait, in proportion to time */
 .timeline { display: flex; gap: 2px; height: 20px; border-radius: 6px; overflow: hidden; }
 .summary + .timeline { margin: -2px 0 10px; }

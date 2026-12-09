@@ -50,6 +50,12 @@ async function newPage() {
       { name: 'Stora torget, Borås', lat: 57.72, lon: 12.94, kind: 'address' },
       { name: 'Uppsala Stora torget', lat: 59.8736, lon: 17.6386, kind: 'stop' },
     ] }) })));
+  await page.route(`${WORKER}/departures**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify({ departures: [
+      { date: '2026-12-08', time: '14:05:00', rtDate: '2026-12-08', rtTime: '14:07:00', line: '3', catCode: '7', operator: 'UL', name: 'Länstrafik buss 3', direction: 'Gottsunda', track: 'B', stop: 'Stora torget' },
+      { date: '2026-12-08', time: '14:09:00', rtDate: '', rtTime: '', line: '40', catCode: '4', operator: 'UL', name: 'Länstrafik tåg 40', direction: 'Tierp', track: '', stop: 'Stora torget' },
+      { date: '2026-12-08', time: '14:20:00', rtDate: '', rtTime: '', line: '3', catCode: '7', operator: 'UL', name: 'Länstrafik buss 3', direction: 'Gottsunda', track: 'B', stop: 'Stora torget' },
+    ] }) }));
   await page.route(`${WORKER}/trip**`, (r) => {
     if (workerMode === 'network') return r.abort('internetdisconnected');
     if (workerMode === 'none') return r.fulfill({ status: 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"errorCode":"SVC_NO_RESULT","errorText":"No trips found"}' });
@@ -119,6 +125,27 @@ try {
   assert.ok(routePaths >= 8, `route drawn (${routePaths} paths)`);
   await page.waitForTimeout(800);
   await page.screenshot({ path: new URL('./out/4-detail.png', import.meta.url).pathname });
+
+  // F-033: departure board from the bus stop, filtered on a line.
+  await page.locator('[data-board-id="740000005"]').click();
+  await page.locator('.dep').first().waitFor();
+  assert.equal(await page.locator('.dep').count(), 3);
+  assert.match(await page.locator('.dep').first().innerText(), /14:05\s+14:07/);
+  await page.locator('[data-board-line="Buss 3"]').click();
+  assert.equal(await page.locator('.dep').count(), 2, 'only line 3');
+  await page.screenshot({ path: new URL('./out/12-board.png', import.meta.url).pathname });
+  await page.locator('.board [data-action="restore"]').click();
+  await page.locator('.steps').waitFor();
+
+  // D-035: live trip view.
+  await page.locator('[data-action="live"]').click();
+  await page.locator('.live-title').waitFor();
+  assert.equal(await page.locator('.live-title').innerText(), 'Gå om 6 min');
+  await page.locator('[data-action="live-full"]').click();
+  assert.equal(await page.locator('.vt-item').count(), 5);
+  await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
+  await page.locator('[data-action="live-end"]').first().click();
+  await page.locator('.steps').waitFor();
 
   await page.locator('[data-action="back"]').click();
   await page.locator('.trip').first().waitFor();
@@ -275,6 +302,23 @@ try {
   await page2.mouse.click(b2.x + b2.width / 2, b2.y + b2.height / 2);
   await page2.locator('.message h2').waitFor();
   assert.equal(await page2.locator('.message h2').innerText(), 'Du är nästan framme');
+
+  // D-035: a missed departure in the live view offers new trips; "Byt" switches.
+  const page3 = await newPage();
+  await start(page3);
+  const b3 = await page3.locator('#map').boundingBox();
+  await page3.mouse.click(b3.x + b3.width / 2, b3.y + 80);
+  await page3.locator('.trip').first().click();
+  await page3.locator('[data-action="live"]').click();
+  await page3.locator('.live-title').waitFor();
+  await page3.clock.fastForward('12:00');
+  await page3.clock.runFor(16000);
+  await page3.locator('.live-banner--bad').waitFor({ timeout: 5000 });
+  assert.equal(await page3.locator('.live-title').innerText(), 'Du hann inte med Buss 3 kl. 14:05');
+  await page3.locator('[data-alt="0"]').waitFor({ timeout: 5000 });
+  await page3.screenshot({ path: new URL('./out/14-missed-live.png', import.meta.url).pathname });
+  await page3.locator('[data-alt="0"]').click();
+  await page3.locator('.live-title').waitFor();
 
   assert.deepEqual(errors, []);
   console.log('browser checks passed');

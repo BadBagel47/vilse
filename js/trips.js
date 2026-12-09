@@ -57,11 +57,11 @@ export function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1).replace('.', ',')} km`;
 }
 
-const MODES = {
+export const MODES = {
   1: 'Snabbtåg', 2: 'Regionaltåg', 3: 'Expressbuss', 4: 'Tåg', 5: 'Tunnelbana',
   6: 'Spårvagn', 7: 'Buss', 8: 'Båt', 9: 'Taxi',
 };
-const MODE_KIND = { 1: 'train', 2: 'train', 3: 'bus', 4: 'train', 5: 'metro', 6: 'tram', 7: 'bus', 8: 'boat', 9: 'taxi' };
+export const MODE_KIND = { 1: 'train', 2: 'train', 3: 'bus', 4: 'train', 5: 'metro', 6: 'tram', 7: 'bus', 8: 'boat', 9: 'taxi' };
 
 const isWalk = (leg) => leg.type === 'WALK' || leg.type === 'TRSF';
 
@@ -124,14 +124,41 @@ export function parseTrip(trip) {
       dep: departure(leg.Origin),
       time: hhmm(leg.Origin?.rtTime || leg.Origin?.time),
       stop: point(leg.Origin),
-      stopName: leg.Origin?.name || '',
+      stopName: cleanStop(leg.Origin?.name),
+      stopId: String(leg.Origin?.extId || ''),
       label: vehicle(leg).label,
       path: ridePath(leg),
     })),
+    parts: buildParts(legs),
     afterBoarding: legs.slice(legs.findIndex((l) => !isWalk(l))).map((leg) => (isWalk(leg)
       ? [point(leg.Origin), point(leg.Destination)].filter(Boolean)
       : ridePath(leg))).filter((path) => path.length),
   };
+}
+
+/** "Trädgårdsgatan (Uppsala) (Uppsala kn)" → "Trädgårdsgatan (Uppsala)": the municipality tag is noise. */
+export const cleanStop = (name) => String(name || '').replace(/\s*\([^()]*\skn\)\s*$/, '').trim();
+
+/**
+ * The trip as a list of parts with times and places, for the live view (D-035):
+ * { type: 'walk'|'ride', start, end, from: {lat, lon, name, id, track}, to: {...}, vehicle, direction, stops }.
+ */
+export function buildParts(legs) {
+  const place = (o) => (o ? { ...point(o), name: cleanStop(o.name), id: String(o.extId || ''), track: o.rtTrack || o.track || '' } : null);
+  return legs.map((leg) => {
+    const walk = isWalk(leg);
+    return {
+      type: walk ? 'walk' : 'ride',
+      start: departure(leg.Origin),
+      end: toDate(leg.Destination?.rtDate || leg.Destination?.date, leg.Destination?.rtTime || leg.Destination?.time),
+      from: place(leg.Origin),
+      to: place(leg.Destination),
+      vehicle: walk ? null : vehicle(leg),
+      direction: leg.direction || '',
+      meters: walk ? walkMeters(leg) : 0,
+      stops: walk ? [] : toArray(leg.Stops?.Stop).map((st) => ({ ...point(st), name: cleanStop(st.name) })).filter((st) => Number.isFinite(st.lat)),
+    };
+  }).filter((p) => p.start && p.end);
 }
 
 /** Step texts in Swedish, e.g. "Gå 350 m till Centralstationen". */
@@ -146,15 +173,15 @@ export function buildSteps(legs) {
       const time = minutes ? ` (ca ${minutes} min)` : '';
       let title;
       if (!next) title = `Gå ${dist} till målet${time}`;
-      else if (!prev) title = `Gå ${dist} till ${leg.Destination?.name || 'hållplatsen'}${time}`;
-      else title = `Gå ${dist} till ${leg.Destination?.name || 'nästa hållplats'} och byt${time}`;
+      else if (!prev) title = `Gå ${dist} till ${cleanStop(leg.Destination?.name) || 'hållplatsen'}${time}`;
+      else title = `Gå ${dist} till ${cleanStop(leg.Destination?.name) || 'nästa hållplats'} och byt${time}`;
       steps.push({ kind: 'walk', title });
       return;
     }
     const v = vehicle(leg);
     if (prev && !isWalk(prev)) {
       const wait = minutesBetween(prev.Destination, leg.Origin);
-      steps.push({ kind: 'change', title: `Byt vid ${leg.Origin?.name}${wait != null ? ` (${wait} min att byta)` : ''}` });
+      steps.push({ kind: 'change', title: `Byt vid ${cleanStop(leg.Origin?.name)}${wait != null ? ` (${wait} min att byta)` : ''}` });
     }
     const towards = leg.direction ? ` mot ${leg.direction}` : '';
     const track = leg.Origin?.track || leg.Origin?.rtTrack;
@@ -164,7 +191,9 @@ export function buildSteps(legs) {
       kind: 'ride',
       vehicle: v,
       title: `Ta ${v.label} kl. ${hhmm(leg.Origin?.time)}${towards}`,
-      detail: `Från ${leg.Origin?.name}${track ? `, läge ${track}` : ''}. Kliv av vid ${leg.Destination?.name} kl. ${hhmm(leg.Destination?.time)}${stopsText}.`,
+      detail: `Från ${cleanStop(leg.Origin?.name)}${track ? `, läge ${track}` : ''}. Kliv av vid ${cleanStop(leg.Destination?.name)} kl. ${hhmm(leg.Destination?.time)}${stopsText}.`,
+      stopId: String(leg.Origin?.extId || ''),
+      stopName: cleanStop(leg.Origin?.name),
     });
   });
   if (!legs.some((l) => !isWalk(l)) && steps.length === 0) steps.push({ kind: 'walk', title: 'Gå till målet' });
