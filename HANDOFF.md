@@ -12,9 +12,9 @@ First version built (F-001–F-008). Run A of 2026-12-08 (second session) done i
 
 ## Next steps
 
-1. Owner: https://github.com/BadBagel47/vilse/settings/environments → github-pages → Deployment branches and tags → add `main`. (The `github-pages` environment kept its branch rule from when the default branch was the leftover `ccr-0760ec1f-771umt`; the owner switched the default branch to `main` on 2026-12-08.) Then the agent re-runs "Publish app" (or pushes) and checks https://badbagel47.github.io/vilse/. `ccr-0760ec1f-771umt` has nothing missing from `main` and can be removed after that.
-2. Owner: Workers Builds + Worker secret (Owner guide below). The Trafiklab key must be fetched again from Trafiklab, as a GitHub secret cannot be read back; the GitHub secret `TRAFIKLAB_KEY` is no longer used.
-3. Agent, when the Worker is deployed: tell INFRA (session "INFRA", repo trythis-infra) so it connects vilse-api.trythis.one (INFRA F-028) and adds vilse-api as a target in BadBagel47/trythis-status (post-deploy check, replaces the old test search). Then check a search from the owner's phone (the agent's environment is outside Sweden unless INFRA gives it an agent value for vilse-api).
+1. **2026-12-09:** the site is live at https://badbagel47.github.io/vilse/ (loads without errors in Chromium, phone size). The owner switched Pages to *deploy from a branch* (`main`, run "pages build and deployment"), so the whole repo is served and "Publish app" (`pages.yml`) still fails on every push at the github-pages branch rule. See B-002. `ccr-0760ec1f-771umt` has nothing missing from `main` and can be removed.
+2. **2026-12-09:** the owner says the Worker is deployed with Workers Builds and `TRAFIKLAB_KEY` is set in Cloudflare (not visible to the agent). INFRA was asked the same day to check it, connect vilse-api.trythis.one (INFRA F-028) and add it to BadBagel47/trythis-status. vilse-api.trythis.one did not resolve yet when asked.
+3. When INFRA confirms: the owner tries a search on the phone (the agent's environment is outside Sweden unless INFRA gives it an agent value for vilse-api).
 4. With real data, check field names in the ResRobot answer against `js/trips.js` (line number: `Product.displayNumber/line/num`; walk distance `dist`; platform `track`) and walking distance defaults (`originWalk`/`destWalk` not set: ResRobot defaults). Check that ResRobot's error answers carry `errorCode` (B-001 passes on only that). Owner tests outdoors on the Pixel.
 5. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
 
@@ -50,8 +50,8 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 - Done (owner, 2026-12-08): Trafiklab ResRobot v2.1 key saved as repository secret `TRAFIKLAB_KEY` (owner's word; not visible to the agent).
 - Done (owner, 2026-12-08): default branch → `main`; Pages source "GitHub Actions".
 - Done (INFRA, 2026-12-08): vilse in INFRA's PROJEKT.md; address vilse-api.trythis.one approved (INFRA F-028), connected after the first deploy.
-- Pending (owner): `main` in the github-pages environment's branch rule (Next steps 1).
-- Pending (owner): Workers Builds for `worker/` + Worker secret `TRAFIKLAB_KEY` in Cloudflare (Owner guide).
+- Done (owner, 2026-12-09): Pages publishes from branch `main` (instead of the branch rule fix); Workers Builds for `worker/` + Worker secret `TRAFIKLAB_KEY` (owner's word).
+- Pending (INFRA): connect vilse-api.trythis.one, trythis-status target.
 - Suggested to the owner 2026-12-08: code scanning (CodeQL default setup), repo is public (agent-rules AR-039): https://github.com/BadBagel47/vilse/settings/security_analysis.
 - Optional (owner): delete the unused GitHub secret `TRAFIKLAB_KEY` once the Worker works.
 - Dropped 2026-12-08: own Cloudflare account, "Edit Cloudflare Workers" token, secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (replaced by Workers Builds).

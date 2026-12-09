@@ -2,7 +2,11 @@
 
 ## Proposed runs
 
-None right now. Run A (F-013, F-014, B-001) was run 2026-12-08; going live waits for the owner's steps in HANDOFF.md.
+Snapshot 2026-12-09. Prioritised for: visible errors first.
+
+- **A** – standard model, medium level – Publishing without a failing run on every push
+  - B-002 – Turn `pages.yml` into a test-only check (unit tests on every push), since Pages now publishes straight from `main`.
+  - Question: keep publishing straight from `main` (rec: works now, no extra step) or go back to publishing via the workflow (the owner then adds `main` to the github-pages branch rule)?
 
 ## Features
 
@@ -20,7 +24,9 @@ None right now. Run A (F-013, F-014, B-001) was run 2026-12-08; going live waits
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-002 | Medium | Proposed | "Publish app" (`pages.yml`) fails on every push (github-pages branch rule) since the owner switched Pages to deploy from branch `main` on 2026-12-09; the unit tests then no longer gate publishing, and the whole repo is served (public repo: nothing new exposed) |
 
 ## Done
 
