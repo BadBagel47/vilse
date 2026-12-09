@@ -86,3 +86,4 @@ for n in range(3):
         t = trip_info.get(v.trip.trip_id)
         if t: print("  static trip:", {k: t[k] for k in t})
     time.sleep(5)
+# rerun 2026-12-09T20:04:40Z
