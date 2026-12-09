@@ -114,6 +114,18 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.walk')), '1');
   await page.locator('[data-action="walk"]').click();
   assert.match(await page.locator('.trip').first().innerText(), /14:05 → 14:30/);
+  // F-037: the recommended trip (fewest changes within 5 min of the fastest) and the chips.
+  assert.equal(await page.locator('.trip').nth(1).locator('.rec-label').count(), 1);
+  let tripUrl37 = '';
+  const watch37 = (r) => { if (r.url().startsWith(`${WORKER}/trip`)) tripUrl37 = r.url(); };
+  page.on('request', watch37);
+  await page.locator('[data-changes="0"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(tripUrl37, /maxChange=0/);
+  assert.equal(await page.locator('[data-changes="0"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('[data-changes=""]').click();
+  await page.locator('.trip').first().waitFor();
+  page.off('request', watch37);
 
   await page.locator('.trip').first().click();
   await page.locator('.steps').waitFor();

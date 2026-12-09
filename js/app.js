@@ -227,6 +227,7 @@ function tripUrl(context, from = state.from) {
     }
     if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
   }
+  if (state.maxChange != null) url.searchParams.set('maxChange', String(state.maxChange));
   if (context) url.searchParams.set('context', context);
   return url;
 }
@@ -358,7 +359,7 @@ function show(html, { keep = false } = {}) {
   const top = panel.scrollTop;
   const a = document.activeElement;
   const focusKey = keep && a && content.contains(a)
-    ? ['data-action', 'data-alt', 'data-board-line', 'data-board-all', 'data-line-name', 'data-lines-all', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
+    ? ['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-line-name', 'data-lines-all', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
     : null;
   hint.hidden = true;
   content.hidden = false;
@@ -501,13 +502,32 @@ function matchIndex(list) {
   return list.findIndex((t) => { const d = shownTimes(t).dep; return d && d >= target; });
 }
 
+// ---------- Fewer changes, recommended trip (F-037) ----------
+// Chips "Alla · Utan byten · Högst 1 byte" search again with ResRobot's maxChange. The
+// recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
+const CHANGE_CHOICES = [[null, 'Alla'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
+
+function recommendedIndex(list) {
+  const rides = list.filter((t) => t.vehicles.length);
+  if (rides.length < 2) return -1;
+  const fastest = Math.min(...rides.map((t) => t.minutes ?? Infinity));
+  let best = -1;
+  list.forEach((t, i) => {
+    if (!t.vehicles.length || (t.minutes ?? Infinity) > fastest + 5) return;
+    const b = list[best];
+    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && t.arr < b.arr)) best = i;
+  });
+  return best;
+}
+
 function renderList() {
   if (state.notice) announce(state.notice);
   const match = matchIndex(state.trips);
+  const rec = recommendedIndex(state.trips);
   const items = state.trips.map((t, i) => {
     const st = shownTimes(t);
     return `<li><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
-      ${i === match ? '<span class="match-label">Passar din tid</span>' : ''}
+      ${i === match || i === rec ? `<span class="trip-flags">${i === match ? '<span class="match-label">Passar din tid</span>' : ''}${i === rec ? '<span class="rec-label">Rekommenderad</span>' : ''}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
       ${timeline({ timeline: st.timeline })}
@@ -521,6 +541,9 @@ function renderList() {
       <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
       <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
       <button class="btn btn--small btn--toggle" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Räkna med gångtid</button>
+    </div>
+    <div class="chips chips--changes" role="group" aria-label="Antal byten">
+      ${CHANGE_CHOICES.map(([v, t]) => `<button class="chip" type="button" data-changes="${v ?? ''}" aria-pressed="${(state.maxChange ?? null) === v}">${t}</button>`).join('')}
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${state.earlier ? '<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare</button></div>' : ''}
@@ -1329,6 +1352,12 @@ panel.addEventListener('click', (e) => {
     return renderBoard();
   }
   if (e.target.closest('[data-board-all]')) { state.board.filter.clear(); return renderBoard(); }
+  const changes = e.target.closest('[data-changes]');
+  if (changes) {
+    const v = changes.dataset.changes;
+    state.maxChange = v === '' ? null : Number(v);
+    return search();
+  }
   const lineName = e.target.closest('[data-line-name]');
   if (lineName) {
     const n = lineName.dataset.lineName;

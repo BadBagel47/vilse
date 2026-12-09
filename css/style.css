@@ -151,6 +151,10 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .saved-item--past .result-name { color: var(--muted); }
 .more { display: flex; justify-content: center; margin-top: 10px; }
 .trip--match { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.trip-flags { display: flex; gap: 8px; flex-wrap: wrap; }
+.rec-label { font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
+.rec-label::before { content: "★ "; }
+.chips--changes { margin-bottom: 8px; }
 .match-label { justify-self: start; font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
 .btn--toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
 .btn--toggle[aria-pressed="true"] .mode-icon { color: #fff; }
