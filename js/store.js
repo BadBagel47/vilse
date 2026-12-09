@@ -55,3 +55,13 @@ export function getTrips() {
 export function setTrips(trips) {
   return write('trips', { v: 1, trips });
 }
+
+/** Line filter for stops on the map (F-025): { show: true, lines: ['3', '40'] } (names). */
+export function getStopChoice() {
+  const d = read('stops', null);
+  return { show: d?.show !== false, lines: Array.isArray(d?.lines) ? d.lines.filter((x) => typeof x === 'string') : [] };
+}
+
+export function setStopChoice(choice) {
+  return write('stops', { show: !!choice.show, lines: [...choice.lines] });
+}
