@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
-import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS } from '../js/colors.js';
+import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS, labelColors, apca } from '../js/colors.js';
 import { parseCoords, formatDDM } from '../js/coords.js';
+import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations } from '../worker/src/index.js';
 
@@ -117,17 +118,25 @@ test('colours: region colours and readable text (F-015, B-003)', () => {
   assert.equal(vehicleColor({ kind: 'bus', operator: 'Skånetrafiken', line: '5', name: 'SkåneExpressen 5' }), '#FFCC00');
   assert.equal(vehicleColor({ kind: 'bus', operator: 'Okänt bolag', line: '1' }), KIND_COLORS.bus);
   assert.equal(vehicleColor({ kind: 'train', operator: 'UL', line: '40' }), KIND_COLORS.train);
-  // Every colour gets text that reaches 4.5:1.
-  for (const hex of ['#57A639', '#F7B500', '#F8F32B', '#0e7490', '#ea580c', '#dc2626', '#0067B1']) {
-    assert.ok(contrast(hex, textOn(hex)) >= 4.5, hex);
+  // Every region colour gets a label that passes both WCAG 4.5:1 and APCA Lc 60 (B-006).
+  for (const hex of ['#57A639', '#F7B500', '#D52B1E', '#0067B1', '#0A6BB3', '#3FA535', '#FFCC00', '#E4572E', '#FFD200', '#C8102E', '#69B9E6',
+    '#FFD100', '#1F4E9A', '#F8F32B', '#8DC63F', '#00703C', '#009A44', '#FFD400', '#D2232A', '#0072BC', '#005BAC', '#FFD000',
+    '#dc2626', '#7c3aed', '#2563eb', '#ea580c', '#0e7490', '#6b7280', '#0f766e']) {
+    const { bg, text } = labelColors(hex);
+    assert.ok(contrast(bg, text) >= 4.5, `${hex} WCAG`);
+    assert.ok(Math.abs(apca(text, bg)) >= 60, `${hex} APCA`);
   }
   assert.equal(textOn('#F7B500'), '#1b1f24');
+  assert.equal(textOn('#57A639'), '#ffffff', 'white reads better on mid green');
   assert.equal(textOn('#0067B1'), '#ffffff');
   assert.equal(needsRing('#F8F32B'), true);
   assert.equal(needsRing('#dc2626'), false);
   const [a] = parseResponse(fixture);
-  assert.equal(a.vehicles[0].color, '#57A639'); // UL bus 3: city green
-  assert.equal(a.vehicles[0].text, '#1b1f24');
+  assert.equal(a.vehicles[0].color, '#57A639'); // UL bus 3: city green on the map
+  // B-006: on labels a darker shade with white text, passing WCAG 4.5:1 and APCA Lc 60.
+  assert.equal(a.vehicles[0].text, '#ffffff');
+  assert.ok(contrast(a.vehicles[0].bg, '#ffffff') >= 4.5);
+  assert.ok(Math.abs(apca('#ffffff', a.vehicles[0].bg)) >= 60);
 });
 
 test('missed departure: time, distance and GPS accuracy (F-021)', () => {
@@ -371,4 +380,31 @@ test('worker: paging token for more trips (F-029)', async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('walking route along a small street grid (F-028)', () => {
+  // A 3 x 3 grid of streets about 110 m apart; the middle crossing is blocked (no edges there).
+  const S = 100000;
+  const P = (r, c) => [Math.round((59.85 + r * 0.001) * S), Math.round((17.63 + c * 0.002) * S)];
+  const id = (r, c) => r * 3 + c;
+  const raw = [];
+  const edge = (r1, c1, r2, c2) => {
+    const [a0, a1] = P(r1, c1); const [b0, b1] = P(r2, c2);
+    raw.push([id(r1, c1), id(r2, c2), 111, [a0, a1, b0 - a0, b1 - a1]]);
+  };
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) if (!(r === 1)) edge(r, c, r, c + 1);
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 2; r++) if (!(c === 1)) edge(r, c, r + 1, c);
+  const edges = raw.map((e) => decodeEdge(e, S));
+  assert.deepEqual(edges[0].pts[1], { lat: 59.85, lon: 17.632 });
+  const g = buildGraph(edges);
+  const from = { lat: 59.8500, lon: 17.6301 }; // near the bottom-left corner
+  const to = { lat: 59.8520, lon: 17.6339 };   // near the top-right corner
+  const pts = route(g, from, to);
+  assert.ok(pts && pts.length >= 4, 'a route is found');
+  assert.deepEqual(pts[0], from);
+  assert.deepEqual(pts[pts.length - 1], to);
+  // It goes round the edge of the grid, never through the blocked middle crossing.
+  assert.ok(!pts.some((p) => Math.abs(p.lat - 59.851) < 1e-6 && Math.abs(p.lon - 17.632) < 1e-6));
+  // Too far from any street: no route, keep the straight line.
+  assert.equal(route(g, { lat: 59.80, lon: 17.50 }, to), null);
 });
