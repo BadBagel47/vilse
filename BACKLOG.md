@@ -2,17 +2,20 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: what the owner asked for.
+Snapshot 2026-12-09. Prioritised for: what the owner asked for, foundations first.
 
-- **A** – strong model, high level – Real route on the map – waits for the owner's answer and the GTFS key
-  - F-018 – Bus lines along the streets from Trafiklab's GTFS route shapes.
-  - Question: GTFS shapes (rec: exact where the region publishes them, same key as F-020/F-025) or a routing service (approximate, new third party)?
-- **B** – strong model, high level – Stops on the map – waits for the GTFS key
-  - F-025, with the questions in the item.
-- **C** – Share a destination to Vilse – waits for the owner's answer (Geocaching share text)
-  - F-023
-- **D** – Thunderforest map – waits for the owner's answer (F-019)
-- **E** – Live bus positions, investigation – waits for the GTFS key (F-020)
+- **A** – standard model, medium level – Settings with light/dark
+  - F-026 – Settings button; light, dark or follow the phone; kept on the phone.
+  - Question: keep the choice on the phone? Rec: yes.
+- **B** – strong model, high level – Search by name
+  - F-010 – Search stops, addresses and places; pick one as destination.
+  - Question: results after Enter, from ResRobot? Rec: yes.
+- **C** – strong model, high level – Saved trips – builds on A
+  - F-009 – Leave at / arrive by a time.
+  - F-027 – Save trips (one-off or weekdays), list, edit, delete; next occurrence for recurring ones.
+  - Question: what a saved trip holds? Rec: name, destination, optional leave/arrive time, date or weekdays.
+  - Question: phone only or synced? Rec: phone only for now.
+- Waiting: F-018 and F-025 (GTFS key; F-018 also the owner's choice of source), F-023 (Geocaching share text), F-019 (Thunderforest), F-020 (GTFS key).
 
 ## Features
 
@@ -24,9 +27,11 @@ Snapshot 2026-12-09. Prioritised for: what the owner asked for.
 | F-020 | Medium | Investigation waits for the owner's Trafiklab key (GTFS Regional Realtime + Static) as GitHub secret `TRAFIKLAB_GTFS_KEY` | See the bus live on the map. ResRobot has no vehicle positions. Trafiklab GTFS Regional Realtime `VehiclePositions` has them for UL, SL, Östgötatrafiken and Skånetrafiken (not Västtrafik), updated about every 2 s; needs its own Trafiklab key; Bronze 30 000 calls/month (≈ 1 000/day), Silver 2 000 000 (on application). Hard part: matching the bus to the trip (GTFS ids vs ResRobot; line + direction + time via GTFS static routes). Investigate first (D-level), then decide. Source: trafiklab.se/api/gtfs-datasets/gtfs-regional/. Key only as `?key=` query parameter (feeds: opendata.samtrafiken.se/gtfs-rt/{op}/VehiclePositions.pb, static opendata.samtrafiken.se/gtfs/{op}/{op}.zip); data CC0. Plan: a workflow on the agent's work branch samples UL static + positions and prints a summary (the agent can read Actions logs); idea to test: show all buses of the line in the right direction near the route instead of matching the exact trip |
 | F-023 | Medium | Proposed | Receive a shared destination (owner, 2026-12-09: from the Geocaching app). Investigated 2026-12-09: an installed PWA can appear in Android's share menu (Web Share Target, manifest `share_target`) and get the shared text, from which Vilse can read coordinates. It cannot appear in the Geocaching app's "navigate with" list: that list shows apps for `geo:`/navigation links, which a PWA cannot take on Android (unverified on the owner's phone). iPhone: no share target for PWAs. What the Geocaching app's share text contains (coordinates or only a GC link) must be checked on the phone. Needs Vilse to become installable (manifest + service worker; storage that is strictly necessary, no consent needed under LEK 9:28, to confirm). Builds on F-022's coordinate reading |
 | F-025 | Medium | Proposed | Stops on the map (owner, 2026-12-09), grouped so nothing is missed. Proposal: one marker per stop area (platforms A, B, C… merged, as GTFS `parent_station`), shown from about zoom 15; further out, numbered clusters that split when zoomed in (Leaflet.markercluster); stop names at high zoom. Data: Trafiklab GTFS static stops (CC0), turned once a day by GitHub Actions into small files per area on GitHub Pages (no Trafiklab call per map view); same GTFS key as F-020. Alternative: ResRobot "nearby stops" through the Worker (one call per map view, uses the ResRobot quota). Questions: data source; what a tap on a stop does |
-| F-009 | Low | Parked | Choose departure time |
-| F-010 | Low | Parked | Search by address |
-| F-011 | Low | Parked | Save favourite places |
+| F-026 | Medium | Proposed | Settings (owner, 2026-12-09), first: light/dark/follow the phone. A settings button opens a small panel. The choice is kept on the phone (localStorage); storage the user asks for is generally allowed without consent under LEK 9:28 (not legal advice, see PTS/IMY). Question: keep the choice on the phone |
+| F-027 | High | Proposed | Save and manage trips, one-off and recurring (owner, 2026-12-09; includes F-011 favourite places). A saved trip: name, destination, optionally leave at / arrive by a time, on a date (one-off) or on chosen weekdays (recurring). A list in the panel: tap to search, edit, delete; recurring trips show the next occurrence. Kept on the phone only (localStorage); home/work are personal location data that then never leave the phone except in searches. Builds on F-009 (time) and F-026 (settings/storage). Reminders would need the app installed (F-023) and push: later. Questions: what a saved trip holds; phone only or synced (needs login and a server) |
+| F-009 | Medium | Proposed | Choose departure time: leave at or arrive by a date and time (ResRobot `date`, `time`, `searchForArrival`); needed by F-027. Unparked 2026-12-09 |
+| F-010 | High | Proposed | Search by name (owner, 2026-12-09: "Sökning är också dags att ta upp igen"; unparked). ResRobot `location.name` with `type=ALL` finds stops, addresses and places; through the Worker as `/search?q=`; results as a list, pick one as destination. ResRobot says the method is not for search-as-you-type, so search on Enter; stop autocomplete could come later from the GTFS stop list (F-025). Question: results list after Enter from ResRobot |
+| F-011 | Low | Merged into F-027 (2026-12-09) | Save favourite places |
 | F-012 | Low | Parked | Real-time delays |
 
 ## Bugs
