@@ -3,6 +3,7 @@ import { WORKER_URL } from './config.js';
 import { parseResponse, distanceMeters, formatDuration, missedStatus } from './trips.js';
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
+import { walkRoute } from './walk.js';
 import { getTheme, setTheme, getTrips, setTrips } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -474,19 +475,29 @@ function midpoint(points) {
   return [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
 }
 
+// Redraws a walk along the streets once the route is found (F-028); the straight line
+// stays where there is no walking data (outside Uppsala län for now) or no path.
+async function followStreets(line, points, trip) {
+  const pts = await walkRoute(points[0], points[points.length - 1]).catch(() => null);
+  const shown = state.trips && state.selected != null && state.trips[state.selected] === trip;
+  if (!pts || !shown || !routeLayer.hasLayer(line)) return;
+  line.setLatLngs(pts.map((p) => [p.lat, p.lon]));
+}
+
 function drawTrip(trip) {
   routeLayer.clearLayers();
   for (const s of trip.shapes) {
     const latlngs = s.points.map((p) => [p.lat, p.lon]);
     const color = s.walk ? (isDark() ? '#9aa3af' : KIND_COLORS.walk) : s.color;
     if (!s.walk) L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
-    L.polyline(latlngs, {
+    const line = L.polyline(latlngs, {
       color,
       weight: s.walk ? 4 : 6,
       dashArray: s.walk ? '2 8' : null,
       lineCap: 'round',
       interactive: false,
     }).addTo(routeLayer);
+    if (s.walk) followStreets(line, s.points, trip);
     if (!s.walk) {
       for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
         L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);

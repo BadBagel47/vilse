@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
 import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS } from '../js/colors.js';
 import { parseCoords, formatDDM } from '../js/coords.js';
+import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations } from '../worker/src/index.js';
 
@@ -371,4 +372,31 @@ test('worker: paging token for more trips (F-029)', async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('walking route along a small street grid (F-028)', () => {
+  // A 3 x 3 grid of streets about 110 m apart; the middle crossing is blocked (no edges there).
+  const S = 100000;
+  const P = (r, c) => [Math.round((59.85 + r * 0.001) * S), Math.round((17.63 + c * 0.002) * S)];
+  const id = (r, c) => r * 3 + c;
+  const raw = [];
+  const edge = (r1, c1, r2, c2) => {
+    const [a0, a1] = P(r1, c1); const [b0, b1] = P(r2, c2);
+    raw.push([id(r1, c1), id(r2, c2), 111, [a0, a1, b0 - a0, b1 - a1]]);
+  };
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 2; c++) if (!(r === 1)) edge(r, c, r, c + 1);
+  for (let c = 0; c < 3; c++) for (let r = 0; r < 2; r++) if (!(c === 1)) edge(r, c, r + 1, c);
+  const edges = raw.map((e) => decodeEdge(e, S));
+  assert.deepEqual(edges[0].pts[1], { lat: 59.85, lon: 17.632 });
+  const g = buildGraph(edges);
+  const from = { lat: 59.8500, lon: 17.6301 }; // near the bottom-left corner
+  const to = { lat: 59.8520, lon: 17.6339 };   // near the top-right corner
+  const pts = route(g, from, to);
+  assert.ok(pts && pts.length >= 4, 'a route is found');
+  assert.deepEqual(pts[0], from);
+  assert.deepEqual(pts[pts.length - 1], to);
+  // It goes round the edge of the grid, never through the blocked middle crossing.
+  assert.ok(!pts.some((p) => Math.abs(p.lat - 59.851) < 1e-6 && Math.abs(p.lon - 17.632) < 1e-6));
+  // Too far from any street: no route, keep the straight line.
+  assert.equal(route(g, { lat: 59.80, lon: 17.50 }, to), null);
 });
