@@ -155,6 +155,14 @@ try {
   await page.locator('.dep').first().waitFor();
   assert.equal(await page.locator('.dep').count(), 3);
   assert.match(await page.locator('.dep').first().innerText(), /14:05\s+14:07/);
+  // F-044: "mot" before the end stop, a chip per direction; B-007: no "Res hit" without a position.
+  assert.match(await page.locator('.dep').first().innerText(), /mot Gottsunda/);
+  assert.equal(await page.locator('[data-board-dir]').count(), 2);
+  await page.locator('[data-board-dir="Tierp"]').click();
+  assert.equal(await page.locator('.dep').count(), 1, 'only towards Tierp');
+  await page.locator('[data-board-dirs-all]').click();
+  assert.equal(await page.locator('.dep').count(), 3);
+  assert.equal(await page.locator('[data-action="board-go"]').count(), 0);
   await page.locator('[data-board-line="Buss 3"]').click();
   assert.equal(await page.locator('.dep').count(), 2, 'only line 3');
   await page.screenshot({ path: new URL('./out/12-board.png', import.meta.url).pathname });
@@ -173,7 +181,15 @@ try {
 
   await page.locator('[data-action="back"]').click();
   await page.locator('.trip').first().waitFor();
-  assert.equal(await page.locator('.map-tag').count(), 0, 'map tags cleared with the route');
+  // F-043: back in the list, one trip's route is on the map; the map button switches it.
+  assert.equal(await page.locator('.trip-map[aria-pressed="true"]').count(), 1);
+  const tagsBefore = await page.locator('.map-tag').allInnerTexts();
+  // The recommended trip (the second, no changes) is drawn first; switch to the first.
+  assert.equal(await page.locator('.trip-map').nth(1).getAttribute('aria-pressed'), 'true');
+  await page.locator('.trip-map').nth(0).click();
+  assert.equal(await page.locator('.trip-map').nth(0).getAttribute('aria-pressed'), 'true');
+  assert.notDeepEqual(await page.locator('.map-tag').allInnerTexts(), tagsBefore, 'the other trip drawn');
+  assert.ok(await page.locator('ul.trips').isVisible(), 'the list stays open');
   // The second trip has no UL leg: no ticket button.
   await page.locator('.trip').nth(1).click();
   await page.locator('.steps').waitFor();

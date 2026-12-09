@@ -151,6 +151,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .saved-item--past .result-name { color: var(--muted); }
 .more { display: flex; justify-content: center; margin-top: 10px; }
 .trip--match { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+/* F-043: the map button on each trip, bottom right; the drawn trip's button is filled. */
+.trip-item { position: relative; }
+.trip-item .trip-map { position: absolute; right: 8px; bottom: 8px; z-index: 1; }
+.trip-map[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.trip-item .trip > .trip-meta { min-height: 36px; padding-right: 48px; display: flex; align-items: center; }
 .trip-flags { display: flex; gap: 8px; flex-wrap: wrap; }
 .rec-label { font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
 .rec-label::before { content: "★ "; }
@@ -245,6 +250,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   position: absolute; top: -4px; right: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px;
   background: var(--text); color: var(--surface); font-size: .75rem; font-weight: 700; display: grid; place-items: center;
 }
+.stop-pin { display: grid; place-items: center; background: none; } /* a 44 px tap area (B-007) */
 .stop-pin span {
   display: block; width: 14px; height: 14px; margin: 1px; border-radius: 50%;
   background: #fff; border: 3px solid #1b1f24; box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
@@ -257,6 +263,9 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-dark .stop-pin span { background: #16191e; border-color: #eef1f5; }
 .theme-dark .stop-cluster span { background: #eef1f5; color: #16191e; border-color: #16191e; }
 .chips--lines { max-height: 40dvh; overflow: auto; }
+.chips--groups { margin-bottom: 8px; }
+.group-dot { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 50%; box-shadow: 0 0 0 1.5px var(--text); }
+.chip:disabled { opacity: .5; }
 
 /* Timeline bar: one part per walk, ride and wait, in proportion to time */
 .timeline { display: flex; gap: 2px; height: 20px; border-radius: 6px; overflow: hidden; }

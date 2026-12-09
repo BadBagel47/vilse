@@ -14,13 +14,18 @@ export function kindOfRouteType(t) {
   return 'other';
 }
 
+/** Quick-choice groups of lines (F-045), in the order they are offered. */
+export const GROUPS = ['city', 'regional', 'rail'];
+
 /**
  * Data files → { stations: [{ id, name, lat, lon, lines: [index] }], lines: [{ name, kind, file }] }.
- * `file` names the line's route under shapes/ ('' when there is none).
+ * `file` names the line's route under shapes/ ('' when there is none); `group` is its
+ * quick-choice group (F-045) with all its routes in groups/<group>.json, or ''.
  */
 export function readTransit(stationsJson, linesJson) {
-  const lines = (linesJson?.l || []).map(([name, type, file]) => ({
+  const lines = (linesJson?.l || []).map(([name, type, file, group]) => ({
     name: String(name), kind: kindOfRouteType(type), file: /^[A-Za-z0-9_-]{1,48}$/.test(file || '') ? file : '',
+    group: GROUPS.includes(group) ? group : '',
   }));
   const stations = (stationsJson?.s || []).map(([id, name, lat, lon, ls]) => ({ id, name, lat, lon, lines: ls }));
   return { stations, lines };

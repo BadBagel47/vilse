@@ -2,11 +2,13 @@
 
 Output under data/transit/<operator>/:
   stations.json  {"v":1, "s": [[id, name, lat, lon, [line indexes]], ...]}
-  lines.json     {"v":1, "l": [[short name, route_type], ...]}
+  lines.json     {"v":1, "l": [[short name, route_type, file, group], ...]}
   shapes/<file>.json  per line: {"v":1, "line": name, "d": [{"dir": 0|1, "p": [lat, lon, dlat, dlon, ...]}]}
                  the route shapes in each direction that at least a tenth of the trips use
                  (at most four), simplified to about 4 m and in 1e-5 degrees (delta-coded);
                  lines.json's third field names the file ("" when the line has none).
+  groups/<group>.json  all routes of a quick-choice group ("city", "regional", "rail"; F-045):
+                 {"v":1, "l": [{"line": name, "d": [as in shapes/]}]}
   trips/<file>.json   per line: {"v":1, "t": [[trip ids, direction 0], [trip ids, direction 1]]}
                  to find the line of a bus in GTFS Realtime, which gives only the trip (F-020).
 A station is a GTFS stop with location_type 1 (its platforms are merged into it). Lines are
@@ -72,9 +74,11 @@ def main(zpath, out):
             continue
         out_s.append([sid, clean(s['stop_name']), round(c[0], 6), round(c[1], 6), sorted({index[name] for name, _ in served[sid]})])
     os.makedirs(out, exist_ok=True)
-    files = write_shapes(z, trips, routes, names, os.path.join(out, 'shapes'))
+    files, shapes_of = write_shapes(z, trips, routes, names, os.path.join(out, 'shapes'))
+    groups = {n: group_of(n, kind[n]) for n in names}
+    write_groups(shapes_of, groups, os.path.join(out, 'groups'))
     write_trips(trips, routes, files, os.path.join(out, 'trips'))
-    lines = [(n, kind[n], files.get(n, '')) for n in names]
+    lines = [(n, kind[n], files.get(n, ''), groups[n]) for n in names]
     try:
         days = sorted(r['date'] for r in rows(z, 'calendar_dates.txt'))
         print(f'service dates {days[0]}..{days[-1]}' if days else 'no calendar_dates')
@@ -136,7 +140,7 @@ def write_shapes(z, trips, routes, names, out):
         if r['shape_id'] in wanted:
             pts[r['shape_id']].append((int(r['shape_pt_sequence']), float(r['shape_pt_lat']), float(r['shape_pt_lon'])))
     os.makedirs(out, exist_ok=True)
-    files, used = {}, set()
+    files, used, shapes_of = {}, set(), {}
     for line in names:
         dirs = []
         for d, sid in [(d, sid) for d in ('0', '1') for sid in chosen.get((line, d), [])]:
@@ -158,7 +162,27 @@ def write_shapes(z, trips, routes, names, out):
         with open(os.path.join(out, f'{fname}.json'), 'w') as f:
             json.dump({'v': 1, 'line': line, 'd': dirs}, f, separators=(',', ':'))
         files[line] = fname
-    return files
+        shapes_of[line] = dirs
+    return files, shapes_of
+
+def group_of(name, route_type):
+    """Quick-choice group of a line (F-045): city bus (number below 100), regional bus, rail."""
+    t = route_type
+    if t in (0, 1, 2) or 100 <= t < 200 or 400 <= t < 500 or 900 <= t < 1000:
+        return 'rail'
+    if t == 3 or 200 <= t < 800:
+        m = re.match(r'\d+', name)
+        return 'city' if m and int(m.group()) < 100 else 'regional'
+    return ''
+
+def write_groups(shapes_of, groups, out):
+    """All routes of a group in one file, so a whole group is one download."""
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    for g in sorted({x for x in groups.values() if x}):
+        ls = [{'line': n, 'd': shapes_of[n]} for n in shapes_of if groups.get(n) == g]
+        with open(os.path.join(out, f'{g}.json'), 'w') as f:
+            json.dump({'v': 1, 'l': ls}, f, separators=(',', ':'))
 
 def write_trips(trips, routes, files, out):
     """The trip ids of each line, by direction."""
