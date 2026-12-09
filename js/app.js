@@ -7,7 +7,7 @@ import { walkRoute } from './walk.js';
 import { icon } from './icons.js';
 import { liveStatus, alternatives } from './live.js';
 import { readTransit, filterStations, cluster } from './stops.js';
-import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice } from './store.js';
+import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -189,7 +189,8 @@ async function search({ notice = null } = {}) {
     if (id !== state.request) return;
     state.trips = mergeTrips([], first.trips);
     state.next = first.next;
-    state.shown = Math.min(PAGE, state.trips.length);
+    state.earlier = state.when ? first.prev : null;
+    state.shown = state.trips.length;
     renderList();
     fitToTrip(null);
     // ResRobot gives at most six per call: fetch the next page in the background to show about ten (F-029).
@@ -216,6 +217,16 @@ function tripUrl(context, from = state.from) {
     url.searchParams.set('time', state.when.time);
     if (state.when.mode === 'arr') url.searchParams.set('searchForArrival', '1');
   }
+  if (state.when) {
+    // Off: the chosen time is the vehicle's (F-042, Q30), so ask a little wider and let
+    // the list mark the trip that fits; on: door to door, as ResRobot counts.
+    if (!walkTimes) {
+      const shifted = shiftTime(state.when.date, state.when.time, state.when.mode === 'arr' ? 10 : -10);
+      url.searchParams.set('date', shifted.date);
+      url.searchParams.set('time', shifted.time);
+    }
+    if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
+  }
   if (context) url.searchParams.set('context', context);
   return url;
 }
@@ -226,8 +237,8 @@ async function fetchTrips(context) {
   const body = await res.json().catch(() => null);
   if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
-  const next = state.when?.mode === 'arr' ? body.scrB : body.scrF;
-  return { trips: parseResponse(body, 100), next: typeof next === 'string' && next ? next : null };
+  const tok = (v) => (typeof v === 'string' && v ? v : null);
+  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB) };
 }
 
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
@@ -237,7 +248,7 @@ async function fillUp(id) {
   const before = state.trips.length;
   state.trips = mergeTrips(state.trips, more.trips);
   state.next = state.trips.length > before ? more.next : null;
-  state.shown = Math.min(PAGE, state.trips.length);
+  state.shown = state.trips.length;
   renderList();
 }
 
@@ -245,21 +256,45 @@ const listShown = () => !!content.querySelector('ul.trips') && state.selected ==
 
 const tripKey = (t) => `${t.depDate} ${t.depTime}|${t.arrTime}|${t.vehicles.map((v) => v.label).join(',')}`;
 
-// Joined without duplicates, in time order; for "arrive by" the latest first, since those
-// arrive closest to the chosen time and "Visa fler" adds earlier ones below.
+// Joined without duplicates, in time order (earliest first; the trip that fits a chosen
+// time is marked, F-036).
 function mergeTrips(a, b) {
   const seen = new Set(a.map(tripKey));
   const out = [...a, ...b.filter((t) => !seen.has(tripKey(t)))];
-  out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
-  return state.when?.mode === 'arr' ? out.reverse() : out;
+  return out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
+}
+
+// "YYYY-MM-DD", "HH:MM" plus minutes, as Swedish date and time.
+function shiftTime(date, time, minutes) {
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d, hh, mm + minutes));
+  return { date: t.toISOString().slice(0, 10), time: t.toISOString().slice(11, 16) };
+}
+
+// "Visa tidigare": one page of earlier trips, put first.
+async function loadEarlier(button) {
+  const id = state.request;
+  button.disabled = true;
+  button.textContent = 'Hämtar…';
+  try {
+    const more = await fetchTrips(state.earlier);
+    if (id !== state.request || !listShown()) return;
+    const before = state.trips.length;
+    state.trips = mergeTrips(state.trips, more.trips);
+    state.earlier = state.trips.length > before ? more.prev : null;
+  } catch (err) {
+    if (id !== state.request) return;
+    if (err?.type === 'noTrip') state.earlier = null;
+    else state.notice = 'Kunde inte hämta tidigare resor just nu. Försök igen.';
+  }
+  state.shown = state.trips.length;
+  if (listShown()) renderList();
 }
 
 async function loadMore(button) {
   const id = state.request;
-  if (state.trips.length >= state.shown + PAGE || !state.next) {
-    state.shown = Math.min(state.trips.length, state.shown + PAGE);
-    return renderList();
-  }
+  if (!state.next) return renderList();
   button.disabled = true;
   button.textContent = 'Hämtar fler…';
   let list = state.trips;
@@ -281,7 +316,7 @@ async function loadMore(button) {
   if (id !== state.request || !listShown()) return;
   state.trips = list;
   state.next = next;
-  state.shown = Math.min(list.length, state.shown + PAGE);
+  state.shown = list.length;
   state.notice = failed ? 'Kunde inte hämta fler resor just nu. Försök igen.' : state.notice;
   renderList();
 }
@@ -444,25 +479,59 @@ function dayNote(trip) {
 const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
+// ---------- Walking time switch (F-042) ----------
+// Off (default): the vehicles' own times, first boarding to last alighting. On: door to door.
+let walkTimes = getWalkTimes();
+const shownTimes = (t) => (walkTimes || !t.vehicles.length
+  ? { depTime: t.depTime, arrTime: t.arrTime, minutes: t.minutes, dep: t.dep, arr: t.arr, timeline: t.timeline }
+  : t.vehicleTimes);
+const walkIcon = icon('walk').replace('class="mode-icon"', 'class="mode-icon btn-icon"');
+
+// The trip that fits the chosen time (F-036): leave at → the first leaving at or after it;
+// arrive by → the last arriving by it. Measured as the switch says (vehicle or door to door).
+function matchIndex(list) {
+  if (!state.when) return -1;
+  const target = toSwedishDate(state.when.date, state.when.time);
+  if (!target) return -1;
+  if (state.when.mode === 'arr') {
+    let k = -1;
+    list.forEach((t, i) => { const a = shownTimes(t).arr; if (a && a <= target) k = i; });
+    return k;
+  }
+  return list.findIndex((t) => { const d = shownTimes(t).dep; return d && d >= target; });
+}
+
 function renderList() {
   if (state.notice) announce(state.notice);
-  const items = state.trips.slice(0, state.shown || PAGE).map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
-      <span class="trip-times"><strong>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(t.minutes))}</span></span>
+  const match = matchIndex(state.trips);
+  const items = state.trips.map((t, i) => {
+    const st = shownTimes(t);
+    return `<li><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
+      ${i === match ? '<span class="match-label">Passar din tid</span>' : ''}
+      <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
-      ${timeline(t)}
+      ${timeline({ timeline: st.timeline })}
       <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
-    </button></li>`).join('');
+    </button></li>`;
+  }).join('');
   show(`<div class="head"><h2>Resor dit</h2>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
     <div class="toolbar">
       <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
       <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
+      <button class="btn btn--small btn--toggle" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Räkna med gångtid</button>
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
+    ${state.earlier ? '<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare</button></div>' : ''}
     <ul class="trips">${items}</ul>
-    ${state.trips.length > (state.shown || PAGE) || state.next ? '<div class="more"><button class="btn" type="button" data-action="more">Visa fler resor</button></div>' : ''}
-    <p class="privacy">${esc(PRIVACY)}</p>`);
+    ${state.next ? `<div class="more"><button class="btn" type="button" data-action="more">${state.when ? 'Visa senare' : 'Visa fler resor'}</button></div>` : ''}
+    <p class="privacy">${esc(PRIVACY)}</p>`, { keep: !!content.querySelector('ul.trips') });
+  // The matching trip's route on the map, and the card in view.
+  if (match >= 0 && state.selected == null) {
+    drawTrip(state.trips[match], { fit: false });
+    content.querySelector('.trip--match')?.scrollIntoView({ block: 'nearest' });
+  }
 }
 
 // A ring around a step dot that would not show against the panel.
@@ -478,8 +547,9 @@ function renderDetail(i) {
   const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
       <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.bg)};color:${esc(s.vehicle.text)}${ring(s.vehicle.bg)}"` : ''}>${s.kind === 'ride' && s.vehicle ? icon(s.vehicle.kind) : s.kind === 'walk' ? icon('walk') : ''}</span>
       <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}${s.stopId ? `<button class="link-btn" type="button" data-board-id="${esc(s.stopId)}" data-board-name="${esc(s.stopName)}">${clockIcon}Avgångar från ${esc(s.stopName)}</button>` : ''}</div></li>`).join('');
-  show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
-    <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}</p>
+  const st = shownTimes(t);
+  show(`<div class="head">${backButton}<h2>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
+    <p class="summary">${esc(formatDuration(st.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}${!walkTimes && t.vehicles.length ? ` · med gång ${esc(t.depTime)}–${esc(t.arrTime)}` : ''}</p>
     ${t.vehicles.length ? '<div class="actions start"><button class="btn btn--primary" type="button" data-action="live">Starta resan</button></div>' : ''}
     ${timeline(t)}
     <ol class="steps">${steps}</ol>${ticketButton(t)}`);
@@ -515,12 +585,12 @@ function midpoint(points) {
 // stays where there is no walking data (outside Uppsala län for now) or no path.
 async function followStreets(line, points, trip) {
   const pts = await walkRoute(points[0], points[points.length - 1]).catch(() => null);
-  const shown = state.trips && state.selected != null && state.trips[state.selected] === trip;
+  const shown = !!state.trips?.includes(trip); // the trip on the map, in its view or as the list's match
   if (!pts || !shown || !routeLayer.hasLayer(line)) return;
   line.setLatLngs(pts.map((p) => [p.lat, p.lon]));
 }
 
-function drawTrip(trip) {
+function drawTrip(trip, { fit = true } = {}) {
   routeLayer.clearLayers();
   for (const s of trip.shapes) {
     const latlngs = s.points.map((p) => [p.lat, p.lon]);
@@ -548,7 +618,7 @@ function drawTrip(trip) {
     if (x.minutes == null) continue;
     mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">Byte ${x.minutes} min${x.walk ? ', gå' : ''}</span>`, 'map-tag--side');
   }
-  fitToTrip(trip);
+  if (fit) fitToTrip(trip);
 }
 
 function fitToTrip(trip) {
@@ -1335,6 +1405,12 @@ panel.addEventListener('click', (e) => {
     saveTrips();
     editing = null;
     renderSaved();
+  } else if (action === 'earlier') {
+    loadEarlier(e.target.closest('[data-action]'));
+  } else if (action === 'walk') {
+    walkTimes = !walkTimes;
+    setWalkTimes(walkTimes);
+    if (state.when) search(); else renderList();
   } else if (action === 'more') {
     loadMore(e.target.closest('[data-action]'));
   } else if (action === 'retry') {

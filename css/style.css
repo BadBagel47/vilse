@@ -150,6 +150,11 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .saved-item .result { flex: 1; }
 .saved-item--past .result-name { color: var(--muted); }
 .more { display: flex; justify-content: center; margin-top: 10px; }
+.trip--match { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.match-label { justify-self: start; font-size: .8rem; font-weight: 700; color: var(--accent-ink); }
+.btn--toggle[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn--toggle[aria-pressed="true"] .mode-icon { color: #fff; }
+.more--top { margin: 0 0 8px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .btn-icon { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
 .btn--danger { color: var(--error); border-color: var(--error); }

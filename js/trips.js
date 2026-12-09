@@ -106,7 +106,21 @@ export function parseTrip(trip) {
   const arr = toDate(last.date, last.time);
   const rides = legs.filter((l) => !isWalk(l));
   const minutes = dep && arr ? Math.round((arr - dep) / 60000) : isoMinutes(trip.duration);
+  // The vehicles' own times, from the first boarding to the last alighting (F-042).
+  const firstRide = rides[0];
+  const lastRide = rides[rides.length - 1];
+  const vehDep = firstRide ? departure(firstRide.Origin) : dep;
+  const vehArr = lastRide ? departure(lastRide.Destination) : arr;
+  const inner = firstRide ? legs.slice(legs.indexOf(firstRide), legs.indexOf(lastRide) + 1) : legs;
   return {
+    vehicleTimes: {
+      dep: vehDep,
+      arr: vehArr,
+      depTime: firstRide ? hhmm(firstRide.Origin?.rtTime || firstRide.Origin?.time) : hhmm(first.time),
+      arrTime: lastRide ? hhmm(lastRide.Destination?.rtTime || lastRide.Destination?.time) : hhmm(last.time),
+      minutes: vehDep && vehArr ? Math.round((vehArr - vehDep) / 60000) : null,
+      timeline: buildTimeline(inner, vehDep, vehArr),
+    },
     depTime: hhmm(first.time),
     arrTime: hhmm(last.time),
     depDate: first.date,

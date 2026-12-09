@@ -97,16 +97,23 @@ try {
   assert.equal(await page.locator('.trip').count(), 2);
   assert.ok(await page.locator('.dest-pin').isVisible());
   const first = await page.locator('.trip').first().innerText();
-  assert.match(first, /14:01 → 14:38/);
-  assert.match(first, /37 min/);
+  // F-042: by default the vehicles' own times (Buss 3 14:05 → Tåg 40 14:30).
+  assert.match(first, /14:05 → 14:30/);
+  assert.match(first, /25 min/);
   assert.match(first, /1 byte/);
   assert.match(first, /Buss\s*3/);
   assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
   // D-016: a timeline bar per trip; the bus part carries its line number.
-  assert.equal(await page.locator('.trip').first().locator('.tl').count(), 5);
+  assert.equal(await page.locator('.trip').first().locator('.tl').count(), 3, 'ride, wait, ride');
   // F-038: an icon in the ride part, the number is in the badge above.
   assert.equal(await page.locator('.trip').first().locator('.tl--ride .mode-icon').count(), 2);
   await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
+  // F-042: "Räkna med gångtid" shows door to door, and is kept on the phone.
+  await page.locator('[data-action="walk"]').click();
+  assert.match(await page.locator('.trip').first().innerText(), /14:01 → 14:38[\s\S]*37 min/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.walk')), '1');
+  await page.locator('[data-action="walk"]').click();
+  assert.match(await page.locator('.trip').first().innerText(), /14:05 → 14:30/);
 
   await page.locator('.trip').first().click();
   await page.locator('.steps').waitFor();
@@ -247,7 +254,7 @@ try {
   await page.locator('.timeform select[name="minute"]').selectOption('30');
   await page.locator('.timeform button[type="submit"]').click();
   await page.locator('.trip').first().waitFor();
-  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
+  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A40&searchForArrival=1/);
   assert.equal(await page.locator('[data-action="time"]').innerText(), 'Framme i morgon 07:30');
 
   // F-027: save it as a recurring trip, then use it from the list.
@@ -268,7 +275,7 @@ try {
   await page.screenshot({ path: new URL('./out/10-saved.png', import.meta.url).pathname });
   await page.locator('[data-saved]').click();
   await page.locator('.trip').first().waitFor();
-  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
+  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A40&searchForArrival=1/);
   // Edit and delete.
   await page.locator('[data-action="close"]').first().click();
   await page.locator('[data-action="saved"]').click();

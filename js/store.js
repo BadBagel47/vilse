@@ -65,3 +65,22 @@ export function getStopChoice() {
 export function setStopChoice(choice) {
   return write('stops', { show: !!choice.show, lines: [...choice.lines] });
 }
+
+/** "Räkna med gångtid" (F-042): false (the default) = the vehicles' own times. */
+export function getWalkTimes() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'walk') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setWalkTimes(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'walk', '1');
+    else window.localStorage.removeItem(PREFIX + 'walk');
+    return true;
+  } catch {
+    return false;
+  }
+}
