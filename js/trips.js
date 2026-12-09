@@ -397,11 +397,15 @@ export function changeInfo(parts) {
     const next = parts[j];
     const from = p.to;
     const to = next.from;
-    const meters = walks.reduce((s, w) => s + (w.meters || 0), 0);
-    const walkMin = walks.reduce((s, w) => s + Math.max(0, Math.round((w.end - w.start) / 60000)), 0) || Math.ceil(meters / 75);
-    const waitMin = Math.max(0, Math.round((next.start - p.end) / 60000));
+    // ResRobot may give no walk between two stops: then the distance between them, a bit
+    // longer for the streets (or none, when the stops have no position).
+    const given = walks.reduce((s, w) => s + (w.meters || 0), 0);
+    const meters = given || (from && to && Number.isFinite(from.lat) && Number.isFinite(to.lat) ? Math.round(distanceMeters(from, to) * 1.25) : 0);
+    const walkMin = walks.reduce((s, w) => s + Math.max(0, Math.round((w.end - w.start) / 60000)), 0);
+    // Negative when realtime says the next ride leaves before this one arrives.
+    const waitMin = Math.round((next.start - p.end) / 60000);
     const sameStop = (from?.id && from.id === to?.id) || (sameName(from?.name, to?.name) && meters < 100);
-    const wait = `${waitMin} min att byta`;
+    const wait = waitMin < 0 ? 'bytet hinns inte enligt realtid' : `${waitMin} min att byta`;
     let kind;
     let text;
     let short;
@@ -419,14 +423,17 @@ export function changeInfo(parts) {
         text = `Byt på samma hållplats${to?.track ? `, till läge ${to.track}` : ''} · ${wait}`;
         short = 'byte på samma hållplats';
       }
-      out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, text, short });
+      out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, text, short, risky: waitMin < 0 });
       return;
     }
-    const spareMin = Math.max(0, waitMin - walkMin);
+    const walkNeed = walkMin || (meters ? Math.ceil(meters / 75) : 0);
+    const spareMin = waitMin - walkNeed;
     const where = `${to?.name || 'nästa hållplats'}${to?.track ? `, läge ${to.track}` : ''}`;
-    text = `Gå ${fmtMeters(meters || 0)} till ${where}${walkMin ? ` (ca ${walkMin} min)` : ''} · ${spareMin} min över`;
-    short = `byte: gå ${fmtMeters(meters || 0)}`;
-    out.push({ after: i, kind: 'walk', from, to, meters, walkMin, waitMin, spareMin, text, short });
+    const dist = meters ? `${fmtMeters(meters)} ` : '';
+    const spare = spareMin < 0 ? 'bytet hinns troligen inte' : `${spareMin} min över`;
+    text = `Gå ${dist}till ${where}${walkNeed ? ` (ca ${walkNeed} min)` : ''} · ${spare}`;
+    short = meters ? `byte: gå ${fmtMeters(meters)}` : 'byte: annan hållplats';
+    out.push({ after: i, kind: 'walk', from, to, meters, walkMin: walkNeed, waitMin, spareMin, text, short, risky: spareMin < 0 });
   });
   return out;
 }
