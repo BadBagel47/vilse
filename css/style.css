@@ -325,6 +325,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-dark #panel { box-shadow: 0 -6px 24px rgba(0, 0, 0, .5); }
 /* OpenStreetMap has no dark map: turn its tiles dark in the browser. Lines and markers on top keep their colours. */
 .theme-dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7); }
+/* Thunderforest has its own dark map (F-019). */
+.theme-dark.map-tf .leaflet-tile-pane { filter: none; }
 .theme-dark .leaflet-container .leaflet-control-attribution { background: rgba(22, 25, 30, .85); color: var(--muted); }
 .theme-dark .leaflet-container .leaflet-control-attribution a { color: var(--accent-ink); }
 .theme-dark .tl--walk { opacity: .9; }

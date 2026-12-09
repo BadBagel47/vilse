@@ -122,3 +122,22 @@ export function setAlertOn(on) {
     return false;
   }
 }
+
+/** The map (F-019): 'osm' (default) or 'transport' (Thunderforest Transport). */
+export function getMapStyle() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'map') === 'transport' ? 'transport' : 'osm';
+  } catch {
+    return 'osm';
+  }
+}
+
+export function setMapStyle(style) {
+  try {
+    if (style === 'transport') window.localStorage.setItem(PREFIX + 'map', 'transport');
+    else window.localStorage.removeItem(PREFIX + 'map');
+    return true;
+  } catch {
+    return false;
+  }
+}

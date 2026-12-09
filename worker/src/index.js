@@ -3,8 +3,11 @@
 // GET /trip (four coordinates, optionally a time), GET /search (a name),
 // GET /departures (a stop id, optionally a time) and GET /vehicles (live bus positions from
 // GTFS Regional Realtime, key in the secret TRAFIKLAB_GTFS_RT_KEY) are accepted, only from
-// the app's own origin. Nothing is stored or logged; the bus positions are held for
-// VEHICLES_TTL seconds so many phones share one call to Trafiklab.
+// the app's own origin. GET /mapkey gives the Thunderforest key (secret THUNDERFOREST_KEY)
+// for the transport map (F-019): that key is public by design (it sits in every tile
+// address the browser loads); it is kept out of the repository. Nothing is stored or
+// logged; the bus positions are held for VEHICLES_TTL seconds so many phones share one call
+// to Trafiklab.
 
 const BASE = 'https://api.resrobot.se/v2.1';
 const ALLOWED_ORIGINS = ['https://badbagel47.github.io'];
@@ -353,6 +356,11 @@ export default {
     if (url.pathname === '/search') return search(url, env, cors);
     if (url.pathname === '/departures') return departures(url, env, cors);
     if (url.pathname === '/vehicles') return vehiclesRoute(url, env, cors);
+    if (url.pathname === '/mapkey') {
+      const key = String(env.THUNDERFOREST_KEY || '');
+      if (!/^[A-Za-z0-9]{16,64}$/.test(key)) return json({ error: 'not_configured' }, 500, cors);
+      return json({ thunderforest: key }, 200, { ...cors, 'Cache-Control': 'private, max-age=86400' });
+    }
     return json({ error: 'not_found' }, 404, cors);
   },
 };

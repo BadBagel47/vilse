@@ -9,7 +9,7 @@ import { liveStatus, alternatives } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -39,7 +39,7 @@ applyTheme();
 // ---------- Map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: false, doubleClickZoom: false, zoomSnap: 0 }).setView([62.0, 15.0], 5);
 L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
@@ -1017,6 +1017,50 @@ function fullTimeline(t, current) {
   return `<ol class="vt-list">${items}<li class="vt-item"><time>${esc(t.arrTime)}</time><span class="step-dot">${icon('other')}</span><div class="step-title">Framme</div></li></ol>`;
 }
 
+// ---------- The transport map (F-019) ----------
+// Thunderforest Transport: lines and stops drawn from OpenStreetMap, light or dark. Its key
+// comes from the Worker (not kept in the repository) and is in every tile address, as
+// Thunderforest intends; their terms forbid serving the tiles through a proxy.
+let mapStyle = getMapStyle();
+let tfTiles = null;
+let tfDark = null;
+let tfKey = null;
+let mapNote = '';
+async function applyMapStyle() {
+  const want = mapStyle === 'transport';
+  if (want && !tfKey) {
+    try {
+      const res = await fetch(`${WORKER_URL}/mapkey`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      const body = res.ok ? await res.json() : null;
+      if (typeof body?.thunderforest === 'string') tfKey = body.thunderforest;
+    } catch { /* below */ }
+    if (!tfKey) {
+      mapNote = 'Kollektivtrafikkartan gick inte att hämta just nu. Vanlig karta visas.';
+      if (content.querySelector('.choices')) renderSettings();
+    }
+  }
+  const useTf = want && !!tfKey && mapStyle === 'transport';
+  const dark = isDark();
+  if (useTf && (!tfTiles || tfDark !== dark)) {
+    if (tfTiles) map.removeLayer(tfTiles);
+    tfDark = dark;
+    tfTiles = L.tileLayer(`https://tile.thunderforest.com/${dark ? 'transport-dark' : 'transport'}/{z}/{x}/{y}{r}.png?apikey={k}`, {
+      k: tfKey, maxZoom: 19,
+      attribution: 'Karta &copy; <a href="https://www.thunderforest.com/">Thunderforest</a>, data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    });
+  }
+  if (useTf) {
+    mapNote = '';
+    if (!map.hasLayer(tfTiles)) tfTiles.addTo(map);
+    if (map.hasLayer(osmTiles)) map.removeLayer(osmTiles);
+  } else {
+    if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
+    if (tfTiles && map.hasLayer(tfTiles)) map.removeLayer(tfTiles);
+  }
+  document.documentElement.classList.toggle('map-tf', useTf);
+}
+if (mapStyle === 'transport') applyMapStyle();
+
 // ---------- Buses live (F-020) ----------
 // Beside a trip's details or live view, from 30 min before a UL ride until it ends: the
 // buses of that line in its direction near the ride, from Trafiklab's live positions via the
@@ -1284,6 +1328,12 @@ function renderSettings() {
     <fieldset class="choices"><legend>Utseende</legend>
       ${THEMES.map(([v, t]) => `<label class="choice"><input type="radio" name="theme" value="${v}"${themeChoice === v ? ' checked' : ''}> ${esc(t)}</label>`).join('')}
     </fieldset>
+    <fieldset class="choices"><legend>Karta</legend>
+      <label class="choice"><input type="radio" name="mapstyle" value="osm"${mapStyle === 'osm' ? ' checked' : ''}> Vanlig karta</label>
+      <label class="choice"><input type="radio" name="mapstyle" value="transport"${mapStyle === 'transport' ? ' checked' : ''}> Kollektivtrafikkarta</label>
+    </fieldset>
+    <p class="trip-meta">Kollektivtrafikkartan visar linjer och hållplatser och kommer från Thunderforest, som då ser din IP-adress.</p>
+    ${mapNote ? `<p class="trip-meta" role="status">${esc(mapNote)}</p>` : ''}
     <fieldset class="choices"><legend>Under resan</legend>
       <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
     </fieldset>
@@ -1297,6 +1347,7 @@ let alertTestResult = '';
 darkScheme.addEventListener('change', () => {
   applyTheme();
   drawLines();
+  if (mapStyle === 'transport') applyMapStyle();
   if (state.trips && state.selected != null && content.querySelector('.steps')) renderDetail(state.selected);
   else if (state.live && content.querySelector('.live')) renderLive();
 });
@@ -1544,6 +1595,13 @@ panel.addEventListener('change', (e) => {
     setTheme(themeChoice);
     applyTheme();
     drawLines();
+    if (mapStyle === 'transport') applyMapStyle();
+  }
+  if (e.target.name === 'mapstyle') {
+    mapStyle = e.target.value === 'transport' ? 'transport' : 'osm';
+    setMapStyle(mapStyle);
+    mapNote = '';
+    applyMapStyle();
   }
   const form = e.target.closest('form.tripform');
   if (form && e.target.name === 'kind') {

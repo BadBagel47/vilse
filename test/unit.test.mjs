@@ -639,3 +639,11 @@ test('live buses: the line in the ride direction near the ride (F-020)', () => {
   const fwd = { dir: 0, pts: [...back.pts].reverse() };
   assert.equal(rideMatch([back, fwd], stops).dir, 0);
 });
+
+test('worker: the transport map key (F-019)', async () => {
+  assert.equal((await worker.fetch(req('/mapkey'), {})).status, 500, 'not set up');
+  assert.equal((await worker.fetch(req('/mapkey'), { THUNDERFOREST_KEY: 'bad key!' })).status, 500);
+  const res = await worker.fetch(req('/mapkey'), { THUNDERFOREST_KEY: 'abcdef0123456789abcdef0123456789' });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { thunderforest: 'abcdef0123456789abcdef0123456789' });
+});
