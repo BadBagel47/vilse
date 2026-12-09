@@ -425,7 +425,7 @@ test('worker: departure board for a stop (F-033)', async () => {
     assert.equal(called.pathname, '/v2.1/departureBoard');
     assert.equal(called.searchParams.get('id'), '740000005');
     assert.equal(called.searchParams.get('duration'), '120');
-    assert.deepEqual(await res.json(), { departures: [{ date: '2026-12-09', time: '14:05:00', rtDate: '2026-12-09', rtTime: '14:07:00', line: '3', catCode: '7',
+    assert.deepEqual(await res.json(), { id: '740000005', departures: [{ date: '2026-12-09', time: '14:05:00', rtDate: '2026-12-09', rtTime: '14:07:00', line: '3', catCode: '7',
       operator: 'UL', name: 'Länstrafik buss 3', direction: 'Gottsunda', track: 'B', stop: 'Stora torget' }] });
     assert.equal((await worker.fetch(req('/departures?id=abc'), { TRAFIKLAB_KEY: 'k' })).status, 400);
     await worker.fetch(req('/departures?id=740000005&date=2026-12-09&time=16:00'), { TRAFIKLAB_KEY: 'k' });
@@ -500,4 +500,29 @@ test('live trip view: review cases (D-035)', () => {
   const r = liveStatus(t, null, at('14:05:00'));
   assert.equal(r.title, 'Kliv av vid B');
   assert.equal(r.arrTime, '14:14', 'realtime arrival');
+});
+
+test('worker: departures for a stop from the map by position and name (F-025)', async () => {
+  const realFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url) => {
+    const u = new URL(url);
+    calls.push(u);
+    if (u.pathname.endsWith('location.nearbystops')) {
+      return new Response(JSON.stringify({ stopLocationOrCoordLocation: [
+        { StopLocation: { name: 'Uppsala Svandammen (Uppsala kn)', lat: 59.857, lon: 17.640, extId: '740000111' } },
+        { StopLocation: { name: 'Uppsala Stora torget (Uppsala kn)', lat: 59.8586, lon: 17.6389, extId: '740000005' } },
+      ] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ Departure: [] }), { status: 200 });
+  };
+  try {
+    const res = await worker.fetch(req('/departures?lat=59.8585&lon=17.6390&name=Uppsala%20Stora%20torget%20(Uppsala)'), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).id, '740000005', 'matched by name, not the nearest');
+    assert.equal(calls[1].searchParams.get('id'), '740000005');
+    assert.equal((await worker.fetch(req('/departures?lat=999&lon=1'), { TRAFIKLAB_KEY: 'k' })).status, 400);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
