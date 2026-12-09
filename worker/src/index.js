@@ -10,8 +10,11 @@ const ERROR_CODE = /^[A-Za-z0-9_.-]{1,40}$/;
 const COORDS = {
   originCoordLat: 90, originCoordLong: 180, destCoordLat: 90, destCoordLong: 180,
 };
-// Fixed upstream options: three trips, stops along the way for drawing.
-const TRIP_FIXED = { format: 'json', lang: 'sv', numF: '3', passlist: '1' };
+// Fixed upstream options: as many trips as ResRobot gives in one call (6), stops along the
+// way for drawing. More come with the paging token `context` (F-029).
+const TRIP_FIXED = { format: 'json', lang: 'sv', numF: '6', passlist: '1' };
+// ResRobot's paging token (scrF): printable text only, bounded.
+const CONTEXT = /^[^\u0000-\u001f\u007f]{1,1000}$/;
 const SEARCH_FIXED = { format: 'json', lang: 'sv', maxNo: '20', type: 'ALL' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -74,6 +77,11 @@ async function trip(url, env, cors) {
     params.set('date', date);
     params.set('time', time);
     if (url.searchParams.get('searchForArrival') === '1') params.set('searchForArrival', '1');
+  }
+  const context = url.searchParams.get('context');
+  if (context !== null) {
+    if (!CONTEXT.test(context)) return json({ error: 'bad_request', param: 'context' }, 400, cors);
+    params.set('context', context);
   }
   const r = await upstream('trip', params, env, cors);
   if (r.response) return r.response;

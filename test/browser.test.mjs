@@ -30,6 +30,7 @@ const browser = await chromium.launch({ proxy });
 const errors = [];
 let workerMode = 'ok';
 let searchFails = false;
+let paging = false;
 
 async function newPage() {
   const context = await browser.newContext({
@@ -52,6 +53,13 @@ async function newPage() {
   await page.route(`${WORKER}/trip**`, (r) => {
     if (workerMode === 'network') return r.abort('internetdisconnected');
     if (workerMode === 'none') return r.fulfill({ status: 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"errorCode":"SVC_NO_RESULT","errorText":"No trips found"}' });
+    if (paging) {
+      // F-029: each page shifts the sample trips by one hour and points to the next page.
+      const n = Number(new URL(r.request().url()).searchParams.get('context') || '0');
+      const body = fixture.replace(/"(\d\d):(\d\d):00"/g, (m, h, mm) => `"${String((Number(h) + n) % 24).padStart(2, '0')}:${mm}:00"`);
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: JSON.stringify({ ...JSON.parse(body), scrF: String(n + 1) }) });
+    }
     return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: fixture });
   });
   // Map tiles are not needed for the checks.
@@ -146,16 +154,24 @@ try {
   await page.keyboard.press('Enter');
   await page.locator('.steps').waitFor();
 
-  // F-022: destination from typed coordinates.
+  // F-022/F-031: coordinates in the ordinary search box show as a result; F-030: peek on the map.
   await page.locator('[data-action="close"]').first().click();
-  await page.locator('[data-action="coords"]').click();
-  await page.locator('#coord-input').fill('hej');
-  await page.locator('form.coords button[type="submit"]').click();
-  assert.match(await page.locator('.coord-error').innerText(), /Hittar inga koordinater/);
-  await page.locator('#coord-input').fill('N 59° 53.880 E 017° 37.920');
-  await page.screenshot({ path: new URL('./out/6-coords.png', import.meta.url).pathname });
+  assert.equal(await page.locator('[data-action="coords"]').count(), 0, 'no separate coordinates button');
+  let searchCalls = 0;
+  page.on('request', (r) => { if (r.url().startsWith(`${WORKER}/search`)) searchCalls++; });
+  await page.locator('#home-search').fill('N 59° 53.880 E 017° 37.920');
   await page.keyboard.press('Enter');
+  await page.locator('.result').first().waitFor();
+  assert.deepEqual(await page.locator('.result-name').allInnerTexts(), ['N 59° 53.880 E 017° 37.920']);
+  assert.match(await page.locator('.result .trip-meta').first().innerText(), /^Koordinater · /);
+  assert.equal(searchCalls, 0, 'coordinates are not sent to ResRobot');
+  await page.locator('[data-peek="0"]').click();
+  assert.equal(await page.locator('.peek-pin').count(), 1);
+  assert.equal(await page.locator('.result').count(), 1, 'the list stays open');
+  await page.screenshot({ path: new URL('./out/6-coords.png', import.meta.url).pathname });
+  await page.locator('.result').first().click();
   await page.locator('.trip').first().waitFor();
+  assert.equal(await page.locator('.peek-pin').count(), 0, 'peek marker gone once chosen');
   assert.equal(await page.locator('.dest-pin').count(), 1);
   assert.equal(await page.locator('.notice').count(), 0);
 
@@ -192,8 +208,14 @@ try {
   // F-009: arrive by a time.
   await page.locator('[data-action="time"]').click();
   await page.locator('.timeform input[value="arr"]').check();
-  await page.locator('.timeform input[name="date"]').fill('2026-12-09');
-  await page.locator('.timeform input[name="time"]').fill('07:30');
+  // B-005: Swedish 24-hour pickers, not the phone's own.
+  assert.equal(await page.locator('.timeform input[type="time"], .timeform input[type="date"]').count(), 0);
+  assert.equal(await page.locator('.timeform select[name="hour"] option').count(), 24);
+  assert.equal(await page.locator('.timeform select[name="minute"] option').count(), 60);
+  assert.deepEqual((await page.locator('.timeform select[name="date"] option').allInnerTexts()).slice(0, 3), ['i dag', 'i morgon', 'tor 10 dec']);
+  await page.locator('.timeform select[name="date"]').selectOption('2026-12-09');
+  await page.locator('.timeform select[name="hour"]').selectOption('07');
+  await page.locator('.timeform select[name="minute"]').selectOption('30');
   await page.locator('.timeform button[type="submit"]').click();
   await page.locator('.trip').first().waitFor();
   assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
@@ -203,6 +225,7 @@ try {
   await page.locator('[data-action="save-trip"]').click();
   await page.locator('.tripform input[name="name"]').fill('Jobbet');
   await page.locator('.tripform input[value="repeat"]').check();
+  assert.equal(await page.locator('.tripform select[name="hour"]').inputValue(), '07');
   await page.screenshot({ path: new URL('./out/9-save.png', import.meta.url).pathname });
   await page.locator('.tripform button[type="submit"]').click();
   await page.locator('.notice').waitFor();
@@ -234,6 +257,14 @@ try {
   await page.reload();
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains('theme-dark')), true, 'kept after reload');
   await page.evaluate(() => localStorage.removeItem('vilse.theme'));
+
+  // F-029: about ten trips at once, more with "Visa fler resor".
+  paging = true;
+  await page.mouse.click(box.x + box.width / 2, box.y + 80);
+  await page.waitForFunction(() => document.querySelectorAll('.trip').length === 4);
+  await page.locator('[data-action="more"]').click();
+  await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
+  paging = false;
 
   // Too close: tap right on the position.
   const page2 = await newPage();
