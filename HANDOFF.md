@@ -8,16 +8,14 @@
 
 ## Current state
 
-First version built (F-001–F-008). Run A of 2026-12-08 (second session) done in the repo: F-013 (Worker only at vilse-api.trythis.one: `workers_dev = false`, `preview_urls = false`, no routes, CORS only `https://badbagel47.github.io`), F-014 (GitHub deploy workflow removed; Workers Builds instead), B-001 (Worker passes on only ResRobot's error code). Unit and browser tests pass (mocked Worker). **Not yet live:** the app is not published (Pages branch rule, step 1), the Worker is not deployed (step 2) and its address is not connected (step 3). Until then a search shows the network error message. Not yet tried with real ResRobot data or on the owner's phone.
+**Live and working (2026-12-09):** the owner searched on the phone in Uppsala (Främre Luthagen → Svartbäcken) and got three real trips (Buss 1; Buss 9 + 10; Buss 5 + 106) with times, travel time and transfers. Whole chain verified by the owner: app on GitHub Pages → vilse-api.trythis.one (Sweden-only rule) → Worker (Workers Builds, runtime secret `TRAFIKLAB_KEY`) → ResRobot. Line labels from real data look right. Not yet checked with real data: the steps of a trip and the route on the map (tap a trip), error answers from ResRobot, outdoor use while moving.
 
 ## Next steps
 
-1. **2026-12-09:** the site is live at https://badbagel47.github.io/vilse/ (loads without errors in Chromium, phone size). The owner switched Pages to *deploy from a branch* (`main`); B-002 replaced the failing "Publish app" workflow with a test-only one. `ccr-0760ec1f-771umt` has nothing missing from `main` and can be removed.
-2. **2026-12-09:** the Worker is deployed (Workers Builds) and INFRA connected vilse-api.trythis.one (INFRA F-028 done: Worker route + AAAA 100::, behind the Sweden-only rule). INFRA's status check reaches the Worker (403 `origin_not_allowed` without Origin, as expected); vilse-api.trythis.one is a target in BadBagel47/trythis-status. From the agent's cloud environment (outside Sweden) the address gives Cloudflare's block page. No full trip search verified yet.
-3. **2026-12-09, owner's first try on the phone (Uppsala):** app → vilse-api.trythis.one → Worker works (CORS, Sweden-only rule), but the Worker answers `not_configured`: `env.TRAFIKLAB_KEY` is empty. Likely the value was saved with another name, as a build variable, or as type *Text* (a plain-text variable added in the dashboard is removed by the next `wrangler deploy`, which Workers Builds runs on every push to `main`; secrets stay). Owner checks Worker → Settings → Variables and Secrets: `TRAFIKLAB_KEY`, type **Secret**.
-4. Owner tries a search on the phone (the agent's environment is outside Sweden unless INFRA gives it an agent value for vilse-api).
-5. With real data, check field names in the ResRobot answer against `js/trips.js` (line number: `Product.displayNumber/line/num`; walk distance `dist`; platform `track`) and walking distance defaults (`originWalk`/`destWalk` not set: ResRobot defaults). Check that ResRobot's error answers carry `errorCode` (B-001 passes on only that). Owner tests outdoors on the Pixel.
-6. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
+1. Owner: tap a trip and check the steps and the route on the map with real data (F-005); check walking distances look sensible (`originWalk`/`destWalk` not set: ResRobot defaults). If something is off, compare the ResRobot answer with `js/trips.js` (walk distance `dist`, platform `track`, stops along the way).
+2. Owner: delete the copy of `TRAFIKLAB_KEY` under the Worker's **Build** → Variables and secrets (it was first saved there by mistake, which gave `not_configured`; the runtime secret under Settings → Variables and Secrets is the one that works). Optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
+3. Remove the leftover branch `ccr-0760ec1f-771umt` (nothing missing from `main`) when an agent can delete branches, or with templates/archive-branches.yml from agent-rules.
+4. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
 
 ## Decisions
 
@@ -57,12 +55,12 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 - Done (INFRA, 2026-12-09): vilse-api.trythis.one connected; trythis-status target.
 - Optional (owner, via INFRA): agent value (header `x-trythis-agent-token`) for vilse-api.trythis.one, so agent sessions can test the Worker past the Sweden-only rule.
 - Suggested to the owner 2026-12-08: code scanning (CodeQL default setup), repo is public (agent-rules AR-039): https://github.com/BadBagel47/vilse/settings/security_analysis.
-- Optional (owner): delete the unused GitHub secret `TRAFIKLAB_KEY` once the Worker works.
+- Pending (owner): delete the build-variable copy of `TRAFIKLAB_KEY` in Cloudflare; optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
 - Dropped 2026-12-08: own Cloudflare account, "Edit Cloudflare Workers" token, secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (replaced by Workers Builds).
 
 ## Owner guide (Workers Builds, as given 2026-12-08)
 
 1. https://dash.cloudflare.com/?to=/:account/workers-and-pages/create → **Import a repository** → GitHub (if `BadBagel47/vilse` is not listed: give the Cloudflare GitHub app access to it) → choose `vilse`.
 2. Project name `vilse` (must match `worker/wrangler.toml`). Under advanced settings: root directory `worker`; API token: the existing **shared build token** (do not create a new one). Build command empty, deploy command `npx wrangler deploy`. **Create and deploy.**
-3. The Worker `vilse` → **Settings** → **Variables and Secrets** → **Add**: type **Secret**, name `TRAFIKLAB_KEY`, value = the ResRobot v2.1 key from https://developer.trafiklab.se (your project → API keys) → **Deploy**.
+3. The Worker `vilse` → **Settings** → the **Variables and Secrets** card near *Domains & Routes* (NOT the one inside **Build**, which only reaches the build) → **Add**: type **Secret**, name `TRAFIKLAB_KEY`, value = the ResRobot v2.1 key from https://developer.trafiklab.se (your project → API keys) → **Deploy**.
 4. Tell the agent "Klart". INFRA can walk through steps 1–2 if anything differs.
