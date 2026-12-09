@@ -6,7 +6,8 @@ Tap a spot on the map and get the best public transport route there from where y
 
 - Full-screen map (Leaflet + OpenStreetMap).
 - Your position from GPS via [geo-kit](https://github.com/BadBagel47/geo-kit).
-- Trips from Trafiklab's [ResRobot v2.1](https://www.trafiklab.se/api/our-apis/resrobot-v21/route-planner/) route planner: up to three options with departure, arrival, travel time and transfers; tap one for the steps and the route on the map.
+- Destination by tapping the map or by typing or pasting coordinates (geocaching format, decimal degrees, map links).
+- Trips from Trafiklab's [ResRobot v2.1](https://www.trafiklab.se/api/our-apis/resrobot-v21/route-planner/) route planner: up to three options with departure, arrival, travel time and transfers; tap one for the steps and the route on the map. Buses are drawn in their region's own colours where known. If you miss the departure, Vilse searches again from where you are.
 
 ## How it fits together
 
