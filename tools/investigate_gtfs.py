@@ -3,6 +3,7 @@ import csv, io, os, sys, time, zipfile, collections, urllib.request
 from google.transit import gtfs_realtime_pb2
 
 KEY = os.environ["KEY"]
+SKEY = os.environ.get("SKEY") or KEY
 OP = "ul"
 
 def get(url):
@@ -20,12 +21,12 @@ def probe(name, url):
     except urllib.error.HTTPError as e:
         print(f"{name}: HTTP {e.code}"); return False
 rt_ok = probe("realtime VehiclePositions", f"https://opendata.samtrafiken.se/gtfs-rt/{OP}/VehiclePositions.pb?key={KEY}")
-st_ok = probe("static zip", f"https://opendata.samtrafiken.se/gtfs/{OP}/{OP}.zip?key={KEY}")
+st_ok = probe("static zip", f"https://opendata.samtrafiken.se/gtfs/{OP}/{OP}.zip?key={SKEY}")
 if not st_ok:
     print("The key does not open GTFS Regional Static; realtime only.")
     routes, trip_route, trip_info = {}, {}, {}
 if st_ok:
-    zbytes = get(f"https://opendata.samtrafiken.se/gtfs/{OP}/{OP}.zip?key={KEY}")
+    zbytes = get(f"https://opendata.samtrafiken.se/gtfs/{OP}/{OP}.zip?key={SKEY}")
     print(f"static zip: {len(zbytes)/1e6:.1f} MB")
     z = zipfile.ZipFile(io.BytesIO(zbytes))
     for i in z.infolist():

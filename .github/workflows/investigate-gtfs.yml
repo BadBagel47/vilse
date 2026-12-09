@@ -18,7 +18,12 @@ jobs:
         env:
           KEY: ${{ secrets.TRAFIKLAB_GTFS_KEY }}
         run: '[ -n "$KEY" ] && echo "key present" || { echo "::error::TRAFIKLAB_GTFS_KEY missing"; exit 1; }'
+      - name: Static key present?
+        env:
+          SKEY: ${{ secrets.TRAFIKLAB_GTFS_STATIC_KEY }}
+        run: '[ -n "$SKEY" ] && echo "static key present" || echo "::warning::TRAFIKLAB_GTFS_STATIC_KEY missing"'
       - name: Investigate UL
         env:
           KEY: ${{ secrets.TRAFIKLAB_GTFS_KEY }}
+          SKEY: ${{ secrets.TRAFIKLAB_GTFS_STATIC_KEY }}
         run: python tools/investigate_gtfs.py
