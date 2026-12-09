@@ -1,0 +1,24 @@
+# One-off investigation for F-020/F-025/F-018 on an agent work branch. Not for main.
+name: Investigate GTFS
+on:
+  push:
+    branches: ['claude/gtfs-investigation-*']
+permissions:
+  contents: read
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install --quiet gtfs-realtime-bindings
+      - name: Check the key exists
+        env:
+          KEY: ${{ secrets.TRAFIKLAB_GTFS_KEY }}
+        run: '[ -n "$KEY" ] && echo "key present" || { echo "::error::TRAFIKLAB_GTFS_KEY missing"; exit 1; }'
+      - name: Investigate UL
+        env:
+          KEY: ${{ secrets.TRAFIKLAB_GTFS_KEY }}
+        run: python tools/investigate_gtfs.py
