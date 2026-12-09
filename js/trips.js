@@ -326,6 +326,8 @@ export function buildTimeline(legs, dep, arr) {
       text: v ? v.text : null,
       label: v ? v.line || v.mode : '',
       title: v ? v.label : 'Gå',
+      from: hhmm(leg.Origin?.rtTime || leg.Origin?.time),
+      to: hhmm(leg.Destination?.rtTime || leg.Destination?.time),
       minutes: Math.max(0, Math.round((end - start) / 60000)),
     });
     if (end > cursor) cursor = end;

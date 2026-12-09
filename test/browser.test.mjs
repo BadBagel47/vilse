@@ -114,6 +114,11 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.walk')), '1');
   await page.locator('[data-action="walk"]').click();
   assert.match(await page.locator('.trip').first().innerText(), /14:05 → 14:30/);
+  // D-034: "Tider" shows when each ride leaves and arrives under the bar, kept on the phone.
+  await page.locator('[data-action="times"]').click();
+  assert.deepEqual((await page.locator('.trip').first().locator('.ticks span').allInnerTexts()), ['14:05', '14:12', '14:20', '14:30']);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.times')), '1');
+  await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
   // F-037: the recommended trip (fewest changes within 5 min of the fastest) and the chips.
   assert.equal(await page.locator('.trip').nth(1).locator('.rec-label').count(), 1);
   let tripUrl37 = '';

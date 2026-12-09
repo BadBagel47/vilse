@@ -7,7 +7,7 @@ import { walkRoute } from './walk.js';
 import { icon } from './icons.js';
 import { liveStatus, alternatives } from './live.js';
 import { readTransit, filterStations, cluster } from './stops.js';
-import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes } from './store.js';
+import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -433,7 +433,26 @@ function badge(v) {
 
 // A bar per trip: walks, rides and waits in proportion to their time. The same facts are
 // in the text next to it, so screen readers skip it.
-function timeline(t) {
+// D-034: the times under the bar, when each ride leaves and arrives. Where two would
+// collide, the departure wins.
+let showTimes = getShowTimes();
+function ticks(parts) {
+  let acc = 0;
+  const cand = [];
+  for (const p of parts) {
+    if (p.type === 'ride') { cand.push([acc, p.from, 2]); cand.push([acc + p.share, p.to, 1]); }
+    acc += p.share;
+  }
+  const kept = [];
+  for (const c of cand) {
+    const prev = kept[kept.length - 1];
+    if (!prev || c[0] - prev[0] >= 0.15) kept.push(c);
+    else if (c[2] > prev[2]) kept[kept.length - 1] = c;
+  }
+  return `<span class="ticks" aria-hidden="true">${kept.map(([x, t]) => `<span style="left:${(x * 100).toFixed(1)}%;transform:translateX(${x < 0.08 ? '0' : x > 0.92 ? '-100%' : '-50%'})">${esc(t)}</span>`).join('')}</span>`;
+}
+
+function timeline(t, { withTimes = false } = {}) {
   if (!t.timeline.length) return '';
   const parts = t.timeline.map((p) => {
     const ride = p.type === 'ride';
@@ -441,7 +460,7 @@ function timeline(t) {
     const mark = ride && p.share >= 0.08 ? icon(p.kind) : '';
     return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${ride ? `;background:${esc(p.bg)};color:${esc(p.text)}` : ''}">${mark}</span>`;
   }).join('');
-  return `<span class="timeline" aria-hidden="true">${parts}</span>`;
+  return `<span class="timeline" aria-hidden="true">${parts}</span>${withTimes ? ticks(t.timeline) : ''}`;
 }
 
 // UL publishes no link to the ticket screen, so this opens the UL app (Android) or its
@@ -530,7 +549,7 @@ function renderList() {
       ${i === match || i === rec ? `<span class="trip-flags">${i === match ? '<span class="match-label">Passar din tid</span>' : ''}${i === rec ? '<span class="rec-label">Rekommenderad</span>' : ''}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
-      ${timeline({ timeline: st.timeline })}
+      ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
       <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
     </button></li>`;
   }).join('');
@@ -541,6 +560,7 @@ function renderList() {
       <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
       <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
       <button class="btn btn--small btn--toggle" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Räkna med gångtid</button>
+      <button class="btn btn--small btn--toggle" type="button" data-action="times" aria-pressed="${showTimes}">${clockIcon}Tider</button>
     </div>
     <div class="chips chips--changes" role="group" aria-label="Antal byten">
       ${CHANGE_CHOICES.map(([v, t]) => `<button class="chip" type="button" data-changes="${v ?? ''}" aria-pressed="${(state.maxChange ?? null) === v}">${t}</button>`).join('')}
@@ -1436,6 +1456,10 @@ panel.addEventListener('click', (e) => {
     renderSaved();
   } else if (action === 'earlier') {
     loadEarlier(e.target.closest('[data-action]'));
+  } else if (action === 'times') {
+    showTimes = !showTimes;
+    setShowTimes(showTimes);
+    renderList();
   } else if (action === 'walk') {
     walkTimes = !walkTimes;
     setWalkTimes(walkTimes);

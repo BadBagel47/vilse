@@ -84,3 +84,22 @@ export function setWalkTimes(on) {
     return false;
   }
 }
+
+/** "Tider" in the list of trips (D-034): off by default. */
+export function getShowTimes() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'times') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setShowTimes(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'times', '1');
+    else window.localStorage.removeItem(PREFIX + 'times');
+    return true;
+  } catch {
+    return false;
+  }
+}
