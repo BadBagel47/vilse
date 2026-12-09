@@ -4,8 +4,6 @@
 
 Snapshot 2026-12-09. Prioritised for: what is broken first, then what the owner asked for.
 
-- **A** – standard model, medium level – The key stays in the Worker
-  - B-004 – `keep_vars = true` so variables set in Cloudflare survive each redeploy.
 - **B** – strong model, high level – Dark mode
   - F-024 – Dark panel and darkened map when the phone is in dark mode; bus colours checked on dark grounds.
   - Question: follow the phone's setting? Rec: yes, no switch.
@@ -36,9 +34,7 @@ Snapshot 2026-12-09. Prioritised for: what is broken first, then what the owner 
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-004 | High | Proposed | The Worker lost `TRAFIKLAB_KEY` again (owner's phone 2026-12-09 18:08: `not_configured`; worked at 17:22). Every push to `main` redeploys the Worker with Workers Builds (`wrangler deploy`), last at 18:06; `wrangler deploy` removes dashboard variables of type Text that are not in `wrangler.toml`, while Secrets stay. Likely the key was saved as Text (or the wrong copy deleted). Fix: owner re-adds it as type Secret; agent adds `keep_vars = true` to `wrangler.toml` as a safeguard; owner sets Workers Builds "build watch paths" to `worker/*` so only Worker changes redeploy it (today every docs commit does; several builds failed when they overlapped) |
+None open.
 
 ## Done
 
@@ -61,3 +57,4 @@ Snapshot 2026-12-09. Prioritised for: what is broken first, then what the owner 
 | F-021 | New alternatives when you miss the departure: every 30 s, on GPS updates and when the page wakes, the first vehicle of the shown trip is checked. Missed = more than 1 min past departure (realtime if given), surely more than 40 m from its stop (GPS accuracy counted), and not along the trip after boarding (rides and later walks, 150 m corridor as lines are straight between stops; 40 m within 300 m of the first stop). Accuracy worse than 100 m or a position older than 20 s decides nothing. Then a new search from where you are with a notice; at most once per 90 s. Times read as Swedish time whatever the phone's time zone. Reviewed by a second model (Fable) before publishing | 2026-12-09, unit-tested and tested in Chromium with a simulated clock and sample trips; not yet outdoors |
 | F-022 | Destination from coordinates: "Ange koordinater" in the panel; geocaching (N 59° 51.123 E 017° 38.456, also N: … / Ö …), degrees-minutes-seconds, decimal degrees with point or comma (at least three decimals), N/S/E/W/O/Ö/V before or after, geo:, Google (pin before map centre) and OpenStreetMap links | 2026-12-09, unit- and browser-tested; not yet on the owner's phone |
 | B-003 | Colours readable everywhere: text colour chosen per colour (white where it reaches 4.5:1, else dark), dark casing on all map lines, dark ring on pale step dots; boat colour darkened to #0e7490 | 2026-12-09, tested in Chromium; not yet on the owner's phone |
+| B-004 | The Worker lost `TRAFIKLAB_KEY` after redeploys: it had been saved as type Text, which `wrangler deploy` (run by Workers Builds on every push) removes. Owner re-saved it as Secret 2026-12-09 ("hade gjort fel"); no code change needed | 2026-12-09, owner's fix; search not yet re-tried |
