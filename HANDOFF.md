@@ -40,6 +40,7 @@
 
 - **2026-12-09 – D-016 and F-017 ("Kör A och B rek"):** timeline bar + transfer label + line names on the map, not all alternatives at once; a small UL ticket button only on UL trips.
 - **2026-12-09 – F-019 and F-020 ("Kör C och D rek"):** Thunderforest key hidden behind the Worker (tiles cached at Cloudflare); the owner gets a Trafiklab key for GTFS Regional Realtime for the F-020 investigation.
+- **2026-12-09 – Q1, Q19, Q20 ("rek"):** Thunderforest key visible in the browser (F-019; public by design, free plan, only the quota at risk); live trip view both C and D with C as default; switching to a new trip after a miss only by tapping "Byt".
 - **2026-12-09 – B-006, F-038 ("Kör A och B rek"):** text colour chosen by APCA; labels get a slightly darker (or lighter) shade of the vehicle colour where needed so text passes both WCAG 4.5:1 and APCA Lc 60; map lines keep the real colour. Icons: icon plus line number in badges and map tags, icon only in the timeline bar.
 - **2026-12-09 – Keys:** the owner: "När du behöver fler nycklar så är det bara att du guidar mig" – the agent asks for keys with step-by-step guidance (never in the chat). F-032 interpretation confirmed (whole line on the map from a tapped line).
 - **2026-12-09 – F-028 ("Kör A"):** walking routes computed in the browser from OpenStreetMap footpaths prepared by GitHub Actions, Uppsala län first.
