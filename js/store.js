@@ -103,3 +103,22 @@ export function setShowTimes(on) {
     return false;
   }
 }
+
+/** "Säg till när det är dags att gå av" (F-039): off by default. */
+export function getAlertOn() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'alert') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setAlertOn(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'alert', '1');
+    else window.localStorage.removeItem(PREFIX + 'alert');
+    return true;
+  } catch {
+    return false;
+  }
+}

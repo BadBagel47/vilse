@@ -319,6 +319,23 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
   paging = false;
 
+  // F-039: with the alert on, one stop before getting off it speaks (and chimes).
+  const pa = await newPage();
+  await start(pa);
+  const ba = await pa.locator('#map').boundingBox();
+  await pa.mouse.click(ba.x + ba.width / 2, ba.y + 80);
+  await pa.locator('.trip').first().click();
+  await pa.locator('[data-action="live"]').click();
+  await pa.locator('input[name="alert-live"]').check();
+  await pa.evaluate(() => { window.__spoken = ''; window.speechSynthesis.speak = (u) => { window.__spoken = u.text; }; });
+  await pa.context().setGeolocation({ latitude: 59.8583, longitude: 17.6430, accuracy: 8 });
+  await pa.clock.fastForward('13:00');
+  await pa.clock.runFor(16000);
+  await pa.waitForFunction(() => window.__spoken, null, { timeout: 5000 });
+  assert.equal(await pa.evaluate(() => window.__spoken), 'Nästa hållplats: Uppsala Centralstation. Dags att gå av.');
+  assert.equal(await pa.locator('.live-title').innerText(), 'Kliv av vid nästa hållplats');
+  await pa.screenshot({ path: new URL('./out/15-alert.png', import.meta.url).pathname });
+
   // F-041: double tap and drag down zooms in, without setting a destination.
   const gz = await newPage();
   await start(gz);

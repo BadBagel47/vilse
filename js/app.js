@@ -6,8 +6,9 @@ import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
 import { icon } from './icons.js';
 import { liveStatus, alternatives } from './live.js';
+import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster } from './stops.js';
-import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes } from './store.js';
+import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -892,7 +893,10 @@ let liveTimer = null;
 let lastLiveRender = 0;
 
 function startLive() {
-  state.live = { full: false, alts: null, altsFor: null, altsLoading: false };
+  unlock(); // this tap lets the alert make sound later
+  const alert = getAlertOn();
+  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set() };
+  keepScreenOn(alert);
   clearInterval(liveTimer);
   liveTimer = setInterval(() => { if (state.live && document.visibilityState === 'visible' && content.querySelector('.live')) renderLive(); }, 15000);
   renderLive();
@@ -901,6 +905,7 @@ function startLive() {
 function endLive() {
   clearInterval(liveTimer);
   liveTimer = null;
+  if (state.live) keepScreenOn(false);
   state.live = null;
 }
 
@@ -932,6 +937,11 @@ function renderLive() {
   const L1 = state.live;
   const s = liveStatus(t, state.fix, new Date(), { missed: L1.missedFor === t });
   if (s.phase === 'missed') L1.missedFor = t; // stays missed until "Byt" or the end
+  // F-039: one stop before getting off, once per ride.
+  if (L1.alert && s.phase === 'ride' && s.left === 1 && !L1.alerted.has(`${state.selected}:${s.current}`)) {
+    L1.alerted.add(`${state.selected}:${s.current}`);
+    alertNow(`Nästa hållplats: ${s.alight}. Dags att gå av.`);
+  }
   if (s.phase === 'missed' && L1.altsFor !== t) {
     L1.altsFor = t;
     L1.alts = null;
@@ -963,6 +973,10 @@ function renderLive() {
       ${alts}
       ${summary}
       ${full}
+      <div class="live-switches">
+        <label class="choice"><input type="checkbox" name="alert-live"${L1.alert ? ' checked' : ''}> Säg till när jag ska gå av</label>
+        ${L1.alert && screenLockSupported() ? `<label class="choice"><input type="checkbox" name="screen-live"${L1.screen ? ' checked' : ''}> Håll skärmen tänd</label>` : ''}
+      </div>
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
     </div>`, { keep });
   announce(s.title);
@@ -1135,8 +1149,15 @@ function renderSettings() {
     <fieldset class="choices"><legend>Utseende</legend>
       ${THEMES.map(([v, t]) => `<label class="choice"><input type="radio" name="theme" value="${v}"${themeChoice === v ? ' checked' : ''}> ${esc(t)}</label>`).join('')}
     </fieldset>
-    <p class="trip-meta">Valet och dina sparade resor finns bara i den här telefonen.</p>`);
+    <fieldset class="choices"><legend>Under resan</legend>
+      <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
+    </fieldset>
+    <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
+    <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
+    ${alertTestResult ? `<p class="trip-meta" role="status">${esc(alertTestResult)}</p>` : ''}
+    <p class="trip-meta">Valen och dina sparade resor finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
 }
+let alertTestResult = '';
 
 darkScheme.addEventListener('change', () => {
   applyTheme();
@@ -1370,6 +1391,18 @@ function useSaved(trip) {
 // ---------- Forms ----------
 panel.addEventListener('change', (e) => {
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
+  if (e.target.name === 'alert-default') { setAlertOn(e.target.checked); if (e.target.checked) unlock(); return; }
+  if (e.target.name === 'alert-live' && state.live) {
+    state.live.alert = e.target.checked;
+    if (e.target.checked) unlock();
+    keepScreenOn(state.live.alert && state.live.screen);
+    return renderLive();
+  }
+  if (e.target.name === 'screen-live' && state.live) {
+    state.live.screen = e.target.checked;
+    keepScreenOn(state.live.alert && state.live.screen);
+    return;
+  }
   if (e.target.name === 'theme') {
     themeChoice = e.target.value;
     setTheme(themeChoice);
@@ -1489,6 +1522,15 @@ panel.addEventListener('click', (e) => {
   else if (action === 'live') startLive();
   else if (action === 'live-end') { endLive(); renderDetail(state.selected); }
   else if (action === 'lines-retry') { transitError = false; renderLines(); loadTransit().then(() => { if (content.querySelector('.lines-view')) renderLines(); drawStops(); }); }
+  else if (action === 'alert-test') {
+    unlock();
+    const sound = chime();
+    const vib = vibrate();
+    const speech = speak('Nästa hållplats: Centralstationen. Dags att gå av.');
+    const voice = swedishVoice();
+    alertTestResult = `Signal: ${sound ? 'ja' : 'nej'}. Vibration: ${vib ? 'webbläsaren tog emot den' : 'stöds inte här'}. Uppläsning: ${speech ? (voice ? `ja, med ${voice.name}` : 'ja, men ingen svensk röst hittades (installera svenska under telefonens text till tal)') : 'stöds inte här'}.`;
+    renderSettings();
+  }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
   else if (action === 'board-more') { state.board.loading = true; renderBoard(); loadBoard(); }

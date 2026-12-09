@@ -229,6 +229,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .alts { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 6px; }
 .alt { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 12px; padding: 8px 10px; }
 .alt .badges { margin-top: 4px; }
+.live-switches { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 4px; }
 .vt-list { list-style: none; margin: 8px 0 0; padding: 0; }
 .vt-item { display: grid; grid-template-columns: 3.2em 22px minmax(0, 1fr); gap: 8px; padding: 6px 0; align-items: start; }
 .vt-item time { font-variant-numeric: tabular-nums; font-weight: 700; padding-top: 2px; }
