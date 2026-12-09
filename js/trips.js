@@ -1,5 +1,6 @@
 // Pure helpers for ResRobot v2.1 trip data: parsing, formatting and step texts.
 // No DOM here, so it can be unit tested in Node.
+import { vehicleColor, textOn } from './colors.js';
 
 /** ResRobot returns a single object instead of an array when there is only one item. */
 export const toArray = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
@@ -13,12 +14,25 @@ export function distanceMeters(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** "2026-12-08" + "14:05:00" → local Date. */
+// Minutes Stockholm is ahead of UTC at a given instant (60 in winter, 120 in summer).
+const stockholmParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/Stockholm', hourCycle: 'h23',
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+function stockholmOffset(ms) {
+  const p = Object.fromEntries(stockholmParts.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  return (Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - ms) / 60000;
+}
+
+/** "2026-12-08" + "14:05:00" in Swedish time → Date, whatever time zone the phone is set to. */
 export function toDate(date, time) {
   if (!date || !time) return null;
   const [y, m, d] = date.split('-').map(Number);
   const [hh, mm, ss = 0] = time.split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm, ss);
+  const wall = Date.UTC(y, m - 1, d, hh, mm, ss);
+  let ms = wall - stockholmOffset(wall) * 60000;
+  ms = wall - stockholmOffset(ms) * 60000; // second pass settles the DST change days
+  return new Date(ms);
 }
 
 export const hhmm = (time) => (time ? time.slice(0, 5) : '');
@@ -60,7 +74,9 @@ export function vehicle(leg) {
   const fromName = /(\S+)\s*$/.exec((p.name || leg.name || '').trim());
   const line = String(p.displayNumber || p.line || p.num || leg.transportNumber || (fromName ? fromName[1] : '') || '').trim();
   const operator = String(p.operator || '').trim();
-  return { mode, line, label: line ? `${mode} ${line}` : mode, kind: MODE_KIND[code] || 'other', operator };
+  const kind = MODE_KIND[code] || 'other';
+  const color = vehicleColor({ kind, operator, line, name: p.name || leg.name });
+  return { mode, line, label: line ? `${mode} ${line}` : mode, kind, operator, color, text: textOn(color) };
 }
 
 const point = (o) => (o && Number.isFinite(+o.lat) && Number.isFinite(+o.lon) ? { lat: +o.lat, lon: +o.lon } : null);
@@ -102,6 +118,17 @@ export function parseTrip(trip) {
     shapes: buildShapes(legs),
     timeline: buildTimeline(legs, dep, arr),
     transfers: buildTransfers(legs),
+    rides: rides.map((leg) => ({
+      dep: departure(leg.Origin),
+      time: hhmm(leg.Origin?.rtTime || leg.Origin?.time),
+      stop: point(leg.Origin),
+      stopName: leg.Origin?.name || '',
+      label: vehicle(leg).label,
+      path: ridePath(leg),
+    })),
+    afterBoarding: legs.slice(legs.findIndex((l) => !isWalk(l))).map((leg) => (isWalk(leg)
+      ? [point(leg.Origin), point(leg.Destination)].filter(Boolean)
+      : ridePath(leg))).filter((path) => path.length),
   };
 }
 
@@ -156,8 +183,78 @@ export function buildShapes(legs) {
     if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
     if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
     const v = walk ? null : vehicle(leg);
-    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', points };
+    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', color: v ? v.color : null, text: v ? v.text : null, points };
   }).filter((s) => s.points.length >= 2);
+}
+
+// Departure from a stop, realtime if given. A realtime time just after midnight without
+// its own date belongs to the next day.
+function departure(o) {
+  const planned = toDate(o?.date, o?.time);
+  if (!o?.rtTime) return planned;
+  let rt = toDate(o.rtDate || o.date, o.rtTime);
+  if (rt && planned && !o.rtDate && planned - rt > 12 * 3600000) rt = new Date(rt.getTime() + 86400000);
+  return rt || planned;
+}
+
+function ridePath(leg) {
+  const pts = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
+  return pts.length >= 2 ? pts : [point(leg.Origin), point(leg.Destination)].filter(Boolean);
+}
+
+// Metres from p to the line a–b, on a flat local projection (fine at city scale).
+function toSegment(p, a, b) {
+  const k = Math.cos(rad(p.lat));
+  const ax = (a.lon - p.lon) * k * 111320; const ay = (a.lat - p.lat) * 110540;
+  const bx = (b.lon - p.lon) * k * 111320; const by = (b.lat - p.lat) * 110540;
+  const dx = bx - ax; const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+export function distanceToPath(p, path) {
+  if (!path.length) return Infinity;
+  if (path.length === 1) return distanceMeters(p, path[0]);
+  let best = Infinity;
+  for (let i = 1; i < path.length; i++) best = Math.min(best, toSegment(p, path[i - 1], path[i]));
+  return best;
+}
+
+export const AT_STOP_M = 40;        // owner's decision 2026-12-09
+export const MAX_ACCURACY_M = 100;  // a worse position decides nothing
+export const GRACE_MS = 60000;      // buses are often a little late
+export const MAX_FIX_AGE_MS = 20000; // an older position (phone just woke up) decides nothing
+// Rides and later walks are drawn as straight lines between stops, while roads and rails
+// curve: someone this close to them is taken to be on the way, not to have missed it.
+const ON_ROUTE_M = 150;
+const NEAR_START_M = 300;
+
+/**
+ * Has the traveller missed the first vehicle of a trip (F-021)?
+ * 'ok': not yet departed, at its stop, or along the trip after boarding (on board, changing, walking on).
+ * 'missed': departed and clearly away from them. 'unsure': no position good enough to tell.
+ * Distances count the GPS accuracy, so only a position that is surely away counts.
+ */
+export function missedStatus(trip, fix, now = new Date()) {
+  const first = trip?.rides?.[0];
+  if (!first || !first.dep) return 'ok';
+  if (now - first.dep < GRACE_MS) return 'ok';
+  if (!fix) return 'unsure';
+  if (Number.isFinite(fix.timestamp) && now - fix.timestamp > MAX_FIX_AGE_MS) return 'unsure';
+  const acc = Number.isFinite(fix.accuracy) ? fix.accuracy : 0;
+  if (acc > MAX_ACCURACY_M) return 'unsure';
+  const p = { lat: fix.lat, lon: fix.lon };
+  if (first.stop && distanceMeters(p, first.stop) - acc <= AT_STOP_M) return 'ok';
+  // On board, changing or walking the last bit: anywhere along the trip after the first
+  // boarding. The walk to the first stop does not count: standing still there is the miss.
+  // Near the first stop the 40 m rule holds, so a wider corridor does not hide a miss there.
+  const nearStart = first.stop && distanceMeters(p, first.stop) < NEAR_START_M;
+  const tolerance = nearStart ? AT_STOP_M : ON_ROUTE_M;
+  for (const path of trip.afterBoarding || []) {
+    if (distanceToPath(p, path) - acc <= tolerance) return 'ok';
+  }
+  return 'missed';
 }
 
 /**
@@ -179,6 +276,8 @@ export function buildTimeline(legs, dep, arr) {
     parts.push({
       type: walk ? 'walk' : 'ride',
       kind: walk ? 'walk' : v.kind,
+      color: v ? v.color : null,
+      text: v ? v.text : null,
       label: v ? v.line || v.mode : '',
       title: v ? v.label : 'Gå',
       minutes: Math.max(0, Math.round((end - start) / 60000)),

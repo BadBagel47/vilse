@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle } from '../js/trips.js';
+import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
+import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS } from '../js/colors.js';
+import { parseCoords, formatDDM } from '../js/coords.js';
 import worker, { isAllowedOrigin } from '../worker/src/index.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixture-trip.json', import.meta.url)));
@@ -82,6 +84,94 @@ test('transfers: where and how long (D-016)', () => {
 test('vehicle: operator for the UL ticket button (F-017)', () => {
   const [a] = parseResponse(fixture);
   assert.deepEqual(a.vehicles.map((v) => v.operator), ['UL', '']);
+});
+
+test('coordinates: the usual formats (F-022)', () => {
+  const near = (r, lat, lon) => assert.ok(r && Math.abs(r.lat - lat) < 1e-4 && Math.abs(r.lon - lon) < 1e-4, JSON.stringify(r));
+  for (const text of [
+    'N 59° 51.123 E 017° 38.456', 'N59 51.123 E17 38.456', 'N 59° 51,123 E 017° 38,456', 'n 59 51.123 e 17 38.456',
+    `59°51'07.4"N 17°38'27.4"E`, '59.85205, 17.64093', '59,85205 17,64093', 'N 59.85205 E 17.64093', '59.85205°N 17.64093°E',
+    'GC12345 Cachen N 59° 51.123 E 017° 38.456 https://coord.info/GC12345', 'N 59° 51.123 O 017° 38.456',
+    'N 59° 51.123 Ö 017° 38.456', 'N: 59° 51.123 E: 017° 38.456', 'N 59° 51.123 / E 017° 38.456',
+    '59,85205, 17,64093', '59,85205,17,64093', '59.85205°, 17.64093°', 'Lat: 59.85205 Lon: 17.64093', '+59.85205, +17.64093',
+    'https://maps.google.com/?q=59.85205,+17.64093', 'https://www.openstreetmap.org/?mlat=59.85205&mlon=17.64093#map=15/59.8/17.6',
+    'https://www.openstreetmap.org/#map=15/59.85205/17.64093',
+    'https://www.google.com/maps/place/X/@59.8581,17.6335,17z/data=!3m1!4b1!8m2!3d59.85205!4d17.64093',
+  ]) near(parseCoords(text), 59.85205, 17.64093);
+  near(parseCoords('geo:59.8586,17.6389?q=Stora+torget'), 59.8586, 17.6389);
+  near(parseCoords('https://www.google.com/maps/@59.8586,17.6389,15z'), 59.8586, 17.6389);
+  near(parseCoords('https://maps.google.com/?q=59.8586%2C17.6389'), 59.8586, 17.6389);
+  near(parseCoords('S 33° 51.000 W 151° 12.000'), -33.85, -151.2);
+  for (const bad of ['', 'hej', 'https://coord.info/GC12345', 'N 59° 61.000 E 17° 0.000', '95.1234, 17.2345', 'Storgatan 12.5, 3.14', 'Östra Ågatan 59 v 17']) {
+    assert.equal(parseCoords(bad), null, bad);
+  }
+  assert.equal(formatDDM({ lat: 59.85205, lon: 17.640933 }), 'N 59° 51.123 E 017° 38.456');
+});
+
+test('colours: region colours and readable text (F-015, B-003)', () => {
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'UL', line: '9' }), '#57A639');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'UL', line: '106' }), '#F7B500');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'SL', line: '4' }), '#0067B1');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'SL', line: '570' }), '#D52B1E');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'Skånetrafiken', line: '5', name: 'SkåneExpressen 5' }), '#FFCC00');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'Okänt bolag', line: '1' }), KIND_COLORS.bus);
+  assert.equal(vehicleColor({ kind: 'train', operator: 'UL', line: '40' }), KIND_COLORS.train);
+  // Every colour gets text that reaches 4.5:1.
+  for (const hex of ['#57A639', '#F7B500', '#F8F32B', '#0e7490', '#ea580c', '#dc2626', '#0067B1']) {
+    assert.ok(contrast(hex, textOn(hex)) >= 4.5, hex);
+  }
+  assert.equal(textOn('#F7B500'), '#1b1f24');
+  assert.equal(textOn('#0067B1'), '#ffffff');
+  assert.equal(needsRing('#F8F32B'), true);
+  assert.equal(needsRing('#dc2626'), false);
+  const [a] = parseResponse(fixture);
+  assert.equal(a.vehicles[0].color, '#57A639'); // UL bus 3: city green
+  assert.equal(a.vehicles[0].text, '#1b1f24');
+});
+
+test('missed departure: time, distance and GPS accuracy (F-021)', () => {
+  const [a] = parseResponse(fixture); // Buss 3 leaves Stora torget 14:05 Swedish time
+  const at = (hh, mm) => new Date(`2026-12-08T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+01:00`);
+  const stop = { lat: 59.8586, lon: 17.6389 };
+  const away = { lat: 59.8520, lon: 17.6300 }; // about 850 m from stop and route
+  assert.equal(missedStatus(a, { ...away, accuracy: 10 }, at(14, 4)), 'ok', 'not yet left');
+  assert.equal(missedStatus(a, { ...away, accuracy: 10 }, at(14, 5)), 'ok', 'within the grace minute');
+  assert.equal(missedStatus(a, { ...away, accuracy: 10 }, at(14, 7)), 'missed');
+  assert.equal(missedStatus(a, { ...stop, accuracy: 10 }, at(14, 7)), 'ok', 'at the stop');
+  // 50 m north of the stop: away with ±5 m, but could be at the stop with ±15 m.
+  const north50 = { lat: 59.8586 + 50 / 110540, lon: 17.6389 };
+  assert.equal(missedStatus(a, { ...north50, accuracy: 5 }, at(14, 7)), 'missed');
+  assert.equal(missedStatus(a, { ...north50, accuracy: 15 }, at(14, 7)), 'ok');
+  // 100 m from the stop, beside the start of the route: still a miss (the 40 m rule holds there).
+  assert.equal(missedStatus(a, { lat: 59.8586 - 100 / 110540, lon: 17.6389, accuracy: 5 }, at(14, 7)), 'missed');
+  // On board: on the line between Stora torget and Kungsgatan.
+  assert.equal(missedStatus(a, { lat: 59.85845, lon: 17.6410, accuracy: 10 }, at(14, 7)), 'ok');
+  // On the train, 120 m beside the straight line between its stops (rails curve).
+  assert.equal(missedStatus(a, { lat: 59.8760, lon: 17.6400 + 120 / 56000, accuracy: 10 }, at(14, 25)), 'ok');
+  // Walking the last bit to the destination, long after the bus left.
+  const walk = a.afterBoarding[a.afterBoarding.length - 1];
+  const mid = { lat: (walk[0].lat + walk[1].lat) / 2, lon: (walk[0].lon + walk[1].lon) / 2 };
+  assert.equal(missedStatus(a, { ...mid, accuracy: 8 }, at(14, 34)), 'ok');
+  // An old position (the phone just woke up) decides nothing.
+  assert.equal(missedStatus(a, { ...away, accuracy: 10, timestamp: at(14, 0).getTime() }, at(14, 7)), 'unsure');
+  assert.equal(missedStatus(a, { ...away, accuracy: 10, timestamp: at(14, 7).getTime() - 5000 }, at(14, 7)), 'missed');
+  assert.equal(missedStatus(a, { ...away, accuracy: 150 }, at(14, 7)), 'unsure', 'too vague');
+  assert.equal(missedStatus(a, null, at(14, 7)), 'unsure');
+});
+
+test('times are Swedish whatever the phone is set to', async () => {
+  const { toDate } = await import('../js/trips.js');
+  assert.equal(toDate('2026-12-08', '14:05:00').toISOString(), '2026-12-08T13:05:00.000Z');
+  assert.equal(toDate('2026-07-08', '14:05:00').toISOString(), '2026-07-08T12:05:00.000Z');
+  assert.equal(toDate('2026-03-29', '03:30:00').toISOString(), '2026-03-29T01:30:00.000Z'); // after the spring change
+});
+
+test('realtime departure just after midnight without its own date', () => {
+  const trip = { LegList: { Leg: [{ type: 'JNY', Product: { catCode: '7', num: '1' },
+    Origin: { lat: 59.85, lon: 17.64, date: '2026-12-09', time: '23:58:00', rtTime: '00:03:00' },
+    Destination: { lat: 59.86, lon: 17.65, date: '2026-12-10', time: '00:10:00' } }] } };
+  const [t] = parseResponse({ Trip: [trip] });
+  assert.equal(t.rides[0].dep.toISOString(), '2026-12-09T23:03:00.000Z');
 });
 
 // ---------- Worker ----------

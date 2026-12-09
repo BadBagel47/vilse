@@ -35,8 +35,11 @@ async function newPage() {
     viewport: { width: 412, height: 915 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true,
     userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
     geolocation: { latitude: 59.858, longitude: 17.639, accuracy: 8 }, permissions: ['geolocation'], locale: 'sv-SE',
+    timezoneId: 'Europe/Stockholm',
   });
   const page = await context.newPage();
+  // The sample trips leave at 14:05 on 8 Dec 2026: start the page's clock before that.
+  await page.clock.install({ time: new Date('2026-12-08T13:55:00+01:00') });
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const WORKER_URL = '${WORKER}';` }));
@@ -63,7 +66,7 @@ async function start(page) {
 try {
   const page = await newPage();
   await start(page);
-  assert.equal(await page.locator('#hint').textContent(), 'Tryck på kartan där du vill åka.');
+  assert.equal(await page.locator('#hint p').textContent(), 'Tryck på kartan där du vill åka.');
   assert.ok(await page.locator('#locate').isVisible(), 'locate button visible after fix');
   await page.screenshot({ path: new URL('./out/2-map.png', import.meta.url).pathname });
 
@@ -136,6 +139,32 @@ try {
   await page.locator('.trip').first().focus();
   await page.keyboard.press('Enter');
   await page.locator('.steps').waitFor();
+
+  // F-022: destination from typed coordinates.
+  await page.locator('[data-action="close"]').first().click();
+  await page.locator('[data-action="coords"]').click();
+  await page.locator('#coord-input').fill('hej');
+  await page.locator('form.coords button[type="submit"]').click();
+  assert.match(await page.locator('.coord-error').innerText(), /Hittar inga koordinater/);
+  await page.locator('#coord-input').fill('N 59° 53.880 E 017° 37.920');
+  await page.screenshot({ path: new URL('./out/6-coords.png', import.meta.url).pathname });
+  await page.keyboard.press('Enter');
+  await page.locator('.trip').first().waitFor();
+  assert.equal(await page.locator('.dest-pin').count(), 1);
+  assert.equal(await page.locator('.notice').count(), 0);
+
+  // F-021: the bus leaves 14:05; at 14:07 the traveller is still 60 m from the stop → new search with a notice.
+  let searches = 0;
+  page.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) searches++; });
+  await page.clock.fastForward('12:00');
+  await page.clock.runFor(31000);
+  await page.locator('.notice').waitFor({ timeout: 5000 });
+  assert.equal(await page.locator('.notice').innerText(), 'Buss 3 kl. 14:05 har redan gått. Här är nya förslag.');
+  assert.equal(searches, 1);
+  await page.screenshot({ path: new URL('./out/7-missed.png', import.meta.url).pathname });
+  // Not again within 90 s, even though the sample answer still has the old trip.
+  await page.clock.runFor(31000);
+  assert.equal(searches, 1);
 
   // Too close: tap right on the position.
   const page2 = await newPage();

@@ -20,7 +20,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.5" fill="currentColor"/><circle cx="12" cy="12" r="7.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
     <section id="panel" aria-live="polite">
-      <p id="hint" class="hint">Tryck på kartan där du vill åka.</p>
+      <div id="hint" class="hint">
+        <p>Tryck på kartan där du vill åka.</p>
+        <button class="btn btn--small" type="button" data-action="coords">Ange koordinater</button>
+      </div>
       <div id="content" hidden></div>
     </section>
   </div>
