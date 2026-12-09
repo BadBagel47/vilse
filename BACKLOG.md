@@ -2,20 +2,16 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: what the owner asked for, foundations first.
+Snapshot 2026-12-09. Run A (F-026), B (F-010) and C (F-009, F-027) were run 2026-12-09.
 
-- **A** – standard model, medium level – Settings with light/dark
-  - F-026 – Settings button; light, dark or follow the phone; kept on the phone.
-  - Question: keep the choice on the phone? Rec: yes.
-- **B** – strong model, high level – Search by name
-  - F-010 – Search stops, addresses and places; pick one as destination.
-  - Question: results after Enter, from ResRobot? Rec: yes.
-- **C** – strong model, high level – Saved trips – builds on A
-  - F-009 – Leave at / arrive by a time.
-  - F-027 – Save trips (one-off or weekdays), list, edit, delete; next occurrence for recurring ones.
-  - Question: what a saved trip holds? Rec: name, destination, optional leave/arrive time, date or weekdays.
-  - Question: phone only or synced? Rec: phone only for now.
-- Waiting: F-018 and F-025 (GTFS key; F-018 also the owner's choice of source), F-023 (Geocaching share text), F-019 (Thunderforest), F-020 (GTFS key).
+- **A** – strong model, high level – Real route on the map – waits for the owner's answer (source) and the GTFS key
+  - F-018
+- **B** – strong model, high level – Stops on the map – waits for the GTFS key
+  - F-025
+- **C** – Share a destination to Vilse – waits for the owner's answer (Geocaching share text)
+  - F-023
+- **D** – Thunderforest map – waits for the owner's answer (F-019)
+- **E** – Live bus positions, investigation – waits for the GTFS key (F-020)
 
 ## Features
 
@@ -27,11 +23,6 @@ Snapshot 2026-12-09. Prioritised for: what the owner asked for, foundations firs
 | F-020 | Medium | Investigation waits for the owner's Trafiklab key (GTFS Regional Realtime + Static) as GitHub secret `TRAFIKLAB_GTFS_KEY` | See the bus live on the map. ResRobot has no vehicle positions. Trafiklab GTFS Regional Realtime `VehiclePositions` has them for UL, SL, Östgötatrafiken and Skånetrafiken (not Västtrafik), updated about every 2 s; needs its own Trafiklab key; Bronze 30 000 calls/month (≈ 1 000/day), Silver 2 000 000 (on application). Hard part: matching the bus to the trip (GTFS ids vs ResRobot; line + direction + time via GTFS static routes). Investigate first (D-level), then decide. Source: trafiklab.se/api/gtfs-datasets/gtfs-regional/. Key only as `?key=` query parameter (feeds: opendata.samtrafiken.se/gtfs-rt/{op}/VehiclePositions.pb, static opendata.samtrafiken.se/gtfs/{op}/{op}.zip); data CC0. Plan: a workflow on the agent's work branch samples UL static + positions and prints a summary (the agent can read Actions logs); idea to test: show all buses of the line in the right direction near the route instead of matching the exact trip |
 | F-023 | Medium | Proposed | Receive a shared destination (owner, 2026-12-09: from the Geocaching app). Investigated 2026-12-09: an installed PWA can appear in Android's share menu (Web Share Target, manifest `share_target`) and get the shared text, from which Vilse can read coordinates. It cannot appear in the Geocaching app's "navigate with" list: that list shows apps for `geo:`/navigation links, which a PWA cannot take on Android (unverified on the owner's phone). iPhone: no share target for PWAs. What the Geocaching app's share text contains (coordinates or only a GC link) must be checked on the phone. Needs Vilse to become installable (manifest + service worker; storage that is strictly necessary, no consent needed under LEK 9:28, to confirm). Builds on F-022's coordinate reading |
 | F-025 | Medium | Proposed | Stops on the map (owner, 2026-12-09), grouped so nothing is missed. Proposal: one marker per stop area (platforms A, B, C… merged, as GTFS `parent_station`), shown from about zoom 15; further out, numbered clusters that split when zoomed in (Leaflet.markercluster); stop names at high zoom. Data: Trafiklab GTFS static stops (CC0), turned once a day by GitHub Actions into small files per area on GitHub Pages (no Trafiklab call per map view); same GTFS key as F-020. Alternative: ResRobot "nearby stops" through the Worker (one call per map view, uses the ResRobot quota). Questions: data source; what a tap on a stop does |
-| F-026 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Settings (owner, 2026-12-09), first: light/dark/follow the phone. A settings button opens a small panel. The choice is kept on the phone (localStorage); storage the user asks for is generally allowed without consent under LEK 9:28 (not legal advice, see PTS/IMY). Question: keep the choice on the phone |
-| F-027 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Save and manage trips, one-off and recurring (owner, 2026-12-09; includes F-011 favourite places). A saved trip: name, destination, optionally leave at / arrive by a time, on a date (one-off) or on chosen weekdays (recurring). A list in the panel: tap to search, edit, delete; recurring trips show the next occurrence. Kept on the phone only (localStorage); home/work are personal location data that then never leave the phone except in searches. Builds on F-009 (time) and F-026 (settings/storage). Reminders would need the app installed (F-023) and push: later. Questions: what a saved trip holds; phone only or synced (needs login and a server) |
-| F-009 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Choose departure time: leave at or arrive by a date and time (ResRobot `date`, `time`, `searchForArrival`); needed by F-027. Unparked 2026-12-09 |
-| F-010 | High | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Search by name (owner, 2026-12-09: "Sökning är också dags att ta upp igen"; unparked). ResRobot `location.name` with `type=ALL` finds stops, addresses and places; through the Worker as `/search?q=`; results as a list, pick one as destination. ResRobot says the method is not for search-as-you-type, so search on Enter; stop autocomplete could come later from the GTFS stop list (F-025). Question: results list after Enter from ResRobot |
-| F-011 | Low | Merged into F-027 (2026-12-09) | Save favourite places |
 | F-012 | Low | Parked | Real-time delays |
 
 ## Bugs
@@ -61,3 +52,8 @@ None open.
 | B-003 | Colours readable everywhere: text colour chosen per colour (white where it reaches 4.5:1, else dark), dark casing on all map lines, dark ring on pale step dots; boat colour darkened to #0e7490 | 2026-12-09, tested in Chromium; not yet on the owner's phone |
 | B-004 | The Worker lost `TRAFIKLAB_KEY` after redeploys: it had been saved as type Text, which `wrangler deploy` (run by Workers Builds on every push) removes. Owner re-saved it as Secret 2026-12-09 ("hade gjort fel"); no code change needed | 2026-12-09, owner's fix; search not yet re-tried |
 | F-024 | Dark mode following the phone's setting: dark panel, buttons, notices and geo-kit screens; OpenStreetMap tiles darkened in the browser (CSS filter); light casing on route lines and light rings on dark step dots on the dark map; walk lines lighter | 2026-12-09, tested in Chromium in dark mode with real map tiles; not yet on the owner's phone |
+| F-026 | Settings (gear on the home panel): light, dark or follow the phone, kept on the phone (`vilse.theme`); applied before the page draws | 2026-12-09, tested in Chromium; not yet on the owner's phone |
+| F-010 | Search by name on the home panel: stops, addresses and places from ResRobot `location.name` (Worker `/search`, up to 20, only name/position/kind passed on); results within 50 km of you first, with distance | 2026-12-09, Worker checked with real answers; app tested in Chromium |
+| F-009 | Choose time in the trips list: leave at or arrive by a date and time (Worker passes `date`, `time`, `searchForArrival`); the missed-departure check only runs for "leave now" | 2026-12-09, arrive-by checked with real answers; app tested in Chromium |
+| F-027 | Saved trips on the phone (`vilse.trips`, v1): name, destination, no time / once / weekdays with leave-at or arrive-by; list with next occurrence, tap to search, edit, delete; "Spara resan" from the trips list. Includes F-011 (favourite places) | 2026-12-09, tested in Chromium; not yet on the owner's phone |
+| F-011 | Save favourite places: merged into F-027 | 2026-12-09 |

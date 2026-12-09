@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
 import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS } from '../js/colors.js';
 import { parseCoords, formatDDM } from '../js/coords.js';
+import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations } from '../worker/src/index.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixture-trip.json', import.meta.url)));
@@ -303,4 +304,40 @@ test('worker: search by name passes on only names and positions (F-010)', async 
     globalThis.fetch = realFetch;
   }
   assert.deepEqual(simplifyLocations({}), []);
+});
+
+test('saved trips: next occurrence in Swedish time (F-027)', () => {
+  const at = (iso) => new Date(iso);
+  const weekdays = { mode: 'dep', time: '07:30', days: [1, 2, 3, 4, 5] };
+  // Wednesday 9 Dec 2026, 06:00 → today 07:30
+  assert.deepEqual(nextOccurrence(weekdays, at('2026-12-09T06:00:00+01:00')), { mode: 'dep', date: '2026-12-09', time: '07:30', past: false });
+  // Wednesday 08:00 → Thursday
+  assert.equal(nextOccurrence(weekdays, at('2026-12-09T08:00:00+01:00')).date, '2026-12-10');
+  // Friday evening → Monday
+  assert.equal(nextOccurrence(weekdays, at('2026-12-11T20:00:00+01:00')).date, '2026-12-14');
+  // Sunday only, asked on Sunday after the time → next Sunday
+  assert.equal(nextOccurrence({ mode: 'arr', time: '10:00', days: [7] }, at('2026-12-13T11:00:00+01:00')).date, '2026-12-20');
+  // 23:30 UTC on 9 Dec is already Thursday 00:30 in Sweden
+  assert.equal(swedishNow(at('2026-12-09T23:30:00Z')).weekday, 4);
+  // Once, past and future
+  assert.equal(nextOccurrence({ mode: 'dep', time: '14:00', date: '2026-12-01' }, at('2026-12-09T10:00:00+01:00')).past, true);
+  assert.equal(nextOccurrence({ mode: 'dep', time: '14:00', date: '2026-12-24' }, at('2026-12-09T10:00:00+01:00')).past, false);
+  assert.equal(nextOccurrence(null), null);
+});
+
+test('saved trips: texts and checks (F-027, F-009)', () => {
+  const now = new Date('2026-12-09T10:00:00+01:00');
+  assert.equal(describeDays([1, 2, 3, 4, 5]), 'vardagar');
+  assert.equal(describeDays([6, 7]), 'helger');
+  assert.equal(describeDays([1, 3]), 'mån, ons');
+  assert.equal(describeWhen({ mode: 'arr', time: '07:30', days: [1, 2, 3, 4, 5] }, now), 'Framme 07:30, vardagar');
+  assert.equal(describeWhen({ mode: 'dep', time: '14:00', date: '2026-12-24' }, now), 'Avgår 14:00, 24 dec');
+  assert.equal(describeWhen(null, now), 'Ingen tid');
+  assert.equal(describeSearchTime({ mode: 'dep', date: '2026-12-10', time: '07:30' }, now), 'Avgår i morgon 07:30');
+  assert.equal(describeSearchTime(null, now), 'Avgår nu');
+  assert.equal(validateTrip({ name: ' ', when: null }), 'Ge resan ett namn.');
+  assert.equal(validateTrip({ name: 'Jobbet', when: { mode: 'dep', time: '', days: [1] } }), 'Ange en tid.');
+  assert.equal(validateTrip({ name: 'Jobbet', when: { mode: 'dep', time: '07:30', days: [] } }), 'Välj minst en veckodag.');
+  assert.equal(validateTrip({ name: 'Jobbet', when: { mode: 'dep', time: '07:30', date: '' } }), 'Ange ett datum.');
+  assert.equal(validateTrip({ name: 'Jobbet', when: null }), '');
 });
