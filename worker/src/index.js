@@ -12,7 +12,7 @@ const COORDS = {
 };
 // Fixed upstream options: three trips, stops along the way for drawing.
 const TRIP_FIXED = { format: 'json', lang: 'sv', numF: '3', passlist: '1' };
-const SEARCH_FIXED = { format: 'json', lang: 'sv', maxNo: '10', type: 'ALL' };
+const SEARCH_FIXED = { format: 'json', lang: 'sv', maxNo: '20', type: 'ALL' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
