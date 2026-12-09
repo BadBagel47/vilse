@@ -53,7 +53,8 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 - Done (INFRA, 2026-12-08): vilse in INFRA's PROJEKT.md; address vilse-api.trythis.one approved (INFRA F-028), connected after the first deploy.
 - Done (owner, 2026-12-09): Pages publishes from branch `main` (instead of the branch rule fix); Workers Builds for `worker/` + Worker secret `TRAFIKLAB_KEY` (owner's word).
 - Done (INFRA, 2026-12-09): vilse-api.trythis.one connected; trythis-status target.
-- Optional (owner, via INFRA): agent value (header `x-trythis-agent-token`) for vilse-api.trythis.one, so agent sessions can test the Worker past the Sweden-only rule.
+- Requested from INFRA 2026-12-09 (owner wants the agent to check publishing itself): vilse-api.trythis.one in the "Släpp in agenter" rule + network secret `x-trythis-agent-token` (no prefix) for that host in the environment Default. Then the agent can run a real test search after each change.
+- The agent already sees Workers Builds results as GitHub check runs ("Workers Builds: vilse" on each commit); build logs are only in Cloudflare. One build failed (commit dd71ba4, 2026-12-09 16:18 UTC, reason not visible); later builds succeeded.
 - Suggested to the owner 2026-12-08: code scanning (CodeQL default setup), repo is public (agent-rules AR-039): https://github.com/BadBagel47/vilse/settings/security_analysis.
 - Pending (owner): delete the build-variable copy of `TRAFIKLAB_KEY` in Cloudflare; optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
 - Dropped 2026-12-08: own Cloudflare account, "Edit Cloudflare Workers" token, secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (replaced by Workers Builds).
