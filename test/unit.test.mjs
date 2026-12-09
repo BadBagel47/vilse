@@ -6,7 +6,7 @@ import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS, labelColors, ap
 import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
-import worker, { isAllowedOrigin, simplifyLocations } from '../worker/src/index.js';
+import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures } from '../worker/src/index.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixture-trip.json', import.meta.url)));
 
@@ -303,7 +303,7 @@ test('worker: search by name passes on only names and positions (F-010)', async 
     assert.equal(called.searchParams.get('input'), 'stora torget?');
     assert.equal(called.searchParams.get('type'), 'ALL');
     assert.deepEqual(await res.json(), { results: [
-      { name: 'Uppsala Stora torget', lat: 59.8586, lon: 17.6389, kind: 'stop' },
+      { name: 'Uppsala Stora torget', lat: 59.8586, lon: 17.6389, kind: 'stop', id: '740000005' },
       { name: 'Svartbäcksgatan 10, Uppsala', lat: 59.862, lon: 17.637, kind: 'address' },
       { name: 'Uppsala domkyrka', lat: 59.858, lon: 17.633, kind: 'place' },
     ] });
@@ -407,4 +407,30 @@ test('walking route along a small street grid (F-028)', () => {
   assert.ok(!pts.some((p) => Math.abs(p.lat - 59.851) < 1e-6 && Math.abs(p.lon - 17.632) < 1e-6));
   // Too far from any street: no route, keep the straight line.
   assert.equal(route(g, { lat: 59.80, lon: 17.50 }, to), null);
+});
+
+test('worker: departure board for a stop (F-033)', async () => {
+  const realFetch = globalThis.fetch;
+  let called;
+  const answer = { Departure: [
+    { name: 'Länstrafik buss 3', time: '14:05:00', date: '2026-12-09', rtTime: '14:07:00', rtDate: '2026-12-09', direction: 'Gottsunda', track: 'B', stop: 'Stora torget',
+      Product: [{ displayNumber: '3', catCode: '7', operator: 'UL', name: 'Länstrafik buss 3' }], JourneyDetailRef: { ref: 'x' } },
+    { name: 'broken' },
+  ], TechnicalMessages: {} };
+  globalThis.fetch = async (url) => { called = new URL(url); return new Response(JSON.stringify(answer), { status: 200 }); };
+  try {
+    const res = await worker.fetch(req('/departures?id=740000005'), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 200);
+    assert.equal(called.pathname, '/v2.1/departureBoard');
+    assert.equal(called.searchParams.get('id'), '740000005');
+    assert.equal(called.searchParams.get('duration'), '120');
+    assert.deepEqual(await res.json(), { departures: [{ date: '2026-12-09', time: '14:05:00', rtDate: '2026-12-09', rtTime: '14:07:00', line: '3', catCode: '7',
+      operator: 'UL', name: 'Länstrafik buss 3', direction: 'Gottsunda', track: 'B', stop: 'Stora torget' }] });
+    assert.equal((await worker.fetch(req('/departures?id=abc'), { TRAFIKLAB_KEY: 'k' })).status, 400);
+    await worker.fetch(req('/departures?id=740000005&date=2026-12-09&time=16:00'), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(called.searchParams.get('time'), '16:00');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.deepEqual(simplifyDepartures({}), []);
 });

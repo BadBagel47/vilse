@@ -1,7 +1,8 @@
-// Cloudflare Worker: forwards trip searches and name searches to Trafiklab's ResRobot v2.1
-// with the API key kept as the secret TRAFIKLAB_KEY. Only GET /trip (four coordinates and
-// optionally a date and time) and GET /search (a name) are accepted, only from the app's
-// own origin. Nothing is stored or logged.
+// Cloudflare Worker: forwards trip searches, name searches and departure boards to
+// Trafiklab's ResRobot v2.1 with the API key kept as the secret TRAFIKLAB_KEY. Only
+// GET /trip (four coordinates, optionally a time), GET /search (a name) and
+// GET /departures (a stop id, optionally a time) are accepted, only from the app's own
+// origin. Nothing is stored or logged.
 
 const BASE = 'https://api.resrobot.se/v2.1';
 const ALLOWED_ORIGINS = ['https://badbagel47.github.io'];
@@ -17,6 +18,8 @@ const TRIP_FIXED = { format: 'json', lang: 'sv', numF: '6', passlist: '1' };
 const CONTEXT = /^[^\u0000-\u001f\u007f]{1,1000}$/;
 const SEARCH_FIXED = { format: 'json', lang: 'sv', maxNo: '20', type: 'ALL' };
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+const STOP_ID = /^\d{6,12}$/;
+const BOARD_FIXED = { format: 'json', lang: 'sv', duration: '120' };
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const isAllowedOrigin = (origin) => !!origin && ALLOWED_ORIGINS.includes(origin);
@@ -103,7 +106,10 @@ export function simplifyLocations(body) {
     const lon = Number(loc?.lon);
     if (!loc || typeof loc.name !== 'string' || !Number.isFinite(lat) || !Number.isFinite(lon)) continue;
     const kind = item.StopLocation ? 'stop' : (KIND[loc.type] || 'place');
-    out.push({ name: loc.name.slice(0, 120), lat, lon, kind });
+    const entry = { name: loc.name.slice(0, 120), lat, lon, kind };
+    // A stop's id opens its departure board (F-033).
+    if (kind === 'stop' && STOP_ID.test(String(loc.extId || ''))) entry.id = String(loc.extId);
+    out.push(entry);
   }
   return out;
 }
@@ -119,6 +125,39 @@ async function search(url, env, cors) {
   return json({ results: simplifyLocations(r.body) }, 200, cors);
 }
 
+const text = (v, n = 80) => (typeof v === 'string' ? v.slice(0, n) : '');
+const toList = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+
+/** ResRobot departureBoard answer → the departures, with only what the app shows. */
+export function simplifyDepartures(body) {
+  return toList(body?.Departure).map((d) => {
+    const p = toList(d.Product)[0] || {};
+    return {
+      date: text(d.date, 10), time: text(d.time, 8), rtDate: text(d.rtDate, 10), rtTime: text(d.rtTime, 8),
+      line: text(p.displayNumber || p.num || p.line, 12), catCode: text(String(p.catCode ?? ''), 2),
+      operator: text(p.operator, 40), name: text(p.name || d.name, 60),
+      direction: text(d.direction), track: text(d.rtTrack || d.track, 12), stop: text(d.stop),
+    };
+  }).filter((d) => d.time && d.date);
+}
+
+async function departures(url, env, cors) {
+  const id = url.searchParams.get('id') || '';
+  if (!STOP_ID.test(id)) return json({ error: 'bad_request', param: 'id' }, 400, cors);
+  const params = new URLSearchParams(BOARD_FIXED);
+  params.set('id', id);
+  const date = url.searchParams.get('date');
+  const time = url.searchParams.get('time');
+  if (date !== null || time !== null) {
+    if (!DATE.test(date || '') || !TIME.test(time || '')) return json({ error: 'bad_request', param: 'date' }, 400, cors);
+    params.set('date', date);
+    params.set('time', time);
+  }
+  const r = await upstream('departureBoard', params, env, cors);
+  if (r.response) return r.response;
+  return json({ departures: simplifyDepartures(r.body) }, 200, cors);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -130,6 +169,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/trip') return trip(url, env, cors);
     if (url.pathname === '/search') return search(url, env, cors);
+    if (url.pathname === '/departures') return departures(url, env, cors);
     return json({ error: 'not_found' }, 404, cors);
   },
 };
