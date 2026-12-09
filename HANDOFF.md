@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-09:** branch `claude/gtfs-investigation-1796840457` holds a one-off investigation workflow (`tools/investigate_gtfs.py`, run on push to that branch; prints only a summary). Keep it for F-020/F-025/F-018 until a GTFS Static key exists (owner: add the API "GTFS Regional Static data" in the Trafiklab project and save its key as GitHub secret `TRAFIKLAB_GTFS_STATIC_KEY`); never merge it to main. Real paging checked 2026-12-09: 6 trips per call, `context`=scrF gives the next 6.
 0. **2026-12-09:** F-024 dark mode published (owner to try). F-018 stopped: ResRobot `poly=1` gives only the stops; needs GTFS shapes (owner's GTFS key) or a routing service. Suggestion for geo-kit (other repo, not written from here): a theme that follows `prefers-color-scheme`; vilse overrides geo-kit's CSS variables in a media query meanwhile.
 0. **2026-12-09:** `TRAFIKLAB_KEY` must be a runtime **Secret** on the Worker (Settings → Variables and Secrets), never Text: Text variables vanish at every Workers Builds deploy (B-004). Optional one-time action for the owner: Workers Builds "build watch paths" `worker/*`, so docs commits do not redeploy the Worker.
 0. **2026-12-09 (later):** F-021 (missed departure), F-022 (coordinates), B-003 + F-015 (colours) built; owner to try outdoors. F-015's region colours are matched on `Product.operator`; only "UL" is seen in a real answer, the other operator names and line rules are unverified (docs/bus-colours.md).
