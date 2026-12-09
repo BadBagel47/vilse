@@ -7,6 +7,7 @@ import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
+import { decodeShapes, sliceShape, rideAlong } from '../js/shapes.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures } from '../worker/src/index.js';
 
@@ -533,9 +534,10 @@ test('worker: departures for a stop from the map by position and name (F-025)', 
 test('stops on the map: data, filter and clusters (F-025)', () => {
   const { stations, lines } = readTransit(
     { v: 1, s: [['a', 'Centralstationen', 59.858, 17.647, [0, 1]], ['b', 'Stora torget', 59.8586, 17.6389, [0]], ['c', 'Gamla Uppsala', 59.898, 17.632, [2]]] },
-    { v: 1, l: [['3', 700], ['40', 101], ['5', 900]] },
+    { v: 1, l: [['3', 700, '3'], ['40', 101, '../x'], ['5', 900]] },
   );
   assert.deepEqual(lines.map((l) => l.kind), ['bus', 'train', 'tram']);
+  assert.deepEqual(lines.map((l) => l.file), ['3', '', ''], 'a route file name, nothing odd');
   assert.equal(kindOfRouteType(1501), 'taxi');
   assert.equal(filterStations(stations, new Set()).length, 3, 'no choice: all');
   assert.deepEqual(filterStations(stations, new Set([1])).map((s) => s.id), ['a']);
@@ -560,4 +562,24 @@ test('worker: earlier trips and change limit (F-036, F-037)', async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('line routes: decode and ride along the street (F-032, F-018)', () => {
+  // A route north along 17.60 then east along 59.81: an L shape, about 1.1 km + 1.1 km.
+  const flat = [5980000, 1760000, 1000, 0, 0, 2000];
+  const [dir0] = decodeShapes({ v: 1, line: '7', d: [{ dir: 0, p: flat }, { dir: 1, p: ['x'] }] });
+  assert.deepEqual(dir0.pts, [{ lat: 59.8, lon: 17.6 }, { lat: 59.81, lon: 17.6 }, { lat: 59.81, lon: 17.62 }]);
+  assert.equal(decodeShapes({ d: [{ dir: 1, p: ['x', 1] }] }).length, 0, 'bad numbers: left out');
+  // Stops a little off the street; the ride follows the corner instead of cutting it.
+  const stops = [{ lat: 59.802, lon: 17.6003 }, { lat: 59.81, lon: 17.61 }, { lat: 59.8102, lon: 17.618 }];
+  const pts = sliceShape(dir0.pts, stops);
+  assert.ok(pts.some((p) => p.lat === 59.81 && p.lon === 17.6), 'passes the corner');
+  assert.ok(Math.abs(pts[0].lat - 59.802) < 1e-6 && pts[0].lon === 17.6);
+  // The wrong way along the shape, or a stop far from it: no route.
+  assert.equal(sliceShape(dir0.pts, [...stops].reverse()), null);
+  assert.equal(sliceShape(dir0.pts, [stops[0], { lat: 59.9, lon: 17.7 }]), null);
+  // rideAlong picks the shape that fits.
+  const back = { dir: 1, pts: [...dir0.pts].reverse() };
+  assert.ok(rideAlong([dir0, back], [...stops].reverse()));
+  assert.equal(rideAlong([], stops), null);
 });

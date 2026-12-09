@@ -8,6 +8,7 @@ import { icon } from './icons.js';
 import { liveStatus, alternatives } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster } from './stops.js';
+import { decodeShapes, rideAlong } from './shapes.js';
 import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -49,6 +50,7 @@ new ResizeObserver(() => {
 }).observe(panel);
 
 const meLayer = L.layerGroup().addTo(map);
+const linesLayer = L.layerGroup().addTo(map);
 const stopsLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
 let meDot = null;
@@ -698,12 +700,26 @@ async function followStreets(line, points, trip) {
   line.setLatLngs(pts.map((p) => [p.lat, p.lon]));
 }
 
+// Redraws a ride along the line's real route (F-018) where the line's shape is known
+// (Uppsala län for now); elsewhere the line goes straight from stop to stop.
+async function followLine(s, trip, polylines) {
+  const op = String(s.operator || '').toLowerCase();
+  if (!s.line || !OPERATORS.includes(op)) return;
+  const data = await loadTransit();
+  const l = data?.lines.find((x) => x.op === op && x.name === s.line);
+  const shapes = l?.file ? await loadShape(op, l.file) : null;
+  const pts = shapes ? rideAlong(shapes, s.points) : null;
+  const shown = !!state.trips?.includes(trip);
+  if (!pts || !shown || !polylines.every((x) => routeLayer.hasLayer(x))) return;
+  for (const x of polylines) x.setLatLngs(pts.map((p) => [p.lat, p.lon]));
+}
+
 function drawTrip(trip, { fit = true } = {}) {
   routeLayer.clearLayers();
   for (const s of trip.shapes) {
     const latlngs = s.points.map((p) => [p.lat, p.lon]);
     const color = s.walk ? (isDark() ? '#9aa3af' : KIND_COLORS.walk) : s.color;
-    if (!s.walk) L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
+    const casing = s.walk ? null : L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
     const line = L.polyline(latlngs, {
       color,
       weight: s.walk ? 4 : 6,
@@ -712,6 +728,7 @@ function drawTrip(trip, { fit = true } = {}) {
       interactive: false,
     }).addTo(routeLayer);
     if (s.walk) followStreets(line, s.points, trip);
+    else followLine(s, trip, [casing, line]);
     if (!s.walk) {
       for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
         L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
@@ -1016,7 +1033,8 @@ function loadTransit() {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json();
       })));
-      return readTransit(st, ln);
+      const t = readTransit(st, ln);
+      return { ...t, lines: t.lines.map((l) => ({ ...l, op })) };
     })).then((parts) => {
       // Several operators: one list of lines, station line indexes shifted to match.
       const lines = [];
@@ -1038,6 +1056,42 @@ function loadTransit() {
     }).catch(() => { transitPromise = null; transitError = true; return null; });
   }
   return transitPromise;
+}
+
+// A line's route (F-032, F-018), fetched once.
+const shapeCache = new Map();
+function loadShape(op, file) {
+  const key = `${op}/${file}`;
+  if (!shapeCache.has(key)) {
+    shapeCache.set(key, fetch(new URL(`data/transit/${op}/shapes/${file}.json`, document.baseURI))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j ? decodeShapes(j) : null))
+      .catch(() => { shapeCache.delete(key); return null; }));
+  }
+  return shapeCache.get(key);
+}
+
+// The chosen lines' routes under the stops (F-032). At most MAX_LINES_DRAWN, so a long
+// choice does not fetch every route.
+const MAX_LINES_DRAWN = 15;
+let linesToken = 0;
+async function drawLines() {
+  const token = ++linesToken;
+  linesLayer.clearLayers();
+  if (!stopChoice.show || !stopChoice.lines.length) return;
+  const data = await loadTransit();
+  if (!data || token !== linesToken) return;
+  const chosen = data.lines.filter((l) => l.file && stopChoice.lines.includes(l.name)).slice(0, MAX_LINES_DRAWN);
+  const loaded = await Promise.all(chosen.map((l) => loadShape(l.op, l.file)));
+  if (token !== linesToken) return;
+  chosen.forEach((l, i) => {
+    const color = lineVehicle(l).color;
+    for (const sh of loaded[i] || []) {
+      const ll = sh.pts.map((p) => [p.lat, p.lon]);
+      L.polyline(ll, { color: isDark() ? '#ffffff' : DARK, weight: 7, opacity: isDark() ? 0.5 : 0.45, interactive: false }).addTo(linesLayer);
+      L.polyline(ll, { color, weight: 4, opacity: 0.9, lineCap: 'round', interactive: false }).addTo(linesLayer);
+    }
+  });
 }
 
 const chosenIndexes = () => new Set(transit ? transit.lines.map((l, i) => (stopChoice.lines.includes(l.name) ? i : -1)).filter((i) => i >= 0) : []);
@@ -1097,7 +1151,7 @@ function refreshStops() {
 }
 map.on('moveend zoomend', refreshStops);
 drawStops(); // the button's state from the saved choice
-if (stopChoice.lines.length) loadTransit().then(drawStops);
+if (stopChoice.lines.length) loadTransit().then(() => { drawStops(); drawLines(); });
 
 // A form being filled in (saving a trip, choosing a time) is not thrown away by the map.
 const formOpen = () => !!content.querySelector('form.tripform, form.timeform');
@@ -1119,7 +1173,7 @@ function renderLines() {
   show(`<div class="lines-view">
       <div class="head">${backTo()}<h2>Hållplatser på kartan</h2></div>
       <label class="choice"><input type="checkbox" name="show-stops"${stopChoice.show ? ' checked' : ''}> Visa hållplatser</label>
-      <p class="trip-meta">Välj linjer för att bara se deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
+      <p class="trip-meta">Välj linjer för att se var de går och bara deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
       ${body}
     </div>`, { keep: !!content.querySelector('.lines-view') });
 }
@@ -1127,6 +1181,7 @@ function renderLines() {
 function saveStopChoice() {
   setStopChoice(stopChoice);
   refreshStops();
+  drawLines();
 }
 
 // ---------- Going back from a side view ----------
@@ -1161,6 +1216,7 @@ let alertTestResult = '';
 
 darkScheme.addEventListener('change', () => {
   applyTheme();
+  drawLines();
   if (state.trips && state.selected != null && content.querySelector('.steps')) renderDetail(state.selected);
   else if (state.live && content.querySelector('.live')) renderLive();
 });
@@ -1407,6 +1463,7 @@ panel.addEventListener('change', (e) => {
     themeChoice = e.target.value;
     setTheme(themeChoice);
     applyTheme();
+    drawLines();
   }
   const form = e.target.closest('form.tripform');
   if (form && e.target.name === 'kind') {

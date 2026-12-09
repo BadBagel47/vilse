@@ -228,7 +228,7 @@ export function buildShapes(legs) {
     if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
     if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
     const v = walk ? null : vehicle(leg);
-    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', line: v ? v.line : '', color: v ? v.color : null, bg: v ? v.bg : null, text: v ? v.text : null, points };
+    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', line: v ? v.line : '', operator: v ? v.operator : '', color: v ? v.color : null, bg: v ? v.bg : null, text: v ? v.text : null, points };
   }).filter((s) => s.points.length >= 2);
 }
 
