@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle } from '../js/trips.js';
+import { parseResponse, classifyError, isoMinutes, formatDistance, formatDuration, vehicle, missedStatus } from '../js/trips.js';
+import { vehicleColor, textOn, contrast, needsRing, KIND_COLORS } from '../js/colors.js';
+import { parseCoords, formatDDM } from '../js/coords.js';
 import worker, { isAllowedOrigin } from '../worker/src/index.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixture-trip.json', import.meta.url)));
@@ -82,6 +84,61 @@ test('transfers: where and how long (D-016)', () => {
 test('vehicle: operator for the UL ticket button (F-017)', () => {
   const [a] = parseResponse(fixture);
   assert.deepEqual(a.vehicles.map((v) => v.operator), ['UL', '']);
+});
+
+test('coordinates: the usual formats (F-022)', () => {
+  const near = (r, lat, lon) => assert.ok(r && Math.abs(r.lat - lat) < 1e-4 && Math.abs(r.lon - lon) < 1e-4, JSON.stringify(r));
+  for (const text of [
+    'N 59° 51.123 E 017° 38.456', 'N59 51.123 E17 38.456', 'N 59° 51,123 E 017° 38,456', 'n 59 51.123 e 17 38.456',
+    `59°51'07.4"N 17°38'27.4"E`, '59.85205, 17.64093', '59,85205 17,64093', 'N 59.85205 E 17.64093', '59.85205°N 17.64093°E',
+    'GC12345 Cachen N 59° 51.123 E 017° 38.456 https://coord.info/GC12345', 'N 59° 51.123 O 017° 38.456',
+  ]) near(parseCoords(text), 59.85205, 17.64093);
+  near(parseCoords('geo:59.8586,17.6389?q=Stora+torget'), 59.8586, 17.6389);
+  near(parseCoords('https://www.google.com/maps/@59.8586,17.6389,15z'), 59.8586, 17.6389);
+  near(parseCoords('https://maps.google.com/?q=59.8586%2C17.6389'), 59.8586, 17.6389);
+  near(parseCoords('S 33° 51.000 W 151° 12.000'), -33.85, -151.2);
+  for (const bad of ['', 'hej', 'https://coord.info/GC12345', 'N 59° 61.000 E 17° 0.000', '95.1, 17.2']) assert.equal(parseCoords(bad), null, bad);
+  assert.equal(formatDDM({ lat: 59.85205, lon: 17.640933 }), 'N 59° 51.123 E 017° 38.456');
+});
+
+test('colours: region colours and readable text (F-015, B-003)', () => {
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'UL', line: '9' }), '#57A639');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'UL', line: '106' }), '#F7B500');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'SL', line: '4' }), '#0067B1');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'SL', line: '570' }), '#D52B1E');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'Skånetrafiken', line: '5', name: 'SkåneExpressen 5' }), '#FFCC00');
+  assert.equal(vehicleColor({ kind: 'bus', operator: 'Okänt bolag', line: '1' }), KIND_COLORS.bus);
+  assert.equal(vehicleColor({ kind: 'train', operator: 'UL', line: '40' }), KIND_COLORS.train);
+  // Every colour gets text that reaches 4.5:1.
+  for (const hex of ['#57A639', '#F7B500', '#F8F32B', '#0e7490', '#ea580c', '#dc2626', '#0067B1']) {
+    assert.ok(contrast(hex, textOn(hex)) >= 4.5, hex);
+  }
+  assert.equal(textOn('#F7B500'), '#1b1f24');
+  assert.equal(textOn('#0067B1'), '#ffffff');
+  assert.equal(needsRing('#F8F32B'), true);
+  assert.equal(needsRing('#dc2626'), false);
+  const [a] = parseResponse(fixture);
+  assert.equal(a.vehicles[0].color, '#57A639'); // UL bus 3: city green
+  assert.equal(a.vehicles[0].text, '#1b1f24');
+});
+
+test('missed departure: time, distance and GPS accuracy (F-021)', () => {
+  const [a] = parseResponse(fixture); // Buss 3 leaves Stora torget 14:05
+  const at = (hh, mm) => new Date(2026, 11, 8, hh, mm);
+  const stop = { lat: 59.8586, lon: 17.6389 };
+  const away = { lat: 59.8520, lon: 17.6300 }; // about 850 m from stop and route
+  assert.equal(missedStatus(a, { ...away, accuracy: 10 }, at(14, 4)), 'ok', 'not yet left');
+  assert.equal(missedStatus(a, { ...away, accuracy: 10 }, at(14, 5)), 'ok', 'within the grace minute');
+  assert.equal(missedStatus(a, { ...away, accuracy: 10 }, at(14, 7)), 'missed');
+  assert.equal(missedStatus(a, { ...stop, accuracy: 10 }, at(14, 7)), 'ok', 'at the stop');
+  // 50 m north of the stop: away with ±5 m, but could be at the stop with ±15 m.
+  const north50 = { lat: 59.8586 + 50 / 110540, lon: 17.6389 };
+  assert.equal(missedStatus(a, { ...north50, accuracy: 5 }, at(14, 7)), 'missed');
+  assert.equal(missedStatus(a, { ...north50, accuracy: 15 }, at(14, 7)), 'ok');
+  // On board: on the line between Stora torget and Kungsgatan.
+  assert.equal(missedStatus(a, { lat: 59.85845, lon: 17.6410, accuracy: 10 }, at(14, 7)), 'ok');
+  assert.equal(missedStatus(a, { ...away, accuracy: 150 }, at(14, 7)), 'unsure', 'too vague');
+  assert.equal(missedStatus(a, null, at(14, 7)), 'unsure');
 });
 
 // ---------- Worker ----------

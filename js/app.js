@@ -1,6 +1,8 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
-import { parseResponse, distanceMeters, formatDuration } from './trips.js';
+import { parseResponse, distanceMeters, formatDuration, missedStatus } from './trips.js';
+import { KIND_COLORS, DARK, needsRing } from './colors.js';
+import { parseCoords } from './coords.js';
 
 const L = window.L;
 const PRIVACY = 'Din position används bara för att söka resan och sparas inte.';
@@ -78,6 +80,7 @@ kit.subscribe(() => {
     state.fix = location.fix;
     showMe(location.fix);
     if (state.pending && state.dest) search();
+    checkMissed();
   }
   if (!location.fix && (location.status === 'denied' || location.status === 'blocked' || location.status === 'unsupported' || location.status === 'insecure') && state.pending) {
     renderNoGps();
@@ -105,13 +108,14 @@ locateBtn.addEventListener('click', () => {
 });
 
 // ---------- Destination ----------
-map.on('click', (e) => {
-  const dest = { lat: e.latlng.lat, lon: e.latlng.lng };
+function setDest(dest) {
   state.dest = dest;
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
   search();
-});
+}
+
+map.on('click', (e) => setDest({ lat: e.latlng.lat, lon: e.latlng.lng }));
 
 function clearAll() {
   state.request++;
@@ -127,10 +131,11 @@ function clearAll() {
 }
 
 // ---------- Search ----------
-async function search() {
+async function search({ notice = null } = {}) {
   const id = ++state.request;
   state.trips = null;
   state.selected = null;
+  state.notice = notice;
   routeLayer.clearLayers();
 
   if (!state.fix) {
@@ -169,6 +174,28 @@ async function search() {
     renderError(err);
   }
 }
+
+// ---------- Missed departure (F-021) ----------
+// While trips are shown, look every half minute (and when the page wakes up) whether the
+// first vehicle has left without you; if so, search again from where you are.
+const MISSED_CHECK_MS = 30000;
+const MIN_AUTO_GAP_MS = 90000;
+let lastAutoSearch = 0;
+
+function checkMissed() {
+  if (!state.trips || !state.dest || document.visibilityState === 'hidden') return;
+  const trip = state.selected != null ? state.trips[state.selected] : state.trips[0];
+  if (!trip || missedStatus(trip, state.fix, new Date()) !== 'missed') return;
+  if (Date.now() - lastAutoSearch < MIN_AUTO_GAP_MS) return;
+  lastAutoSearch = Date.now();
+  const first = trip.rides[0];
+  const notice = state.selected != null
+    ? `Du hann inte med ${first.label} kl. ${first.time}. Här är nya förslag.`
+    : `${first.label} kl. ${first.time} har redan gått. Här är nya förslag.`;
+  search({ notice });
+}
+setInterval(checkMissed, MISSED_CHECK_MS);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkMissed(); });
 
 // ---------- Rendering ----------
 function show(html) {
@@ -225,7 +252,7 @@ function renderMessage({ error = false, title, text, code, retry = true }) {
 }
 
 function badge(v) {
-  return `<span class="badge badge--${esc(v.kind)}">${esc(v.label)}</span>`;
+  return `<span class="badge" style="background:${esc(v.color)};color:${esc(v.text)}">${esc(v.label)}</span>`;
 }
 
 // A bar per trip: walks, rides and waits in proportion to their time. The same facts are
@@ -233,9 +260,9 @@ function badge(v) {
 function timeline(t) {
   if (!t.timeline.length) return '';
   const parts = t.timeline.map((p) => {
-    const color = p.type === 'ride' ? `var(--${p.kind}, var(--other))` : '';
-    const text = p.type === 'ride' && p.share >= 0.12 ? esc(p.label) : '';
-    return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${color ? `;background:${color}` : ''}">${text}</span>`;
+    const ride = p.type === 'ride';
+    const text = ride && p.share >= 0.12 ? esc(p.label) : '';
+    return `<span class="tl tl--${p.type}" style="flex-grow:${p.share.toFixed(3)}${ride ? `;background:${esc(p.color)};color:${esc(p.text)}` : ''}">${text}</span>`;
   }).join('');
   return `<span class="timeline" aria-hidden="true">${parts}</span>`;
 }
@@ -284,6 +311,7 @@ function renderList() {
   show(`<div class="head"><h2>Resor dit</h2>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
+    ${state.notice ? `<p class="notice" role="status">${esc(state.notice)}</p>` : ''}
     <ul class="trips">${items}</ul><p class="privacy">${esc(PRIVACY)}</p>`);
 }
 
@@ -291,7 +319,7 @@ function renderDetail(i) {
   const t = state.trips[i];
   state.selected = i;
   const steps = t.steps.map((s) => `<li class="step step--${s.kind}">
-      <span class="step-dot"${s.vehicle ? ` style="background:var(--${esc(s.vehicle.kind)}, var(--other))"` : ''}></span>
+      <span class="step-dot"${s.vehicle ? ` style="background:${esc(s.vehicle.color)}${needsRing(s.vehicle.color) ? `;box-shadow:0 0 0 2px ${DARK}` : ''}"` : ''}></span>
       <div><div class="step-title">${esc(s.title)}</div>${s.detail ? `<div class="step-detail">${esc(s.detail)}</div>` : ''}</div></li>`).join('');
   show(`<div class="head">${backButton}<h2>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</h2>${closeButton}</div>
     <p class="summary">${esc(formatDuration(t.minutes))}${t.vehicles.length ? ` · ${esc(transfersText(t.changes))}` : ''}</p>
@@ -301,7 +329,7 @@ function renderDetail(i) {
 }
 
 // ---------- Route drawing ----------
-const COLORS = { walk: '#6b7280', bus: '#dc2626', train: '#7c3aed', metro: '#2563eb', tram: '#ea580c', boat: '#0891b2', other: '#0f766e', taxi: '#0f766e' };
+// Rides get a dark casing so every colour shows on every map ground (B-003).
 
 // A small text tag on the map (line name or transfer time). Not clickable: it only labels.
 function mapTag(latlng, html, cls) {
@@ -328,9 +356,10 @@ function drawTrip(trip) {
   routeLayer.clearLayers();
   for (const s of trip.shapes) {
     const latlngs = s.points.map((p) => [p.lat, p.lon]);
-    if (!s.walk) L.polyline(latlngs, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(routeLayer);
+    const color = s.walk ? KIND_COLORS.walk : s.color;
+    if (!s.walk) L.polyline(latlngs, { color: DARK, weight: 9, opacity: 0.75, interactive: false }).addTo(routeLayer);
     L.polyline(latlngs, {
-      color: COLORS[s.kind] || COLORS.other,
+      color,
       weight: s.walk ? 4 : 6,
       dashArray: s.walk ? '2 8' : null,
       lineCap: 'round',
@@ -338,13 +367,13 @@ function drawTrip(trip) {
     }).addTo(routeLayer);
     if (!s.walk) {
       for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
-        L.circleMarker(p, { radius: 5, color: COLORS[s.kind] || COLORS.other, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
+        L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
       }
     }
   }
   for (const s of trip.shapes) {
     if (s.walk || !s.label) continue;
-    mapTag(midpoint(s.points), `<span class="map-tag" style="background:${COLORS[s.kind] || COLORS.other}">${esc(s.label)}</span>`, 'map-tag--line');
+    mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.color)};color:${esc(s.text)}">${esc(s.label)}</span>`, 'map-tag--line');
   }
   for (const x of trip.transfers) {
     if (x.minutes == null) continue;
@@ -364,12 +393,44 @@ function fitToTrip(trip) {
   map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
 }
 
+// ---------- Coordinates (F-022) ----------
+function renderCoords(value = '', error = '') {
+  show(`<form class="coords" novalidate>
+      <div class="head"><h2>Koordinater för resmålet</h2>${closeButton}</div>
+      <label for="coord-input">Skriv eller klistra in koordinater</label>
+      <input id="coord-input" name="coords" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false"
+        placeholder="N 59° 51.123 E 017° 38.456" value="${esc(value)}"${error ? ' aria-invalid="true" aria-describedby="coord-error"' : ''}>
+      <p class="trip-meta">Även 59.85205, 17.64093 och länkar från kartappar fungerar.</p>
+      ${error ? `<p id="coord-error" class="coord-error" role="alert">${esc(error)}</p>` : ''}
+      <div class="actions"><button class="btn btn--primary" type="submit">Sök resa dit</button></div>
+    </form>`);
+  const input = $('#coord-input');
+  input.focus();
+  input.setSelectionRange(input.value.length, input.value.length);
+}
+
+content.addEventListener('input', (e) => {
+  if (e.target.id !== 'coord-input') return;
+  e.target.removeAttribute('aria-invalid');
+  $('#coord-error')?.remove();
+});
+
+content.addEventListener('submit', (e) => {
+  if (!e.target.matches('form.coords')) return;
+  e.preventDefault();
+  const value = $('#coord-input').value;
+  const pos = parseCoords(value);
+  if (!pos) return renderCoords(value, 'Hittar inga koordinater i texten. Exempel: N 59° 51.123 E 017° 38.456');
+  setDest(pos);
+});
+
 // ---------- Panel actions ----------
-content.addEventListener('click', (e) => {
+panel.addEventListener('click', (e) => {
   const tripBtn = e.target.closest('[data-trip]');
   if (tripBtn) return renderDetail(Number(tripBtn.dataset.trip));
   const action = e.target.closest('[data-action]')?.dataset.action;
   if (action === 'close') clearAll();
+  else if (action === 'coords') renderCoords();
   else if (action === 'retry') search();
   else if (action === 'back') {
     state.selected = null;

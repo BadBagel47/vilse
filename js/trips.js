@@ -1,5 +1,6 @@
 // Pure helpers for ResRobot v2.1 trip data: parsing, formatting and step texts.
 // No DOM here, so it can be unit tested in Node.
+import { vehicleColor, textOn } from './colors.js';
 
 /** ResRobot returns a single object instead of an array when there is only one item. */
 export const toArray = (value) => (value == null ? [] : Array.isArray(value) ? value : [value]);
@@ -60,7 +61,9 @@ export function vehicle(leg) {
   const fromName = /(\S+)\s*$/.exec((p.name || leg.name || '').trim());
   const line = String(p.displayNumber || p.line || p.num || leg.transportNumber || (fromName ? fromName[1] : '') || '').trim();
   const operator = String(p.operator || '').trim();
-  return { mode, line, label: line ? `${mode} ${line}` : mode, kind: MODE_KIND[code] || 'other', operator };
+  const kind = MODE_KIND[code] || 'other';
+  const color = vehicleColor({ kind, operator, line, name: p.name || leg.name });
+  return { mode, line, label: line ? `${mode} ${line}` : mode, kind, operator, color, text: textOn(color) };
 }
 
 const point = (o) => (o && Number.isFinite(+o.lat) && Number.isFinite(+o.lon) ? { lat: +o.lat, lon: +o.lon } : null);
@@ -102,6 +105,14 @@ export function parseTrip(trip) {
     shapes: buildShapes(legs),
     timeline: buildTimeline(legs, dep, arr),
     transfers: buildTransfers(legs),
+    rides: rides.map((leg) => ({
+      dep: toDate(leg.Origin?.rtDate || leg.Origin?.date, leg.Origin?.rtTime || leg.Origin?.time),
+      time: hhmm(leg.Origin?.rtTime || leg.Origin?.time),
+      stop: point(leg.Origin),
+      stopName: leg.Origin?.name || '',
+      label: vehicle(leg).label,
+      path: ridePath(leg),
+    })),
   };
 }
 
@@ -156,8 +167,57 @@ export function buildShapes(legs) {
     if (!walk) points = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
     if (points.length < 2) points = [point(leg.Origin), point(leg.Destination)].filter(Boolean);
     const v = walk ? null : vehicle(leg);
-    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', points };
+    return { walk, kind: walk ? 'walk' : v.kind, label: v ? v.label : '', color: v ? v.color : null, text: v ? v.text : null, points };
   }).filter((s) => s.points.length >= 2);
+}
+
+function ridePath(leg) {
+  const pts = toArray(leg.Stops?.Stop).map(point).filter(Boolean);
+  return pts.length >= 2 ? pts : [point(leg.Origin), point(leg.Destination)].filter(Boolean);
+}
+
+// Metres from p to the line a–b, on a flat local projection (fine at city scale).
+function toSegment(p, a, b) {
+  const k = Math.cos(rad(p.lat));
+  const ax = (a.lon - p.lon) * k * 111320; const ay = (a.lat - p.lat) * 110540;
+  const bx = (b.lon - p.lon) * k * 111320; const by = (b.lat - p.lat) * 110540;
+  const dx = bx - ax; const dy = by - ay;
+  const len = dx * dx + dy * dy;
+  const t = len ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len)) : 0;
+  return Math.hypot(ax + t * dx, ay + t * dy);
+}
+
+export function distanceToPath(p, path) {
+  if (!path.length) return Infinity;
+  if (path.length === 1) return distanceMeters(p, path[0]);
+  let best = Infinity;
+  for (let i = 1; i < path.length; i++) best = Math.min(best, toSegment(p, path[i - 1], path[i]));
+  return best;
+}
+
+export const AT_STOP_M = 40;      // owner's decision 2026-12-09
+export const MAX_ACCURACY_M = 100; // a worse position decides nothing
+export const GRACE_MS = 60000;    // buses are often a little late
+
+/**
+ * Has the traveller missed the first vehicle of a trip (F-021)?
+ * 'ok': not yet departed, or at its stop, or along one of the trip's rides (on board).
+ * 'missed': departed and clearly away from them. 'unsure': no position good enough to tell.
+ * Distances count the GPS accuracy, so only a position that is surely away counts.
+ */
+export function missedStatus(trip, fix, now = new Date()) {
+  const first = trip?.rides?.[0];
+  if (!first || !first.dep) return 'ok';
+  if (now - first.dep < GRACE_MS) return 'ok';
+  if (!fix) return 'unsure';
+  const acc = Number.isFinite(fix.accuracy) ? fix.accuracy : 0;
+  if (acc > MAX_ACCURACY_M) return 'unsure';
+  const p = { lat: fix.lat, lon: fix.lon };
+  for (const ride of trip.rides) {
+    if (ride.stop && distanceMeters(p, ride.stop) - acc <= AT_STOP_M) return 'ok';
+    if (distanceToPath(p, ride.path) - acc <= AT_STOP_M) return 'ok';
+  }
+  return 'missed';
 }
 
 /**
@@ -179,6 +239,8 @@ export function buildTimeline(legs, dep, arr) {
     parts.push({
       type: walk ? 'walk' : 'ride',
       kind: walk ? 'walk' : v.kind,
+      color: v ? v.color : null,
+      text: v ? v.text : null,
       label: v ? v.line || v.mode : '',
       title: v ? v.label : 'Gå',
       minutes: Math.max(0, Math.round((end - start) / 60000)),
