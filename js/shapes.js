@@ -1,6 +1,7 @@
 // Line routes along the streets, from data/transit/<op>/shapes/ (built from Trafiklab GTFS
 // shapes by tools/transit/build.py): a chosen line's whole route on the map (F-032), and a
-// ride drawn along the street instead of straight from stop to stop (F-018). No DOM here.
+// ride drawn along the street instead of straight from stop to stop (F-018), and the buses
+// of a ride's line live (F-020). No DOM here.
 
 const R = 6371000;
 const rad = (d) => (d * Math.PI) / 180;
@@ -86,12 +87,36 @@ export function sliceShape(pts, stops, { endM = 150, midM = 80 } = {}) {
   return pathLen(out) > pathLen(stops) * 2.5 + 300 ? null : out;
 }
 
-/** The best of a line's shapes for a ride (the shortest that fits), or null. */
-export function rideAlong(shapes, stops) {
+/** The best of a line's shapes for a ride (the shortest that fits): { pts, dir } or null. */
+export function rideMatch(shapes, stops) {
   let best = null;
   for (const s of shapes || []) {
     const pts = sliceShape(s.pts, stops);
-    if (pts && (!best || pathLen(pts) < best.len)) best = { pts, len: pathLen(pts) };
+    if (pts && (!best || pathLen(pts) < best.len)) best = { pts, dir: s.dir, len: pathLen(pts) };
   }
-  return best ? best.pts : null;
+  return best ? { pts: best.pts, dir: best.dir } : null;
+}
+export const rideAlong = (shapes, stops) => rideMatch(shapes, stops)?.pts || null;
+
+/** A line's trip-id file → [Set of direction 0, Set of direction 1]. */
+export function readTripIds(json) {
+  const t = Array.isArray(json?.t) ? json.t : [];
+  return [0, 1].map((d) => new Set((Array.isArray(t[d]) ? t[d] : []).filter((x) => typeof x === 'string')));
+}
+
+/**
+ * Live buses (F-020) for a ride: the vehicles on one of the line's trips in the ride's
+ * direction, with a position at most maxAgeS old, within nearM metres of the ride's stops.
+ * vehicles: [[trip_id, lat, lon, bearing|null, timestamp]], feedTime in seconds.
+ */
+export function busesFor(vehicles, ids, stops, feedTime, { nearM = 5000, maxAgeS = 180 } = {}) {
+  const out = [];
+  for (const v of vehicles || []) {
+    if (!ids?.has(v[0])) continue;
+    if (feedTime && v[4] && feedTime - v[4] > maxAgeS) continue;
+    const p = { lat: v[1], lon: v[2] };
+    if (!stops.some((s) => dist(p, s) <= nearM)) continue;
+    out.push({ trip: v[0], lat: v[1], lon: v[2], bearing: Number.isFinite(v[3]) ? v[3] : null });
+  }
+  return out;
 }

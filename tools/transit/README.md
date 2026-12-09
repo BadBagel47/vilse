@@ -7,5 +7,6 @@ show stops on the map, filter them by line, draw chosen lines (F-032) and draw r
 the streets (F-018), and each line's trip ids (`trips/`) to find the line of a bus in
 Trafiklab's live positions (F-020).
 
-Run by `.github/workflows/transit-data.yml` every day and when this folder changes, with
+Run by `.github/workflows/transit-data.yml` on Mondays, Wednesdays and Fridays (the static
+key allows 50 calls a month) and when this folder changes, with
 the repository secret `TRAFIKLAB_GTFS_STATIC_KEY`. Operators: UL for now.

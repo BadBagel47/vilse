@@ -8,7 +8,7 @@ import { icon } from './icons.js';
 import { liveStatus, alternatives } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster } from './stops.js';
-import { decodeShapes, rideAlong } from './shapes.js';
+import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -53,6 +53,7 @@ const meLayer = L.layerGroup().addTo(map);
 const linesLayer = L.layerGroup().addTo(map);
 const stopsLayer = L.layerGroup().addTo(map);
 const routeLayer = L.layerGroup().addTo(map);
+const vehiclesLayer = L.layerGroup().addTo(map);
 let meDot = null;
 let meRing = null;
 let destMarker = null;
@@ -416,6 +417,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.visibilityState !== 'visible') return;
   checkMissed();
   if (state.live && content.querySelector('.live')) renderLive(); // fresh text right after unlocking
+  updateVehicles();
 });
 
 // ---------- Rendering ----------
@@ -433,6 +435,7 @@ function show(html, { keep = false } = {}) {
   content.innerHTML = html;
   panel.scrollTop = keep ? top : 0;
   if (focusKey) content.querySelector(focusKey)?.focus();
+  setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
 }
 
 // Says changed text to screen readers once, instead of the whole panel being a live region.
@@ -1013,6 +1016,83 @@ function fullTimeline(t, current) {
   }).join('');
   return `<ol class="vt-list">${items}<li class="vt-item"><time>${esc(t.arrTime)}</time><span class="step-dot">${icon('other')}</span><div class="step-title">Framme</div></li></ol>`;
 }
+
+// ---------- Buses live (F-020) ----------
+// Beside a trip's details or live view, from 30 min before a UL ride until it ends: the
+// buses of that line in its direction near the ride, from Trafiklab's live positions via the
+// Worker (/vehicles, held 20 s there). A bus is found by its trip id in data/transit/<op>/trips/.
+const VEHICLES_EVERY_MS = 20000;
+const VEHICLES_BEFORE_MS = 30 * 60000;
+let vehiclesData = null;  // { at, body: { time, vehicles } }
+let vehiclesPause = 0;    // after an error: not before this time
+let vehiclesBusy = false;
+const tripIdsCache = new Map();
+function loadTripIds(op, file) {
+  const key = `${op}/${file}`;
+  if (!tripIdsCache.has(key)) {
+    tripIdsCache.set(key, fetch(new URL(`data/transit/${op}/trips/${file}.json`, document.baseURI))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j ? readTripIds(j) : null))
+      .catch(() => { tripIdsCache.delete(key); return null; }));
+  }
+  return tripIdsCache.get(key);
+}
+
+const shownTrip = () => (state.trips && state.selected != null && content.querySelector('.steps, .live') ? state.trips[state.selected] : null);
+const rideOp = (p) => String(p.vehicle?.operator || '').toLowerCase();
+
+async function updateVehicles() {
+  const trip = shownTrip();
+  const now = Date.now();
+  const rides = (trip?.parts || []).filter((p) => p.type === 'ride' && p.vehicle?.line && OPERATORS.includes(rideOp(p))
+    && p.end > now && p.start - now < VEHICLES_BEFORE_MS);
+  if (!rides.length || document.visibilityState !== 'visible' || now < vehiclesPause) {
+    vehiclesLayer.clearLayers();
+    return;
+  }
+  if (vehiclesBusy) return;
+  vehiclesBusy = true;
+  try {
+    if (!vehiclesData || now - vehiclesData.at > VEHICLES_EVERY_MS - 2000) {
+      const res = await fetch(`${WORKER_URL}/vehicles?op=ul`, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+      const body = res.ok ? await res.json().catch(() => null) : null;
+      if (!body || !Array.isArray(body.vehicles)) {
+        // Not set up yet (no key) or Trafiklab down: try again later, quietly.
+        vehiclesPause = now + (res.status === 500 ? 600000 : 60000);
+        vehiclesLayer.clearLayers();
+        return;
+      }
+      vehiclesData = { at: now, body };
+    }
+    const data = await loadTransit();
+    const marks = [];
+    for (const p of rides) {
+      const l = data?.lines.find((x) => x.op === rideOp(p) && x.name === p.vehicle.line);
+      if (!l?.file) continue;
+      const [shapes, ids] = await Promise.all([loadShape(l.op, l.file), loadTripIds(l.op, l.file)]);
+      const stops = p.stops?.length >= 2 ? p.stops : [p.from, p.to];
+      const m = shapes && ids ? rideMatch(shapes, stops) : null;
+      if (!m) continue;
+      for (const b of busesFor(vehiclesData.body.vehicles, ids[m.dir], stops, vehiclesData.body.time)) marks.push({ ...b, v: p.vehicle });
+    }
+    if (shownTrip() !== trip) return;
+    vehiclesLayer.clearLayers();
+    for (const b of marks) {
+      const arrow = b.bearing == null ? '' : `<span class="bus-arrow" style="transform:rotate(${Math.round(b.bearing)}deg)" aria-hidden="true"></span>`;
+      L.marker([b.lat, b.lon], {
+        icon: L.divIcon({ className: 'map-tag-anchor bus-live', iconSize: [0, 0],
+          html: `${arrow}<span class="map-tag" style="background:${esc(b.v.bg)};color:${esc(b.v.text)}">${icon(b.v.kind)}${esc(b.v.line)}<span class="live-dot" aria-hidden="true"></span></span>` }),
+        title: `${b.v.label}, live`, alt: `${b.v.label}, live`, keyboard: false, interactive: false, zIndexOffset: 500,
+      }).addTo(vehiclesLayer);
+    }
+  } catch {
+    vehiclesPause = Date.now() + 60000;
+    vehiclesLayer.clearLayers();
+  } finally {
+    vehiclesBusy = false;
+  }
+}
+setInterval(updateVehicles, VEHICLES_EVERY_MS);
 
 // ---------- Stops on the map (F-025) ----------
 // Stations from data/transit/ (Trafiklab GTFS, rebuilt weekly). Zoomed out they group into

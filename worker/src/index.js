@@ -1,8 +1,10 @@
 // Cloudflare Worker: forwards trip searches, name searches and departure boards to
 // Trafiklab's ResRobot v2.1 with the API key kept as the secret TRAFIKLAB_KEY. Only
-// GET /trip (four coordinates, optionally a time), GET /search (a name) and
-// GET /departures (a stop id, optionally a time) are accepted, only from the app's own
-// origin. Nothing is stored or logged.
+// GET /trip (four coordinates, optionally a time), GET /search (a name),
+// GET /departures (a stop id, optionally a time) and GET /vehicles (live bus positions from
+// GTFS Regional Realtime, key in the secret TRAFIKLAB_GTFS_RT_KEY) are accepted, only from
+// the app's own origin. Nothing is stored or logged; the bus positions are held for
+// VEHICLES_TTL seconds so many phones share one call to Trafiklab.
 
 const BASE = 'https://api.resrobot.se/v2.1';
 const ALLOWED_ORIGINS = ['https://badbagel47.github.io'];
@@ -199,6 +201,145 @@ async function departures(url, env, cors) {
   return json({ id, ...extra, departures: simplifyDepartures(r.body) }, 200, cors);
 }
 
+// ---------- Live bus positions (F-020) ----------
+// GTFS Realtime VehiclePositions is protobuf; only the few fields used are read here.
+const RT_BASE = 'https://opendata.samtrafiken.se/gtfs-rt';
+const RT_OPERATORS = new Set(['ul']);
+const VEHICLES_TTL = 20;
+const TRIP_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+
+function reader(buf, start = 0, end = buf.length) {
+  let pos = start;
+  const varint = () => {
+    let x = 0;
+    let mul = 1;
+    for (let i = 0; i < 10; i++) {
+      if (pos >= end) throw new Error('eof');
+      const b = buf[pos++];
+      x += (b & 0x7f) * mul;
+      if (b < 0x80) return x;
+      mul *= 128;
+    }
+    throw new Error('varint');
+  };
+  return {
+    more: () => pos < end,
+    // Next field: { no, type, value } where value is a number, or [start, end) for bytes.
+    next() {
+      const key = varint();
+      const no = Math.floor(key / 8);
+      const type = key & 7;
+      if (type === 0) return { no, type, value: varint() };
+      if (type === 1) { pos += 8; if (pos > end) throw new Error('eof'); return { no, type, at: pos - 8 }; }
+      if (type === 5) { pos += 4; if (pos > end) throw new Error('eof'); return { no, type, at: pos - 4 }; }
+      if (type === 2) {
+        const len = varint();
+        const s = pos;
+        pos += len;
+        if (pos > end) throw new Error('eof');
+        return { no, type, start: s, end: pos };
+      }
+      throw new Error('wire type');
+    },
+  };
+}
+
+/** VehiclePositions feed bytes → { time, vehicles: [[trip_id, lat, lon, bearing|null, timestamp]] }. */
+export function readVehicles(buf) {
+  const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+  const f32 = (at) => view.getFloat32(at, true);
+  const str = (f) => new TextDecoder().decode(buf.subarray(f.start, f.end));
+  let time = 0;
+  const vehicles = [];
+  const top = reader(buf);
+  while (top.more()) {
+    const f = top.next();
+    if (f.no === 1 && f.type === 2) { // header
+      const h = reader(buf, f.start, f.end);
+      while (h.more()) { const g = h.next(); if (g.no === 3 && g.type === 0) time = g.value; }
+    }
+    if (f.no !== 2 || f.type !== 2) continue; // entity
+    const e = reader(buf, f.start, f.end);
+    while (e.more()) {
+      const g = e.next();
+      if (g.no !== 4 || g.type !== 2) continue; // vehicle
+      let trip = '';
+      let lat = null;
+      let lon = null;
+      let bearing = null;
+      let ts = 0;
+      const v = reader(buf, g.start, g.end);
+      while (v.more()) {
+        const x = v.next();
+        if (x.no === 1 && x.type === 2) { // trip
+          const t = reader(buf, x.start, x.end);
+          while (t.more()) { const y = t.next(); if (y.no === 1 && y.type === 2) trip = str(y); }
+        } else if (x.no === 2 && x.type === 2) { // position
+          const p = reader(buf, x.start, x.end);
+          while (p.more()) {
+            const y = p.next();
+            if (y.type !== 5) continue;
+            if (y.no === 1) lat = f32(y.at);
+            else if (y.no === 2) lon = f32(y.at);
+            else if (y.no === 3) bearing = f32(y.at);
+          }
+        } else if (x.no === 5 && x.type === 0) {
+          ts = x.value;
+        }
+      }
+      if (TRIP_ID.test(trip) && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+        vehicles.push([trip, Math.round(lat * 1e5) / 1e5, Math.round(lon * 1e5) / 1e5,
+          Number.isFinite(bearing) ? Math.round(bearing) : null, ts]);
+      }
+    }
+  }
+  return { time, vehicles };
+}
+
+let vehiclesMemo = null; // { op, at, body } in this Worker instance
+
+async function vehiclesRoute(url, env, cors) {
+  const op = url.searchParams.get('op') || '';
+  if (!RT_OPERATORS.has(op)) return json({ error: 'bad_request', param: 'op' }, 400, cors);
+  if (!env.TRAFIKLAB_GTFS_RT_KEY) return json({ error: 'not_configured' }, 500, cors);
+  const now = Date.now();
+  if (vehiclesMemo && vehiclesMemo.op === op && now - vehiclesMemo.at < VEHICLES_TTL * 1000) {
+    return json(vehiclesMemo.body, 200, cors);
+  }
+  // Shared between the Worker's instances in a data centre too.
+  const cacheKey = new Request(`https://vilse-cache.invalid/vehicles/${op}`);
+  const cache = globalThis.caches?.default;
+  const hit = cache ? await cache.match(cacheKey).catch(() => null) : null;
+  if (hit) {
+    const body = await hit.json();
+    vehiclesMemo = { op, at: now, body };
+    return json(body, 200, cors);
+  }
+  let res;
+  try {
+    res = await fetch(`${RT_BASE}/${op}/VehiclePositions.pb?key=${encodeURIComponent(env.TRAFIKLAB_GTFS_RT_KEY)}`, {
+      headers: { 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(10000),
+    });
+  } catch {
+    return json({ error: 'upstream_unreachable' }, 502, cors);
+  }
+  // Only the status goes back: an error answer may echo the address, key included.
+  if (!res.ok) return json({ error: 'upstream_error', status: res.status }, 502, cors);
+  let body;
+  try {
+    body = readVehicles(new Uint8Array(await res.arrayBuffer()));
+  } catch {
+    return json({ error: 'upstream_error' }, 502, cors);
+  }
+  vehiclesMemo = { op, at: now, body };
+  if (cache) {
+    await cache.put(cacheKey, new Response(JSON.stringify(body), {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${VEHICLES_TTL}` },
+    })).catch(() => {});
+  }
+  return json(body, 200, cors);
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin');
@@ -211,6 +352,7 @@ export default {
     if (url.pathname === '/trip') return trip(url, env, cors);
     if (url.pathname === '/search') return search(url, env, cors);
     if (url.pathname === '/departures') return departures(url, env, cors);
+    if (url.pathname === '/vehicles') return vehiclesRoute(url, env, cors);
     return json({ error: 'not_found' }, 404, cors);
   },
 };

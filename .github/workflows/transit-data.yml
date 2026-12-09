@@ -1,15 +1,15 @@
-# Builds the stop and line data (F-025) from Trafiklab GTFS Regional every day (the trip ids
-# for live buses, F-020, follow the timetable) and when
-# the builder changes. On main the files are committed to data/transit/ (published with
-# the app); on the agent's work branch it only reports their size.
+# Builds the stop and line data (F-025) from Trafiklab GTFS Regional three days a week (the
+# trip ids for live buses, F-020, follow the timetable; the static key allows 50 calls a
+# month) and when the builder changes. On main the files are committed to data/transit/ (published with
+# the app).
 name: Transit data
 
 on:
   schedule:
-    - cron: '13 4 * * *'   # 04:13 UTC every day
+    - cron: '13 4 * * 1,3,5'   # 04:13 UTC Mondays, Wednesdays, Fridays
   workflow_dispatch:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
     paths: ['tools/transit/**', '.github/workflows/transit-data.yml']
 
 permissions:

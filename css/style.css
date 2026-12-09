@@ -283,6 +283,18 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 }
 .map-tag--side .map-tag { transform: translate(10px, -50%); }
 .map-tag--change { background: var(--surface); color: var(--text); border-color: var(--muted); }
+/* Buses live (F-020): the line's tag with a pulsing dot, an arrow for the heading. */
+.bus-live .map-tag { border-radius: 999px; }
+.live-dot { width: 7px; height: 7px; margin-left: .35em; border-radius: 50%; background: currentColor; animation: live-pulse 1.6s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+.bus-arrow { position: absolute; left: -26px; top: -26px; width: 52px; height: 52px; pointer-events: none; }
+.bus-arrow::before {
+  content: ''; position: absolute; left: 50%; top: 0; transform: translateX(-50%);
+  border: 7px solid transparent; border-top: 0; border-bottom: 11px solid #1b1f24;
+  filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff);
+}
+:root.theme-dark .bus-arrow::before { border-bottom-color: #fff; filter: drop-shadow(0 0 1.5px #000); }
 .peek-pin svg { width: 28px; height: 36px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .dest-pin svg { width: 34px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .35)); }
 .leaflet-container { font: inherit; }

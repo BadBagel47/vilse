@@ -7,9 +7,9 @@ import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
-import { decodeShapes, sliceShape, rideAlong } from '../js/shapes.js';
+import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
-import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures } from '../worker/src/index.js';
+import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures, readVehicles } from '../worker/src/index.js';
 
 const fixture = JSON.parse(readFileSync(new URL('./fixture-trip.json', import.meta.url)));
 
@@ -582,4 +582,60 @@ test('line routes: decode and ride along the street (F-032, F-018)', () => {
   const back = { dir: 1, pts: [...dir0.pts].reverse() };
   assert.ok(rideAlong([dir0, back], [...stops].reverse()));
   assert.equal(rideAlong([], stops), null);
+});
+
+// A tiny protobuf writer for test feeds.
+const pbVar = (n) => { const out = []; do { let b = n % 128; n = Math.floor(n / 128); if (n) b |= 0x80; out.push(b); } while (n); return out; };
+const pbLen = (no, bytes) => [...pbVar(no * 8 + 2), ...pbVar(bytes.length), ...bytes];
+const pbStr = (no, s) => pbLen(no, [...new TextEncoder().encode(s)]);
+const pbF32 = (no, x) => { const b = new Uint8Array(4); new DataView(b.buffer).setFloat32(0, x, true); return [...pbVar(no * 8 + 5), ...b]; };
+const pbInt = (no, n) => [...pbVar(no * 8), ...pbVar(n)];
+
+test('worker: live bus positions from GTFS Realtime (F-020)', async () => {
+  const vehicle = (trip, lat, lon, bearing) => pbLen(2, [...pbStr(1, 'e'), ...pbLen(4, [
+    ...(trip ? pbLen(1, [...pbStr(1, trip), ...pbInt(6, 1)]) : []),
+    ...pbLen(2, [...pbF32(1, lat), ...pbF32(2, lon), ...(bearing == null ? [] : pbF32(3, bearing)), ...pbF32(5, 7.5)]),
+    ...pbInt(5, 1765290000),
+    ...pbLen(8, pbStr(1, 'bus 1')),
+  ])]);
+  const feed = new Uint8Array([
+    ...pbLen(1, [...pbStr(1, '2.0'), ...pbInt(3, 1765290005)]),
+    ...vehicle('33010000222680209', 59.8586, 17.6389, 90),
+    ...vehicle('', 59.9, 17.7, null), // no trip: left out
+    ...vehicle('33010000222680210', 59.81, 17.62, null),
+  ]);
+  const { time, vehicles } = readVehicles(feed);
+  assert.equal(time, 1765290005);
+  assert.deepEqual(vehicles, [['33010000222680209', 59.8586, 17.6389, 90, 1765290000], ['33010000222680210', 59.81, 17.62, null, 1765290000]]);
+  assert.throws(() => readVehicles(new Uint8Array([0x12, 0x09, 0x01])), 'cut off');
+
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  let asked;
+  globalThis.fetch = async (url) => { calls++; asked = new URL(url); return new Response(feed, { status: 200 }); };
+  try {
+    assert.equal((await worker.fetch(req('/vehicles?op=sl'), { TRAFIKLAB_GTFS_RT_KEY: 'k' })).status, 400);
+    assert.equal((await worker.fetch(req('/vehicles?op=ul'), {})).status, 500);
+    const res = await worker.fetch(req('/vehicles?op=ul'), { TRAFIKLAB_GTFS_RT_KEY: 'k' });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).vehicles.length, 2);
+    assert.equal(asked.pathname, '/gtfs-rt/ul/VehiclePositions.pb');
+    await worker.fetch(req('/vehicles?op=ul'), { TRAFIKLAB_GTFS_RT_KEY: 'k' });
+    assert.equal(calls, 1, 'held for a while: one call to Trafiklab');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('live buses: the line in the ride direction near the ride (F-020)', () => {
+  const ids = readTripIds({ v: 1, t: [['a', 'b'], ['c', 5]] });
+  assert.deepEqual([...ids[1]], ['c'], 'only text ids');
+  const stops = [{ lat: 59.85, lon: 17.636 }, { lat: 59.82, lon: 17.624 }];
+  const t = 1765290000;
+  const vs = [['a', 59.86, 17.64, 180, t - 10], ['b', 59.86, 17.64, null, t - 600], ['c', 59.86, 17.64, 0, t], ['a', 60.5, 17.64, 0, t]];
+  assert.deepEqual(busesFor(vs, ids[0], stops, t), [{ trip: 'a', lat: 59.86, lon: 17.64, bearing: 180 }],
+    'old position, other direction and far away left out');
+  const back = { dir: 1, pts: [{ lat: 59.81, lon: 17.62 }, { lat: 59.86, lon: 17.64 }] };
+  const fwd = { dir: 0, pts: [...back.pts].reverse() };
+  assert.equal(rideMatch([back, fwd], stops).dir, 0);
 });
