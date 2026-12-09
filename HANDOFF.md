@@ -33,6 +33,8 @@
 
 - **2026-12-09 – Pages from branch `main`:** the owner chose "Kör A rek" (Q1): keep publishing straight from `main`; the workflow only runs tests (B-002).
 
+- **2026-12-09 – F-015 bus colours, all regions:** the owner chose "Kör A, alla län": buses (and where it applies other vehicles) are drawn in the real colours of each region, e.g. UL city buses green, regional buses yellow. Regions without a clear rule keep today's colour.
+
 ## Third-party services (GDPR note)
 
 The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobot. The map tiles come from tile.openstreetmap.org (reveals which area is viewed and the IP address), Leaflet from unpkg.com, geo-kit from cdn.jsdelivr.net (IP address). No cookies or local storage. Not legal advice; see https://www.imy.se/.
