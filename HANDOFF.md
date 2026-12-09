@@ -13,8 +13,8 @@ First version built (F-001–F-008). Run A of 2026-12-08 (second session) done i
 ## Next steps
 
 1. **2026-12-09:** the site is live at https://badbagel47.github.io/vilse/ (loads without errors in Chromium, phone size). The owner switched Pages to *deploy from a branch* (`main`); B-002 replaced the failing "Publish app" workflow with a test-only one. `ccr-0760ec1f-771umt` has nothing missing from `main` and can be removed.
-2. **2026-12-09:** the owner says the Worker is deployed with Workers Builds and `TRAFIKLAB_KEY` is set in Cloudflare (not visible to the agent). INFRA was asked the same day to check it, connect vilse-api.trythis.one (INFRA F-028) and add it to BadBagel47/trythis-status. vilse-api.trythis.one did not resolve yet when asked.
-3. When INFRA confirms: the owner tries a search on the phone (the agent's environment is outside Sweden unless INFRA gives it an agent value for vilse-api).
+2. **2026-12-09:** the Worker is deployed (Workers Builds) and INFRA connected vilse-api.trythis.one (INFRA F-028 done: Worker route + AAAA 100::, behind the Sweden-only rule). INFRA's status check reaches the Worker (403 `origin_not_allowed` without Origin, as expected); vilse-api.trythis.one is a target in BadBagel47/trythis-status. From the agent's cloud environment (outside Sweden) the address gives Cloudflare's block page. No full trip search verified yet.
+3. Owner tries a search on the phone (the agent's environment is outside Sweden unless INFRA gives it an agent value for vilse-api).
 4. With real data, check field names in the ResRobot answer against `js/trips.js` (line number: `Product.displayNumber/line/num`; walk distance `dist`; platform `track`) and walking distance defaults (`originWalk`/`destWalk` not set: ResRobot defaults). Check that ResRobot's error answers carry `errorCode` (B-001 passes on only that). Owner tests outdoors on the Pixel.
 5. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
 
@@ -53,7 +53,8 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 - Done (owner, 2026-12-08): default branch → `main`; Pages source "GitHub Actions".
 - Done (INFRA, 2026-12-08): vilse in INFRA's PROJEKT.md; address vilse-api.trythis.one approved (INFRA F-028), connected after the first deploy.
 - Done (owner, 2026-12-09): Pages publishes from branch `main` (instead of the branch rule fix); Workers Builds for `worker/` + Worker secret `TRAFIKLAB_KEY` (owner's word).
-- Pending (INFRA): connect vilse-api.trythis.one, trythis-status target.
+- Done (INFRA, 2026-12-09): vilse-api.trythis.one connected; trythis-status target.
+- Optional (owner, via INFRA): agent value (header `x-trythis-agent-token`) for vilse-api.trythis.one, so agent sessions can test the Worker past the Sweden-only rule.
 - Suggested to the owner 2026-12-08: code scanning (CodeQL default setup), repo is public (agent-rules AR-039): https://github.com/BadBagel47/vilse/settings/security_analysis.
 - Optional (owner): delete the unused GitHub secret `TRAFIKLAB_KEY` once the Worker works.
 - Dropped 2026-12-08: own Cloudflare account, "Edit Cloudflare Workers" token, secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (replaced by Workers Builds).
