@@ -5,9 +5,9 @@ import { KIND_COLORS, DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } f
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
 import { icon } from './icons.js';
-import { liveStatus, alternatives } from './live.js';
+import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
-import { readTransit, filterStations, cluster } from './stops.js';
+import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
@@ -153,7 +153,10 @@ let lastGestureAt = 0;
 map.on('click', (e) => {
   clearTimeout(tapTimer);
   if (Date.now() - lastGestureAt < 400) return;
+  // A tap just beside a stop dot opens the stop (B-007): the dot is small for a finger.
+  const st = stopNear(e.containerPoint);
   tapTimer = setTimeout(() => {
+    if (st) return openStopFromMap(st);
     state.when = null;
     setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
   }, TAP_WAIT_MS);
@@ -243,6 +246,7 @@ async function search({ notice = null } = {}) {
   const id = ++state.request;
   state.trips = null;
   state.selected = null;
+  state.drawn = null;
   state.notice = notice;
   routeLayer.clearLayers();
 
@@ -435,7 +439,7 @@ function show(html, { keep = false } = {}) {
   const top = panel.scrollTop;
   const a = document.activeElement;
   const focusKey = keep && a && content.contains(a)
-    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-line-name', 'data-lines-all', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
+    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-board-dir', 'data-board-dirs-all', 'data-line-name', 'data-lines-all', 'data-line-group', 'data-show-trip', 'data-trip'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
       || (a.name ? `[name="${CSS.escape(a.name)}"]${a.type === 'radio' ? `[value="${CSS.escape(a.value)}"]` : ''}` : null))
     : null;
   hint.hidden = true;
@@ -586,6 +590,8 @@ function dayNote(trip) {
 }
 
 const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const pinIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>';
+const mapIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z M9 4.5v13 M15 6.5v13" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 // ---------- Walking time switch (F-042) ----------
@@ -633,15 +639,25 @@ function renderList() {
   const again = !!content.querySelector('ul.trips'); // more trips, a switch: not a new list
   const match = matchIndex(state.trips);
   const rec = recommendedIndex(state.trips);
+  // F-043: one trip's route is on the map while the list shows: the one that fits the
+  // chosen time, else the recommended one, else the first; a map button switches it.
+  // state.drawn is the trip itself, so it stays right when trips are added above it.
+  let drawnAt = state.trips.indexOf(state.drawn);
+  const pickNew = drawnAt < 0;
+  if (pickNew) {
+    drawnAt = match >= 0 ? match : rec >= 0 ? rec : state.trips.length ? 0 : -1;
+    state.drawn = state.trips[drawnAt] || null;
+  }
   const items = state.trips.map((t, i) => {
     const st = shownTimes(t);
-    return `<li><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
+    const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
+    return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}" type="button" data-trip="${i}">
       ${i === match || i === rec ? `<span class="trip-flags">${i === match ? '<span class="match-label">Passar din tid</span>' : ''}${i === rec ? '<span class="rec-label">Rekommenderad</span>' : ''}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} → ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
       ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
       <span class="trip-meta">${t.vehicles.length ? esc(transfersText(t.changes)) : ''}</span>
-    </button></li>`;
+    </button>${mapBtn}</li>`;
   }).join('');
   show(`<div class="head"><h2>Resor dit</h2>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -660,9 +676,9 @@ function renderList() {
     <ul class="trips">${items}</ul>
     ${state.next ? `<div class="more"><button class="btn" type="button" data-action="more">${state.when ? 'Visa senare' : 'Visa fler resor'}</button></div>` : ''}
     <p class="privacy">${esc(PRIVACY)}</p>`, { keep: again });
-  // A new list: the matching trip's route on the map, and its card in view.
-  if (match >= 0 && state.selected == null && !again) {
-    drawTrip(state.trips[match], { fit: false });
+  // A new list: the drawn trip's route on the map, and the matching card in view.
+  if (state.selected == null && (!again || pickNew) && state.drawn) {
+    drawTrip(state.drawn, { fit: false });
     content.querySelector('.trip--match')?.scrollIntoView({ block: 'nearest' });
   }
 }
@@ -799,7 +815,7 @@ const boardKey = (d) => `${d.date} ${d.time}|${d.line}|${d.direction}`;
 
 async function openBoard(stop, from = '') {
   if (!from && content.querySelector('.lines-view')) from = 'lines';
-  state.board = { stop, from, list: [], filter: new Set(), loading: true, error: null, more: true, request: ++boardRequests };
+  state.board = { stop, from, list: [], filter: new Set(), dirs: new Set(), loading: true, error: null, more: true, request: ++boardRequests };
   renderBoard();
   await loadBoard();
 }
@@ -884,8 +900,17 @@ function renderBoard() {
       <button class="chip" type="button" data-board-all aria-pressed="${b.filter.size === 0}">Alla</button>
       ${sorted.map((v) => `<button class="chip" type="button" data-board-line="${esc(v.label)}" aria-pressed="${b.filter.has(v.label)}">${badge(v)}</button>`).join('')}
     </div>` : '';
+  // F-044: a stop picked on the map has both sides of the street; a chip per direction
+  // shows only one side.
+  const byLine = b.list.filter((d) => !b.filter.size || b.filter.has(boardVehicle(d).label));
+  const dirNames = [...new Set(byLine.map((d) => d.direction).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'sv'));
+  for (const x of [...b.dirs]) if (!dirNames.includes(x)) b.dirs.delete(x);
+  const dirChips = dirNames.length > 1 ? `<div class="chips chips--dirs" role="group" aria-label="Visa riktningar">
+      <button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla riktningar</button>
+      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">Mot ${esc(x)}</button>`).join('')}
+    </div>` : '';
   const now = Date.now();
-  const rows = b.list.filter((d) => !b.filter.size || b.filter.has(boardVehicle(d).label)).map((d) => {
+  const rows = byLine.filter((d) => !b.dirs.size || b.dirs.has(d.direction)).map((d) => {
     const v = boardVehicle(d);
     const planned = d.time.slice(0, 5);
     const real = d.rtTime ? d.rtTime.slice(0, 5) : '';
@@ -894,15 +919,17 @@ function renderBoard() {
     return `<li class="dep">
         <span class="dep-time">${real && real !== planned ? `<s>${esc(planned)}</s> <b>${esc(real)}</b>` : `<b>${esc(planned)}</b>`}</span>
         <span class="dep-line">${badge(v)}</span>
-        <span class="dep-dir">${esc(d.direction)}${d.track ? `<span class="trip-meta"> · läge ${esc(d.track)}</span>` : ''}</span>
-        <span class="dep-in trip-meta">${mins == null ? '' : mins <= 0 ? 'nu' : mins < 60 ? `${mins} min` : ''}</span>
+        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(d.direction)}` : ''}${d.track ? `<span class="trip-meta"> · läge ${esc(d.track)}</span>` : ''}</span>
+        <span class="dep-in trip-meta">${mins == null ? '' : inText(when - now)}</span>
       </li>`;
   }).join('');
   const keep = !!content.querySelector('.board');
   show(`<div class="board">
       <div class="head">${backTo()}<h2>Avgångar från ${esc(b.stop.name)}</h2>${closeButton}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
+      ${Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon) ? `<div class="actions"><button class="btn btn--small" type="button" data-action="board-go">${pinIcon}Res hit</button></div>` : ''}
       ${chips}
+      ${dirChips}
       ${b.list.length ? `<ul class="deps">${rows}</ul>` : b.loading ? '' : `<p class="trip-meta">${b.error ? 'Kunde inte hämta avgångarna just nu.' : 'Inga avgångar de närmaste två timmarna.'}</p>`}
       ${b.loading ? '<div class="status"><span class="spinner" aria-hidden="true"></span><p>Hämtar avgångar…</p></div>' : ''}
       ${b.error && b.list.length ? '<p class="trip-meta">Kunde inte hämta fler just nu.</p>' : ''}
@@ -1255,27 +1282,73 @@ function loadShape(op, file) {
   return shapeCache.get(key);
 }
 
-// The chosen lines' routes under the stops (F-032). At most MAX_LINES_DRAWN, so a long
+// The chosen lines' routes under the stops (F-032). At most MAX_LINES_DRAWN one by one, so a long
 // choice does not fetch every route.
 const MAX_LINES_DRAWN = 15;
 let linesToken = 0;
+// A whole group's routes in one file (F-045): [{ line, shapes }].
+const groupCache = new Map();
+function loadGroup(op, g) {
+  const key = `${op}/${g}`;
+  if (!groupCache.has(key)) {
+    groupCache.set(key, fetch(new URL(`data/transit/${op}/groups/${g}.json`, document.baseURI))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (Array.isArray(j?.l) ? j.l.map((x) => ({ line: String(x?.line ?? ''), shapes: decodeShapes(x) })) : null))
+      .catch(() => null)
+      .then((list) => { if (!list) groupCache.delete(key); return list; })); // try again next time
+  }
+  return groupCache.get(key);
+}
+
+// Lines in a group of the data, by operator and group.
+const groupLines = (data, op, g) => data.lines.filter((l) => l.op === op && l.group === g);
+const groupChosen = (data, op, g) => {
+  const ls = groupLines(data, op, g);
+  return ls.length > 0 && ls.every((l) => stopChoice.lines.includes(l.name));
+};
+
+// Many lines (a whole group) draw faster on one canvas than as separate shapes.
+const linesRenderer = L.canvas({ padding: 0.3 });
 async function drawLines() {
   const token = ++linesToken;
-  linesLayer.clearLayers();
-  if (!stopChoice.show || !stopChoice.lines.length) return;
+  if (!stopChoice.show || !stopChoice.lines.length) { linesLayer.clearLayers(); return; }
   const data = await loadTransit();
   if (!data || token !== linesToken) return;
-  const chosen = data.lines.filter((l) => l.file && stopChoice.lines.includes(l.name)).slice(0, MAX_LINES_DRAWN);
-  const loaded = await Promise.all(chosen.map((l) => loadShape(l.op, l.file)));
-  if (token !== linesToken) return;
-  chosen.forEach((l, i) => {
-    const color = lineVehicle(l).color;
-    for (const sh of loaded[i] || []) {
-      const ll = sh.pts.map((p) => [p.lat, p.lon]);
-      L.polyline(ll, { color: isDark() ? '#ffffff' : DARK, weight: 7, opacity: isDark() ? 0.5 : 0.45, interactive: false }).addTo(linesLayer);
-      L.polyline(ll, { color, weight: 4, opacity: 0.9, lineCap: 'round', interactive: false }).addTo(linesLayer);
+  // Where many lines of a group are chosen, all come from the group file (one download);
+  // other chosen lines one by one, at most MAX_LINES_DRAWN. A group file that fails: one by one.
+  const chosenNames = new Set(stopChoice.lines);
+  const handled = new Set();
+  const fromGroups = [];
+  for (const op of OPERATORS) {
+    for (const g of GROUPS) {
+      const ls = groupLines(data, op, g).filter((l) => chosenNames.has(l.name));
+      if (ls.length <= MAX_LINES_DRAWN) continue;
+      const list = await loadGroup(op, g);
+      if (!list) continue;
+      for (const x of list) {
+        const l = ls.find((y) => y.name === x.line);
+        if (l) { handled.add(l); fromGroups.push({ l, shapes: x.shapes }); }
+      }
     }
-  });
+  }
+  if (token !== linesToken) return;
+  const single = data.lines.filter((l) => l.file && !handled.has(l) && chosenNames.has(l.name)).slice(0, MAX_LINES_DRAWN);
+  const singles = await Promise.all(single.map(async (l) => ({ l, shapes: await loadShape(l.op, l.file) })));
+  // Regional lines first, so the city lines (lower numbers) lie on top in town.
+  const num = (x) => parseInt(x.l.name, 10) || 9999;
+  const drawn = [...fromGroups, ...singles].filter((x) => x.shapes).sort((x, y) => num(y) - num(x));
+  if (token !== linesToken) return;
+  linesLayer.clearLayers();
+  const many = drawn.length > 40;
+  const casing = { color: isDark() ? '#ffffff' : DARK, weight: many ? 5 : 7, opacity: isDark() ? 0.5 : 0.45, interactive: false, renderer: linesRenderer };
+  // Casings first, so no line's casing covers another line.
+  for (const x of drawn) for (const sh of x.shapes) L.polyline(sh.pts.map((p) => [p.lat, p.lon]), casing).addTo(linesLayer);
+  for (const x of drawn) {
+    const color = lineVehicle(x.l).color;
+    for (const sh of x.shapes) {
+      L.polyline(sh.pts.map((p) => [p.lat, p.lon]), { color, weight: many ? 3 : 4, opacity: 0.9, lineCap: 'round', interactive: false, renderer: linesRenderer }).addTo(linesLayer);
+    }
+  }
 }
 
 const chosenIndexes = () => new Set(transit ? transit.lines.map((l, i) => (stopChoice.lines.includes(l.name) ? i : -1)).filter((i) => i >= 0) : []);
@@ -1287,10 +1360,25 @@ function lineVehicle(l) {
   return { kind: l.kind, mode, line: l.name, label: `${mode} ${l.name}`, color, bg, text };
 }
 
-const stopIcon = L.divIcon({ className: 'stop-pin', iconSize: [16, 16], iconAnchor: [8, 8], html: '<span></span>' });
+// A small dot in a finger-sized tap area (B-007).
+const stopIcon = L.divIcon({ className: 'stop-pin', iconSize: [44, 44], iconAnchor: [22, 22], html: '<span></span>' });
+const STOP_TAP_PX = 30;
+let stopsShown = []; // single stops on the map now
+function openStopFromMap(st) {
+  if (!formOpen()) openBoard({ id: '', lat: st.lat, lon: st.lon, name: st.name }, 'map');
+}
+function stopNear(pt) {
+  let best = null;
+  for (const st of stopsShown) {
+    const d = map.latLngToContainerPoint([st.lat, st.lon]).distanceTo(pt);
+    if (d <= STOP_TAP_PX && (!best || d < best.d)) best = { st, d };
+  }
+  return best?.st || null;
+}
 
 function drawStops() {
   stopsLayer.clearLayers();
+  stopsShown = [];
   const filtered = stopChoice.lines.length > 0;
   linesBtn.classList.toggle('fab--on', filtered || !stopChoice.show);
   const count = linesBtn.querySelector('.fab-count');
@@ -1308,10 +1396,17 @@ function drawStops() {
   for (const g of groups.slice(0, 600)) {
     if (g.items.length === 1) {
       const st = g.items[0];
+      stopsShown.push(st);
       // Not tab stops (hundreds of them would come before the panel); keyboard users reach
       // a stop's departures through the search.
       L.marker([st.lat, st.lon], { icon: stopIcon, title: st.name, alt: st.name, riseOnHover: true, keyboard: false })
-        .on('click', () => { if (!formOpen()) openBoard({ id: '', lat: st.lat, lon: st.lon, name: st.name }, 'map'); })
+        .on('click', (e) => {
+          // The same wait as a map tap (a double tap zooms), and the nearest dot: tap areas overlap.
+          clearTimeout(tapTimer);
+          if (Date.now() - lastGestureAt < 400) return;
+          const near = stopNear(map.mouseEventToContainerPoint(e.originalEvent)) || st;
+          tapTimer = setTimeout(() => openStopFromMap(near), TAP_WAIT_MS);
+        })
         .addTo(stopsLayer);
     } else {
       const ll = g.items.reduce((a, x) => [a[0] + x.lat / g.items.length, a[1] + x.lon / g.items.length], [0, 0]);
@@ -1346,18 +1441,28 @@ linesBtn.addEventListener('click', () => {
   loadTransit().then(() => { if (content.querySelector('.lines-view')) renderLines(); });
 });
 
+// Quick choices (F-045), named after the buses' colours in Uppsala län.
+const GROUP_CHOICES = [['city', 'Gröna stadsbussar'], ['regional', 'Gula regionbussar'], ['rail', 'Tåg']];
+const groupDot = (g) => {
+  const l = transit?.lines.find((x) => x.group === g);
+  return l ? `<span class="group-dot" style="background:${esc(lineVehicle(l).color)}" aria-hidden="true"></span>` : '';
+};
+
 function renderLines() {
   const chosen = new Set(stopChoice.lines);
   const body = !transit && transitError ? '<p class="trip-meta">Kunde inte hämta hållplatserna just nu.</p><div class="actions"><button class="btn btn--primary" type="button" data-action="lines-retry">Försök igen</button></div>'
     : !transit ? '<div class="status"><span class="spinner" aria-hidden="true"></span><p>Hämtar linjer…</p></div>'
-    : `<div class="chips chips--lines" role="group" aria-label="Linjer">
-        <button class="chip" type="button" data-lines-all aria-pressed="${chosen.size === 0}">Alla linjer</button>
+    : `<div class="chips chips--groups" role="group" aria-label="Snabbval">
+        ${GROUP_CHOICES.filter(([g]) => groupLines(transit, 'ul', g).length).map(([g, label]) => `<button class="chip" type="button" data-line-group="${g}" aria-pressed="${groupChosen(transit, 'ul', g)}">${groupDot(g)}${esc(label)}</button>`).join('')}
+        <button class="chip" type="button" data-lines-all aria-disabled="${chosen.size === 0}">Rensa val</button>
+      </div>
+      <div class="chips chips--lines" role="group" aria-label="Linjer">
         ${transit.lines.map((l) => `<button class="chip" type="button" data-line-name="${esc(l.name)}" aria-pressed="${chosen.has(l.name)}">${badge(lineVehicle(l))}</button>`).join('')}
       </div>`;
   show(`<div class="lines-view">
       <div class="head">${backTo()}<h2>Hållplatser på kartan</h2></div>
       <label class="choice"><input type="checkbox" name="show-stops"${stopChoice.show ? ' checked' : ''}> Visa hållplatser</label>
-      <p class="trip-meta">Välj linjer för att se var de går och bara deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
+      <p class="trip-meta">Välj linjer, eller en hel grupp, för att se var de går och bara deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
       ${body}
     </div>`, { keep: !!content.querySelector('.lines-view') });
 }
@@ -1708,6 +1813,12 @@ panel.addEventListener('submit', (e) => {
 
 // ---------- Panel actions ----------
 panel.addEventListener('click', (e) => {
+  const showTrip = e.target.closest('[data-show-trip]');
+  if (showTrip) {
+    state.drawn = state.trips[Number(showTrip.dataset.showTrip)] || null;
+    if (state.drawn) drawTrip(state.drawn);
+    return renderList();
+  }
   const tripBtn = e.target.closest('[data-trip]');
   if (tripBtn) return renderDetail(Number(tripBtn.dataset.trip));
   const boardStop = e.target.closest('[data-board-id]');
@@ -1725,6 +1836,14 @@ panel.addEventListener('click', (e) => {
     return renderBoard();
   }
   if (e.target.closest('[data-board-all]')) { state.board.filter.clear(); return renderBoard(); }
+  const dirChip = e.target.closest('[data-board-dir]');
+  if (dirChip) {
+    const ds = state.board.dirs;
+    const x = dirChip.dataset.boardDir;
+    if (ds.has(x)) ds.delete(x); else ds.add(x);
+    return renderBoard();
+  }
+  if (e.target.closest('[data-board-dirs-all]')) { state.board.dirs.clear(); return renderBoard(); }
   const changes = e.target.closest('[data-changes]');
   if (changes) {
     const v = changes.dataset.changes;
@@ -1739,6 +1858,16 @@ panel.addEventListener('click', (e) => {
     return renderLines();
   }
   if (e.target.closest('[data-lines-all]')) { stopChoice.lines = []; saveStopChoice(); return renderLines(); }
+  const groupChip = e.target.closest('[data-line-group]');
+  if (groupChip && transit) {
+    const g = groupChip.dataset.lineGroup;
+    const names = groupLines(transit, 'ul', g).map((l) => l.name);
+    stopChoice.lines = groupChosen(transit, 'ul', g)
+      ? stopChoice.lines.filter((n) => !names.includes(n))
+      : [...new Set([...stopChoice.lines, ...names])];
+    saveStopChoice();
+    return renderLines();
+  }
   const altBtn = e.target.closest('[data-alt]');
   if (altBtn) {
     const a = state.live?.alts?.[Number(altBtn.dataset.alt)];
@@ -1789,6 +1918,10 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
+  else if (action === 'board-go') {
+    const st = state.board?.stop;
+    if (st && Number.isFinite(st.lat)) { state.when = null; state.board = null; setDest({ lat: st.lat, lon: st.lon }, cleanStopName(st.name)); }
+  }
   else if (action === 'board-more') { state.board.loading = true; renderBoard(); loadBoard(); }
   else if (action === 'saved') renderSaved();
   else if (action === 'restore' && state.board && content.querySelector('.board')) {
