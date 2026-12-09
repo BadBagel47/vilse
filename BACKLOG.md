@@ -2,17 +2,17 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Runs for B-005, F-029, F-030, F-031 done 2026-12-09.
+Snapshot 2026-12-09. Prioritised for: what the owner asked for.
 
-- **A** – strong model, high level – Walking routes computed by Vilse (Uppsala län first) – ready (Q12 answered)
-  - F-028
-- **B** – strong model, high level – Real bus routes from GTFS – waits for a GTFS Static key
-  - F-018
-- **C** – strong model, high level – Stops on the map – waits for a GTFS Static key
-  - F-025
-- **D** – Live bus positions – realtime works; matching to lines waits for a GTFS Static key
-  - F-020
-- Waiting: F-023 (Geocaching share text), F-019 (Thunderforest).
+- **A** – strong model, high level – Departure board with line filter – ready
+  - F-033
+- **B** – strong model, high level – Search at a chosen time: the matching trip marked and drawn, earlier and later ones
+  - F-036
+- **C** – strong model, medium level – Fewer changes and a recommended trip
+  - F-037 (questions in the item)
+- **D** – Trip list with part times, live trip view – waits for the owner's answers (Q18–Q20 in the chat)
+  - D-034, D-035
+- Waiting for the GTFS Static key: F-018, F-025, F-020, F-032. Waiting for answers: F-023, F-019. In progress: F-028.
 
 ## Features
 
@@ -26,9 +26,11 @@ Snapshot 2026-12-09. Runs for B-005, F-029, F-030, F-031 done 2026-12-09.
 | F-025 | Medium | Proposed | Stops on the map (owner, 2026-12-09), grouped so nothing is missed. Proposal: one marker per stop area (platforms A, B, C… merged, as GTFS `parent_station`), shown from about zoom 15; further out, numbered clusters that split when zoomed in (Leaflet.markercluster); stop names at high zoom. Data: Trafiklab GTFS static stops (CC0), turned once a day by GitHub Actions into small files per area on GitHub Pages (no Trafiklab call per map view); same GTFS key as F-020. Alternative: ResRobot "nearby stops" through the Worker (one call per map view, uses the ResRobot quota). Questions: data source; what a tap on a stop does |
 | F-028 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | Walking routes along the streets (to the first stop, between stops when changing, to the destination) instead of straight dashed lines (owner, 2026-12-09). ResRobot gives no walking geometry (walk legs carry only `GisRoute` with distance and duration). Needs a routing service through the Worker, e.g. OpenRouteService (foot-walking; free key, about 2 000 routes/day; run from Heidelberg, EU) or GraphHopper (free tier about 500/day); the same service could also draw approximate bus routes for F-018. A further third party receives the coordinates of each walk (GDPR note). Question: which service, or wait for GTFS shapes for buses and keep straight walks. Owner asked 2026-12-09 whether we can do it ourselves: yes, by turning OpenStreetMap's footpaths for an area into small files on GitHub Pages (GitHub Actions, e.g. weekly from the Geofabrik extract) and finding the route in the browser; no outside service sees the walks, but it is a bigger build (start with Uppsala län) |
 | F-032 | Medium | Proposed | Show routes (owner, 2026-12-09: "Kunna visa rutter"; interpretation confirmed: "F32. Precis."): tap a line (e.g. "Buss 9") to see the whole line on the map with all its stops. ResRobot v2.1 has no journey-detail call, so the line's stops and shape come from GTFS Static (`trips.txt`, `stop_times.txt`, `shapes.txt`): waits for the GTFS Static key |
-| F-033 | High | Proposed | Departure board ("turlista") for a stop, with a filter on the lines that leave there (owner, 2026-12-09). ResRobot `departureBoard` (`id` = the stop's extId, next hours) through the Worker as `/departures`; the list shows time (realtime if given), line, direction and platform; chips for each line at the stop filter the list. Opened by tapping a stop: today the stops in a shown trip and stop results in search (the Worker must keep `extId`); all stops on the map come with F-025. Questions: departures only, or arrivals too; how far ahead |
+| F-033 | High | Proposed | Departure board ("turlista") for a stop, with a filter on the lines that leave there (owner, 2026-12-09). ResRobot `departureBoard` (`id` = the stop's extId, next hours) through the Worker as `/departures`; the list shows time (realtime if given), line, direction and platform; chips for each line at the stop filter the list. Opened by tapping a stop: today the stops in a shown trip and stop results in search (the Worker must keep `extId`); all stops on the map come with F-025. **Decided 2026-12-09 (Q15, Q16 rek):** departures only; two hours ahead with "Visa fler" for later ones |
 | D-034 | Medium | Proposed | Trip list redesign with times for each part (owner, 2026-12-09): a "Tider" switch for the whole list, remembered on the phone; "Gå om 3 min" first on each trip. Proposals in the artifact "Vilse – reselista och resa" (https://claude.ai/artifact/H2JZC4AVXLojAYEZnei9UP): A times under the bar for each ride (rec), B one row per part. Question: A or B |
 | D-035 | Medium | Proposed | Live trip view (owner, 2026-12-09): "Starta resan" shows where you are and what is left. Proposal in the same artifact: C compact box over the map with the next thing in large type, progress bar and whole-trip bar (rec), D full vertical timeline with you as a dot, opened from C. States: before you go, walking to the stop (walking time vs time to departure), hurry (under 1 min margin, amber), on board (stops left), change (countdown), missed (red, next departure on the same line and the fastest other way from where you stand, one tap to switch). Builds on F-021's position rules. Questions: C, D or both; switch trip with one tap or automatically |
+| F-036 | High | Proposed | Search at a chosen time (owner, 2026-12-09): mark the trip that fits the time (leave at: the first leaving at or after it; arrive by: the last arriving by it) and show its route on the map at once; the list also holds one earlier departure, and besides "Visa fler" (later) a "Visa tidigare" button. ResRobot: `numB` (earlier, numB + numF ≤ 6) and the paging token `scrB` |
+| F-037 | Medium | Proposed | Recommended trips and trips without changes (owner, 2026-12-09). ResRobot has `maxChange` (most changes allowed) and `minChangeTime`. Proposal: filter chips over the list "Alla · Utan byten · Högst 1 byte" (a new search with `maxChange`), and a "Rekommenderad" mark on the trip with the fewest changes that is at most about 5 minutes slower than the fastest. Questions: chips or a setting; what "recommended" should mean |
 | F-012 | Low | Parked | Real-time delays |
 
 ## Bugs
