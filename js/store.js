@@ -1,0 +1,57 @@
+// What the user chooses to keep on this phone (F-026, F-027): the theme and saved trips.
+// localStorage may be missing or full (private mode, settings); everything works without it.
+// Nothing here is sent anywhere.
+
+const PREFIX = 'vilse.';
+
+function read(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(PREFIX + key);
+    return raw == null ? fallback : JSON.parse(raw);
+  } catch {
+    return fallback;
+  }
+}
+
+function write(key, value) {
+  try {
+    window.localStorage.setItem(PREFIX + key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// The theme is kept as a bare string so the inline script in index.html can read it.
+export function getTheme() {
+  try {
+    const t = window.localStorage.getItem(PREFIX + 'theme');
+    return t === 'light' || t === 'dark' ? t : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+export function setTheme(theme) {
+  try {
+    if (theme === 'auto') window.localStorage.removeItem(PREFIX + 'theme');
+    else window.localStorage.setItem(PREFIX + 'theme', theme);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Saved trips, version 1: { v: 1, trips: [ { id, name, dest: { lat, lon, label }, when } ] }. */
+export function getTrips() {
+  const data = read('trips', null);
+  if (!data || data.v !== 1 || !Array.isArray(data.trips)) return [];
+  // Skip anything damaged rather than break the list.
+  return data.trips.filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string'
+    && t.dest && Number.isFinite(t.dest.lat) && Number.isFinite(t.dest.lon) && typeof t.dest.label === 'string'
+    && (t.when === null || (typeof t.when === 'object' && t.when)));
+}
+
+export function setTrips(trips) {
+  return write('trips', { v: 1, trips });
+}

@@ -29,6 +29,7 @@ const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypas
 const browser = await chromium.launch({ proxy });
 const errors = [];
 let workerMode = 'ok';
+let searchFails = false;
 
 async function newPage() {
   const context = await browser.newContext({
@@ -43,7 +44,12 @@ async function newPage() {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const WORKER_URL = '${WORKER}';` }));
-  await page.route(`${WORKER}/**`, (r) => {
+  await page.route(`${WORKER}/search**`, (r) => (searchFails ? r.abort('internetdisconnected') : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+    body: JSON.stringify({ results: [
+      { name: 'Stora torget, Borås', lat: 57.72, lon: 12.94, kind: 'address' },
+      { name: 'Uppsala Stora torget', lat: 59.8736, lon: 17.6386, kind: 'stop' },
+    ] }) })));
+  await page.route(`${WORKER}/trip**`, (r) => {
     if (workerMode === 'network') return r.abort('internetdisconnected');
     if (workerMode === 'none') return r.fulfill({ status: 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"errorCode":"SVC_NO_RESULT","errorText":"No trips found"}' });
     return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: fixture });
@@ -66,7 +72,7 @@ async function start(page) {
 try {
   const page = await newPage();
   await start(page);
-  assert.equal(await page.locator('#hint p').textContent(), 'Tryck på kartan där du vill åka.');
+  assert.equal(await page.locator('#hint p').textContent(), 'Eller tryck på kartan där du vill åka.');
   assert.ok(await page.locator('#locate').isVisible(), 'locate button visible after fix');
   await page.screenshot({ path: new URL('./out/2-map.png', import.meta.url).pathname });
 
@@ -165,6 +171,69 @@ try {
   // Not again within 90 s, even though the sample answer still has the old trip.
   await page.clock.runFor(31000);
   assert.equal(searches, 1);
+
+  // F-010: search by name; the nearby result comes first.
+  await page.locator('[data-action="close"]').first().click();
+  // A failed name search: "Försök igen" repeats the name search, not a trip search.
+  searchFails = true;
+  await page.locator('#home-search').fill('stora torget');
+  await page.keyboard.press('Enter');
+  await page.locator('.message--error').waitFor();
+  searchFails = false;
+  await page.locator('[data-action="retry"]').click();
+  await page.locator('.result').first().waitFor();
+  assert.deepEqual(await page.locator('.result-name').allInnerTexts(), ['Uppsala Stora torget', 'Stora torget, Borås']);
+  await page.screenshot({ path: new URL('./out/8-search.png', import.meta.url).pathname });
+  let lastTripUrl = '';
+  page.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) lastTripUrl = r.url(); });
+  await page.locator('.result').first().click();
+  await page.locator('.trip').first().waitFor();
+
+  // F-009: arrive by a time.
+  await page.locator('[data-action="time"]').click();
+  await page.locator('.timeform input[value="arr"]').check();
+  await page.locator('.timeform input[name="date"]').fill('2026-12-09');
+  await page.locator('.timeform input[name="time"]').fill('07:30');
+  await page.locator('.timeform button[type="submit"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
+  assert.equal(await page.locator('[data-action="time"]').innerText(), 'Framme i morgon 07:30');
+
+  // F-027: save it as a recurring trip, then use it from the list.
+  await page.locator('[data-action="save-trip"]').click();
+  await page.locator('.tripform input[name="name"]').fill('Jobbet');
+  await page.locator('.tripform input[value="repeat"]').check();
+  await page.screenshot({ path: new URL('./out/9-save.png', import.meta.url).pathname });
+  await page.locator('.tripform button[type="submit"]').click();
+  await page.locator('.notice').waitFor();
+  assert.equal(await page.locator('.notice').innerText(), 'Sparad som "Jobbet".');
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('vilse.trips')));
+  assert.equal(stored.trips[0].name, 'Jobbet');
+  assert.deepEqual(stored.trips[0].when, { mode: 'arr', time: '07:30', days: [1, 2, 3, 4, 5] });
+  await page.locator('[data-action="close"]').first().click();
+  await page.locator('[data-action="saved"]').click();
+  assert.match(await page.locator('.saved-item').innerText(), /Jobbet[\s\S]*Framme 07:30, vardagar[\s\S]*nästa framme i morgon 07:30/);
+  await page.screenshot({ path: new URL('./out/10-saved.png', import.meta.url).pathname });
+  await page.locator('[data-saved]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(lastTripUrl, /date=2026-12-09&time=07%3A30&searchForArrival=1/);
+  // Edit and delete.
+  await page.locator('[data-action="close"]').first().click();
+  await page.locator('[data-action="saved"]').click();
+  await page.locator('[data-edit]').click();
+  await page.locator('[data-action="delete-trip"]').click();
+  assert.equal(await page.locator('.saved-item').count(), 0);
+  await page.locator('[data-action="restore"]').click();
+
+  // F-026: theme setting, kept on the phone.
+  await page.locator('[data-action="settings"]').click();
+  await page.locator('input[name="theme"][value="dark"]').check();
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('theme-dark')), true);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.theme')), 'dark');
+  await page.screenshot({ path: new URL('./out/11-settings-dark.png', import.meta.url).pathname });
+  await page.reload();
+  assert.equal(await page.evaluate(() => document.documentElement.classList.contains('theme-dark')), true, 'kept after reload');
+  await page.evaluate(() => localStorage.removeItem('vilse.theme'));
 
   // Too close: tap right on the position.
   const page2 = await newPage();

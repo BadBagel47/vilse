@@ -2,7 +2,9 @@ import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/ge
 import { WORKER_URL } from './config.js';
 import { parseResponse, distanceMeters, formatDuration, missedStatus } from './trips.js';
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing } from './colors.js';
-import { parseCoords } from './coords.js';
+import { parseCoords, formatDDM } from './coords.js';
+import { getTheme, setTheme, getTrips, setTrips } from './store.js';
+import { nextOccurrence, describeWhen, describeSearchTime, describeDate, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
 const PRIVACY = 'Din position används bara för att söka resan och sparas inte.';
@@ -17,9 +19,16 @@ const locateBtn = $('#locate');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// ---------- Light or dark (F-024) ----------
+// ---------- Light or dark (F-024, F-026) ----------
 const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
-const isDark = () => darkScheme.matches;
+let themeChoice = getTheme(); // 'auto' follows the phone
+const isDark = () => themeChoice === 'dark' || (themeChoice === 'auto' && darkScheme.matches);
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+function applyTheme() {
+  document.documentElement.classList.toggle('theme-dark', isDark());
+  themeMeta?.setAttribute('content', isDark() ? '#16191e' : '#0f766e');
+}
+applyTheme();
 
 // ---------- Map ----------
 const map = L.map('map', { zoomControl: false, attributionControl: false }).setView([62.0, 15.0], 5);
@@ -52,6 +61,9 @@ const state = {
   fix: null,          // latest GPS fix from geo-kit
   locStatus: 'off',
   dest: null,         // { lat, lon }
+  destLabel: '',      // name of the destination, or its coordinates
+  when: null,         // null = leave now, else { mode: 'dep'|'arr', date, time } (F-009)
+  results: null,      // last name search (F-010)
   trips: null,
   selected: null,
   pending: false,     // destination set while waiting for GPS
@@ -112,18 +124,24 @@ locateBtn.addEventListener('click', () => {
 });
 
 // ---------- Destination ----------
-function setDest(dest) {
+function setDest(dest, label = '', notice = null) {
   state.dest = dest;
+  state.destLabel = label || formatDDM(dest);
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
-  search();
+  search({ notice });
 }
 
-map.on('click', (e) => setDest({ lat: e.latlng.lat, lon: e.latlng.lng }));
+map.on('click', (e) => {
+  state.when = null;
+  setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
+});
 
 function clearAll() {
   state.request++;
   state.dest = null;
+  state.destLabel = '';
+  state.when = null;
   state.trips = null;
   state.selected = null;
   state.pending = false;
@@ -136,6 +154,7 @@ function clearAll() {
 
 // ---------- Search ----------
 async function search({ notice = null } = {}) {
+  lastNameSearch = ''; // "Försök igen" now repeats this trip search
   const id = ++state.request;
   state.trips = null;
   state.selected = null;
@@ -161,6 +180,11 @@ async function search({ notice = null } = {}) {
     destCoordLat: state.dest.lat.toFixed(6),
     destCoordLong: state.dest.lon.toFixed(6),
   });
+  if (state.when) {
+    url.searchParams.set('date', state.when.date);
+    url.searchParams.set('time', state.when.time);
+    if (state.when.mode === 'arr') url.searchParams.set('searchForArrival', '1');
+  }
 
   let body;
   try {
@@ -187,7 +211,10 @@ const MIN_AUTO_GAP_MS = 90000;
 let lastAutoSearch = 0;
 
 function checkMissed() {
-  if (!state.trips || !state.dest || document.visibilityState === 'hidden') return;
+  // Only for "leave now": a chosen time is the traveller's own plan.
+  if (!state.trips || !state.dest || state.when || document.visibilityState === 'hidden') return;
+  // Never replace a form the user is filling in (saving a trip, choosing a time).
+  if (editing || content.querySelector('form')) return;
   const trip = state.selected != null ? state.trips[state.selected] : state.trips[0];
   if (!trip || missedStatus(trip, state.fix, new Date()) !== 'missed') return;
   if (Date.now() - lastAutoSearch < MIN_AUTO_GAP_MS) return;
@@ -203,6 +230,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ---------- Rendering ----------
 function show(html) {
+  editing = null; // renderEdit sets it again after showing its form
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
@@ -297,13 +325,15 @@ function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
 
+// " i morgon" or " 15 dec" after the times when the trip is not today (Swedish dates).
 function dayNote(trip) {
-  const today = new Date();
-  const d = trip.dep;
-  if (!d || d.toDateString() === today.toDateString()) return '';
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  return d.toDateString() === tomorrow.toDateString() ? ' i morgon' : ` ${d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' })}`;
+  if (!trip.dep) return '';
+  const date = swedishNow(trip.dep).date;
+  return date === swedishNow().date ? '' : ` ${describeDate(date)}`;
 }
+
+const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 function renderList() {
   const items = state.trips.map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
@@ -315,6 +345,10 @@ function renderList() {
   show(`<div class="head"><h2>Resor dit</h2>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
+    <div class="toolbar">
+      <button class="btn btn--small" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}</button>
+      <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
+    </div>
     ${state.notice ? `<p class="notice" role="status">${esc(state.notice)}</p>` : ''}
     <ul class="trips">${items}</ul><p class="privacy">${esc(PRIVACY)}</p>`);
 }
@@ -427,27 +461,305 @@ content.addEventListener('input', (e) => {
   $('#coord-error')?.remove();
 });
 
-content.addEventListener('submit', (e) => {
-  if (!e.target.matches('form.coords')) return;
-  e.preventDefault();
-  const value = $('#coord-input').value;
-  const pos = parseCoords(value);
-  if (!pos) return renderCoords(value, 'Hittar inga koordinater i texten. Exempel: N 59° 51.123 E 017° 38.456');
-  setDest(pos);
-});
+// ---------- Going back from a side view ----------
+// Settings, saved trips and forms open over what was shown; "back" restores it.
+function restore() {
+  if (state.trips && state.selected != null) return renderDetail(state.selected);
+  if (state.trips) return renderList();
+  if (state.results) return renderResults();
+  content.hidden = true;
+  content.innerHTML = '';
+  hint.hidden = false;
+}
+const backTo = (label = 'Tillbaka') => `<button class="icon-btn" type="button" data-action="restore" aria-label="${esc(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+
+// ---------- Settings (F-026) ----------
+const THEMES = [['auto', 'Samma som telefonen'], ['light', 'Ljust'], ['dark', 'Mörkt']];
+function renderSettings() {
+  show(`<div class="head">${backTo()}<h2>Inställningar</h2></div>
+    <fieldset class="choices"><legend>Utseende</legend>
+      ${THEMES.map(([v, t]) => `<label class="choice"><input type="radio" name="theme" value="${v}"${themeChoice === v ? ' checked' : ''}> ${esc(t)}</label>`).join('')}
+    </fieldset>
+    <p class="trip-meta">Valet och dina sparade resor finns bara i den här telefonen.</p>`);
+}
 
 darkScheme.addEventListener('change', () => {
-  if (state.trips && state.selected != null) renderDetail(state.selected);
+  applyTheme();
+  if (state.trips && state.selected != null && !content.querySelector('.choices')) renderDetail(state.selected);
+});
+
+// ---------- Search by name (F-010) ----------
+const KIND_TEXT = { stop: 'Hållplats', address: 'Adress', place: 'Plats' };
+let lastNameSearch = '';
+async function searchName(q) {
+  const query = q.trim();
+  lastNameSearch = query;
+  if (query.length < 2) return renderMessage({ title: 'Skriv minst två tecken', text: 'Skriv namnet på en hållplats, en adress eller en plats.', retry: false });
+  if (!WORKER_URL) return renderMessage({ error: true, title: 'Reseplaneraren är inte uppkopplad än', text: 'Sökningen behöver kopplingen till Trafiklab.', retry: false });
+  const id = ++state.request;
+  state.trips = null;
+  state.selected = null;
+  routeLayer.clearLayers();
+  show(`<div class="status"><span class="spinner" aria-hidden="true"></span><p>Söker ${esc(query)}…</p></div>`);
+  const url = new URL('/search', WORKER_URL);
+  url.searchParams.set('q', query);
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+    const body = await res.json().catch(() => null);
+    if (id !== state.request) return;
+    if (!res.ok || !body || !Array.isArray(body.results)) {
+      const code = body?.errorCode || body?.error || `HTTP ${res.status}`;
+      if (/^(SVC_NO_RESULT|SVC_LOC|H89\d)/.test(code)) state.results = { query, list: [] };
+      else throw Object.assign(new Error(code), { type: /not_configured|API_AUTH/.test(code) ? 'setup' : 'server', code });
+    } else {
+      state.results = { query, list: sortNear(body.results) };
+    }
+    renderResults();
+  } catch (err) {
+    if (id !== state.request) return;
+    renderError(err);
+  }
+}
+
+// Places within 50 km first (in ResRobot's order), then the rest: "Stora torget" means the nearby one.
+function sortNear(list) {
+  if (!state.fix) return list;
+  const here = { lat: state.fix.lat, lon: state.fix.lon };
+  const withD = list.map((r) => ({ ...r, d: distanceMeters(here, r) }));
+  return [...withD.filter((r) => r.d <= 50000), ...withD.filter((r) => r.d > 50000)];
+}
+
+function renderResults() {
+  const { query, list } = state.results;
+  const items = list.map((r, i) => `<li><button class="result" type="button" data-result="${i}">
+      <span class="result-name">${esc(r.name)}</span>
+      <span class="trip-meta">${esc(KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span>
+    </button></li>`).join('');
+  show(`<div class="head"><h2>Sökresultat</h2>${closeButton}</div>
+    ${searchForm(query)}
+    ${list.length ? `<ul class="results">${items}</ul>` : `<p class="trip-meta">Inget hittades för "${esc(query)}". Prova en annan stavning eller en del av namnet.</p>`}`);
+}
+
+const formatKm = (m) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',')} km`);
+
+function searchForm(value = '') {
+  return `<form class="search" role="search">
+      <label class="sr-only" for="search-input">Sök resmål</label>
+      <input id="search-input" name="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="80"
+        placeholder="Sök hållplats, adress eller plats" value="${esc(value)}">
+      <button class="btn btn--primary" type="submit">Sök</button>
+    </form>`;
+}
+
+// ---------- Choosing a time (F-009) ----------
+function renderTime() {
+  const now = swedishNow();
+  const w = state.when || { mode: 'dep', date: now.date, time: now.time };
+  show(`<form class="timeform" novalidate>
+      <div class="head">${backTo()}<h2>När vill du åka?</h2></div>
+      <fieldset class="choices choices--row"><legend class="sr-only">Avgång eller ankomst</legend>
+        <label class="choice"><input type="radio" name="mode" value="dep"${w.mode !== 'arr' ? ' checked' : ''}> Avgår</label>
+        <label class="choice"><input type="radio" name="mode" value="arr"${w.mode === 'arr' ? ' checked' : ''}> Framme</label>
+      </fieldset>
+      <div class="row2">
+        <label>Datum<input name="date" type="date" value="${esc(w.date)}" min="${esc(now.date)}" required></label>
+        <label>Tid<input name="time" type="time" value="${esc(w.time)}" required></label>
+      </div>
+      <p id="time-error" class="coord-error" role="alert" hidden></p>
+      <div class="actions"><button class="btn btn--primary" type="submit">Sök resor</button>
+        <button class="btn" type="button" data-action="time-now">Åk nu</button></div>
+    </form>`);
+}
+
+// ---------- Saved trips (F-027) ----------
+let trips = getTrips();
+const STORAGE_FAILED = 'Kunde inte spara i telefonen (privat läge eller fullt minne). Ändringen försvinner när sidan laddas om.';
+const saveTrips = () => {
+  const ok = setTrips(trips);
+  storageWarning = ok ? '' : STORAGE_FAILED;
+  return ok;
+};
+
+let storageWarning = '';
+
+function renderSaved() {
+  const items = trips.map((t) => {
+    const next = nextOccurrence(t.when);
+    const nextText = next && t.when && !t.when.date ? ` · nästa ${describeSearchTime(next).toLowerCase()}` : '';
+    return `<li class="saved-item${next?.past ? ' saved-item--past' : ''}">
+      <button class="result" type="button" data-saved="${esc(t.id)}">
+        <span class="result-name">${esc(t.name)}</span>
+        <span class="trip-meta">${esc(describeWhen(t.when))}${esc(nextText)}${next?.past ? ' · passerad' : ''}</span>
+        <span class="trip-meta">${esc(t.dest.label)}</span>
+      </button>
+      <button class="icon-btn" type="button" data-edit="${esc(t.id)}" aria-label="Ändra ${esc(t.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
+    </li>`;
+  }).join('');
+  show(`<div class="head">${backTo()}<h2>Sparade resor</h2></div>
+    ${storageWarning ? `<p class="notice" role="alert">${esc(storageWarning)}</p>` : ''}
+    ${trips.length ? `<ul class="results">${items}</ul>` : '<p class="trip-meta">Inga sparade resor än. Sök en resa och tryck på Spara resan.</p>'}
+    <p class="trip-meta">Resorna finns bara i den här telefonen.</p>`);
+}
+
+const DAYS = [[1, 'Mån'], [2, 'Tis'], [3, 'Ons'], [4, 'Tor'], [5, 'Fre'], [6, 'Lör'], [7, 'Sön']];
+let editing = null;      // the trip in the form
+let editFrom = 'saved';  // where "back" and "save" return to
+
+function renderEdit(trip, error = '') {
+  const w = trip.when;
+  const kind = !w ? 'none' : 'date' in w ? 'once' : 'repeat';
+  const now = swedishNow();
+  const exists = trips.some((t) => t.id === trip.id);
+  show(`<form class="tripform" novalidate>
+      <div class="head">${backTo('Avbryt')}<h2>${exists ? 'Ändra resa' : 'Spara resa'}</h2></div>
+      <label>Namn<input name="name" type="text" maxlength="60" autocomplete="off" value="${esc(trip.name)}" placeholder="Till exempel Jobbet"></label>
+      <p class="trip-meta">Resmål: ${esc(trip.dest.label)}</p>
+      <fieldset class="choices"><legend>Tid</legend>
+        <label class="choice"><input type="radio" name="kind" value="none"${kind === 'none' ? ' checked' : ''}> Ingen tid, åk när jag vill</label>
+        <label class="choice"><input type="radio" name="kind" value="once"${kind === 'once' ? ' checked' : ''}> En gång</label>
+        <label class="choice"><input type="radio" name="kind" value="repeat"${kind === 'repeat' ? ' checked' : ''}> Återkommande</label>
+      </fieldset>
+      <div class="when"${kind === 'none' ? ' hidden' : ''}>
+        <fieldset class="choices choices--row"><legend class="sr-only">Avgång eller ankomst</legend>
+          <label class="choice"><input type="radio" name="mode" value="dep"${w?.mode !== 'arr' ? ' checked' : ''}> Avgår</label>
+          <label class="choice"><input type="radio" name="mode" value="arr"${w?.mode === 'arr' ? ' checked' : ''}> Framme</label>
+        </fieldset>
+        <div class="row2">
+          <label class="once"${kind === 'once' ? '' : ' hidden'}>Datum<input name="date" type="date" value="${esc(w?.date || now.date)}"></label>
+          <label>Tid<input name="time" type="time" value="${esc(w?.time || '07:30')}"></label>
+        </div>
+        <fieldset class="days choices--row"${kind === 'repeat' ? '' : ' hidden'}><legend>Dagar</legend>
+          ${DAYS.map(([d, t]) => `<label class="day"><input type="checkbox" name="day" value="${d}"${(w?.days || [1, 2, 3, 4, 5]).includes(d) ? ' checked' : ''}> ${t}</label>`).join('')}
+        </fieldset>
+      </div>
+      ${error ? `<p class="coord-error" role="alert">${esc(error)}</p>` : ''}
+      <div class="actions"><button class="btn btn--primary" type="submit">Spara</button>
+        ${exists ? '<button class="btn btn--danger" type="button" data-action="delete-trip">Ta bort</button>' : ''}</div>
+    </form>`);
+  editing = trip;
+}
+
+function readEditForm(form) {
+  const f = new FormData(form);
+  const kind = f.get('kind');
+  const name = String(f.get('name') || '').trim();
+  let when = null;
+  if (kind === 'once') when = { mode: f.get('mode') === 'arr' ? 'arr' : 'dep', time: String(f.get('time') || ''), date: String(f.get('date') || '') };
+  if (kind === 'repeat') when = { mode: f.get('mode') === 'arr' ? 'arr' : 'dep', time: String(f.get('time') || ''), days: f.getAll('day').map(Number) };
+  return { ...editing, name, when };
+}
+
+function useSaved(trip) {
+  const next = nextOccurrence(trip.when);
+  state.when = next && !next.past ? { mode: next.mode, date: next.date, time: next.time } : null;
+  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, next?.past ? 'Den sparade tiden har passerat. Här är resor från nu.' : null);
+}
+
+// ---------- Forms ----------
+panel.addEventListener('change', (e) => {
+  if (e.target.name === 'theme') {
+    themeChoice = e.target.value;
+    setTheme(themeChoice);
+    applyTheme();
+  }
+  const form = e.target.closest('form.tripform');
+  if (form && e.target.name === 'kind') {
+    const kind = e.target.value;
+    form.querySelector('.when').hidden = kind === 'none';
+    form.querySelector('.once').hidden = kind !== 'once';
+    form.querySelector('.days').hidden = kind !== 'repeat';
+  }
+});
+
+panel.addEventListener('submit', (e) => {
+  const form = e.target;
+  e.preventDefault();
+  if (form.matches('form.coords')) {
+    const value = $('#coord-input').value;
+    const pos = parseCoords(value);
+    if (!pos) return renderCoords(value, 'Hittar inga koordinater i texten. Exempel: N 59° 51.123 E 017° 38.456');
+    state.when = null;
+    return setDest(pos);
+  }
+  if (form.matches('form.search')) return searchName(form.elements.q.value);
+  if (form.matches('form.timeform')) {
+    const mode = form.elements.mode.value === 'arr' ? 'arr' : 'dep';
+    const date = form.elements.date.value;
+    const time = form.elements.time.value;
+    const err = form.querySelector('#time-error');
+    if (!DATE_RE.test(date) || !TIME_RE.test(time)) {
+      err.textContent = 'Ange både datum och tid.';
+      err.hidden = false;
+      return;
+    }
+    state.when = { mode, date, time };
+    return search();
+  }
+  if (form.matches('form.tripform')) {
+    const trip = readEditForm(form);
+    const error = validateTrip(trip);
+    if (error) return renderEdit(trip, error);
+    const i = trips.findIndex((t) => t.id === trip.id);
+    if (i >= 0) trips[i] = trip; else trips.push(trip);
+    const stored = saveTrips();
+    editing = null;
+    if (editFrom === 'trips' && state.trips) {
+      state.notice = stored ? `Sparad som "${trip.name}".` : STORAGE_FAILED;
+      return restore();
+    }
+    return renderSaved();
+  }
 });
 
 // ---------- Panel actions ----------
 panel.addEventListener('click', (e) => {
   const tripBtn = e.target.closest('[data-trip]');
   if (tripBtn) return renderDetail(Number(tripBtn.dataset.trip));
+  const resultBtn = e.target.closest('[data-result]');
+  if (resultBtn) {
+    const r = state.results.list[Number(resultBtn.dataset.result)];
+    state.when = null;
+    return setDest({ lat: r.lat, lon: r.lon }, r.name);
+  }
+  const savedBtn = e.target.closest('[data-saved]');
+  if (savedBtn) {
+    const t = trips.find((x) => x.id === savedBtn.dataset.saved);
+    return t && useSaved(t);
+  }
+  const editBtn = e.target.closest('[data-edit]');
+  if (editBtn) {
+    const t = trips.find((x) => x.id === editBtn.dataset.edit);
+    editFrom = 'saved';
+    return t && renderEdit(structuredClone(t));
+  }
   const action = e.target.closest('[data-action]')?.dataset.action;
-  if (action === 'close') clearAll();
+  if (action === 'close') { state.results = null; clearAll(); }
   else if (action === 'coords') renderCoords();
-  else if (action === 'retry') search();
+  else if (action === 'settings') renderSettings();
+  else if (action === 'saved') renderSaved();
+  else if (action === 'restore') {
+    if (editing) {
+      editing = null;
+      return editFrom === 'saved' ? renderSaved() : restore();
+    }
+    restore();
+  }
+  else if (action === 'time') renderTime();
+  else if (action === 'time-now') { state.when = null; search(); }
+  else if (action === 'save-trip') {
+    editFrom = 'trips';
+    renderEdit({
+      id: newId(), name: '', dest: { lat: state.dest.lat, lon: state.dest.lon, label: state.destLabel },
+      when: state.when ? { mode: state.when.mode, time: state.when.time, date: state.when.date } : null,
+    });
+  } else if (action === 'delete-trip') {
+    trips = trips.filter((t) => t.id !== editing.id);
+    saveTrips();
+    editing = null;
+    renderSaved();
+  } else if (action === 'retry') {
+    if (lastNameSearch) searchName(lastNameSearch); else search();
+  }
   else if (action === 'back') {
     state.selected = null;
     routeLayer.clearLayers();

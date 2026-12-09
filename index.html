@@ -3,9 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0f766e" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#16191e" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0f766e">
   <meta name="color-scheme" content="light dark">
+  <script>
+    // Light or dark before the page draws, so it does not flash (F-024, F-026).
+    try {
+      var t = localStorage.getItem('vilse.theme');
+      if (t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('theme-dark');
+    } catch (e) { if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('theme-dark'); }
+  </script>
   <meta name="description" content="Tryck på kartan och få bästa resvägen dit med kollektivtrafik.">
   <title>Vilse</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
@@ -23,8 +29,18 @@
     </button>
     <section id="panel" aria-live="polite">
       <div id="hint" class="hint">
-        <p>Tryck på kartan där du vill åka.</p>
-        <button class="btn btn--small" type="button" data-action="coords">Ange koordinater</button>
+        <form class="search" role="search">
+          <label class="sr-only" for="home-search">Sök resmål</label>
+          <input id="home-search" name="q" type="search" enterkeyhint="search" autocomplete="off" maxlength="80"
+            placeholder="Sök hållplats, adress eller plats">
+          <button class="btn btn--primary" type="submit">Sök</button>
+        </form>
+        <p>Eller tryck på kartan där du vill åka.</p>
+        <div class="home-actions">
+          <button class="btn btn--small" type="button" data-action="saved">Sparade resor</button>
+          <button class="btn btn--small" type="button" data-action="coords">Koordinater</button>
+          <button class="icon-btn" type="button" data-action="settings" aria-label="Inställningar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2.5v2.6M12 18.9v2.6M21.5 12h-2.6M5.1 12H2.5M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8M18.7 18.7l-1.8-1.8M7.1 7.1L5.3 5.3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+        </div>
       </div>
       <div id="content" hidden></div>
     </section>
