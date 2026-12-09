@@ -141,8 +141,33 @@ export function simplifyDepartures(body) {
   }).filter((d) => d.time && d.date);
 }
 
+// A stop from the map (GTFS) has a position and a name but not ResRobot's id: find the
+// nearby ResRobot stop with the same name (else the nearest one).
+const bare = (n) => String(n || '').toLowerCase().replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim();
+async function stopIdNear(url, env, cors) {
+  const lat = Number(url.searchParams.get('lat'));
+  const lon = Number(url.searchParams.get('lon'));
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+    return { response: json({ error: 'bad_request', param: 'lat' }, 400, cors) };
+  }
+  const params = new URLSearchParams({ format: 'json', lang: 'sv', r: '300', maxNo: '8',
+    originCoordLat: lat.toFixed(6), originCoordLong: lon.toFixed(6) });
+  const r = await upstream('location.nearbystops', params, env, cors);
+  if (r.response) return r;
+  const near = simplifyLocations(r.body).filter((x) => x.id);
+  const want = bare(url.searchParams.get('name'));
+  const hit = near.find((x) => want && bare(x.name) === want) || near.find((x) => want && bare(x.name).startsWith(want)) || near[0];
+  if (!hit) return { response: json({ errorCode: 'SVC_NO_RESULT' }, 404, cors) };
+  return { id: hit.id };
+}
+
 async function departures(url, env, cors) {
-  const id = url.searchParams.get('id') || '';
+  let id = url.searchParams.get('id') || '';
+  if (!id && url.searchParams.has('lat')) {
+    const found = await stopIdNear(url, env, cors);
+    if (found.response) return found.response;
+    id = found.id;
+  }
   if (!STOP_ID.test(id)) return json({ error: 'bad_request', param: 'id' }, 400, cors);
   const params = new URLSearchParams(BOARD_FIXED);
   params.set('id', id);
@@ -155,7 +180,7 @@ async function departures(url, env, cors) {
   }
   const r = await upstream('departureBoard', params, env, cors);
   if (r.response) return r.response;
-  return json({ departures: simplifyDepartures(r.body) }, 200, cors);
+  return json({ id, departures: simplifyDepartures(r.body) }, 200, cors);
 }
 
 export default {
