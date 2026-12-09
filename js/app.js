@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -1866,6 +1866,7 @@ function renderSettings() {
     </fieldset>
     <p class="trip-meta">Avgångarna hämtas från de närmaste hållplatserna när Vilse öppnas. Bara hållplatsens läge skickas, inte din exakta position.</p>
     ${getRecent().length || getLastSearch() ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
+    <div class="actions"><button class="btn" type="button" data-action="tips-again">Visa tipsen igen</button></div>
     <p class="trip-meta">Valen, dina sparade resor, senaste resmål och den senaste sökningen (för att kunna läsas utan nät) finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
 }
 let alertTestResult = '';
@@ -2530,6 +2531,9 @@ panel.addEventListener('click', (e) => {
       renderList();
     } catch { /* an old or broken copy: stay on the message */ }
   }
+  else if (action === 'tips-next') { tipAt = Math.min(TIPS.length - 1, tipAt + 1); renderTips(); }
+  else if (action === 'tips-done') { setTipsSeen(true); restore(); }
+  else if (action === 'tips-again') startTips();
   else if (action === 'search-cancel') { homeSearch.value = ''; closeSuggest(homeSearch); homeSearch.blur(); }
   else if (action === 'clear-recent') {
     clearRecent();
@@ -2598,3 +2602,29 @@ panel.addEventListener('click', (e) => {
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
 }
+
+// ---------- First-run tips (F-054) ----------
+// Three short cards the first time Vilse opens; again from Settings.
+const TIPS = [
+  ['Tryck på kartan', 'Tryck där du vill åka, eller skriv i sökrutan. Resorna dit kommer direkt, med gångvägar och byten.'],
+  ['Zooma med ett finger', 'Tryck två gånger och håll kvar, dra sedan nedåt för att zooma in och uppåt för att zooma ut. Panelen längst ned går att dra upp och ned.'],
+  ['Hållplatser och linjer', 'Knappen med linjen på kartan visar hållplatser och linjer. Tryck på en hållplats för dess avgångar.'],
+];
+let tipAt = 0;
+function renderTips() {
+  const [title, text] = TIPS[tipAt];
+  const last = tipAt === TIPS.length - 1;
+  show(`<div class="tips">
+      <p class="tips-step">Tips ${tipAt + 1} av ${TIPS.length}</p>
+      <h2 class="tips-title" tabindex="-1">${esc(title)}</h2>
+      <p class="tips-text">${esc(text)}</p>
+      <div class="tips-dots" aria-hidden="true">${TIPS.map((_, k) => `<span${k === tipAt ? ' class="on"' : ''}></span>`).join('')}</div>
+      <div class="actions">
+        <button class="btn btn--primary" type="button" data-action="${last ? 'tips-done' : 'tips-next'}">${last ? 'Kom igång' : 'Nästa'}</button>
+        ${last ? '' : '<button class="btn" type="button" data-action="tips-done">Hoppa över</button>'}
+      </div>
+    </div>`);
+  content.querySelector('.tips-title')?.focus();
+}
+function startTips() { tipAt = 0; renderTips(); }
+if (!getTipsSeen() && !window.__vilseNoTips) setTimeout(() => { if (!hint.hidden) startTips(); }, 0);

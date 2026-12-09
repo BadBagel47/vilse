@@ -40,7 +40,7 @@ async function newPage() {
     timezoneId: 'Europe/Stockholm',
   });
   const page = await context.newPage();
-  await page.addInitScript(() => { window.__vilseNoRefresh = true; }); // the clock jumps in these tests
+  await page.addInitScript(() => { window.__vilseNoRefresh = true; window.__vilseNoTips = !window.__vilseTips; }); // the clock jumps in these tests; tips tested on their own
   // The sample trips leave at 14:05 on 8 Dec 2026: start the page's clock before that.
   await page.clock.install({ time: new Date('2026-12-08T13:55:00+01:00') });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -380,6 +380,19 @@ try {
   const z1 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
   assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
   assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
+
+  // F-054: three tips the first time, then never again.
+  const pt = await newPage();
+  await pt.addInitScript(() => { window.__vilseNoTips = false; });
+  await start(pt);
+  await pt.locator('.tips-title').waitFor();
+  assert.equal(await pt.locator('.tips-title').innerText(), 'Tryck på kartan');
+  await pt.locator('[data-action="tips-next"]').click();
+  await pt.locator('[data-action="tips-next"]').click();
+  assert.equal(await pt.locator('.tips-step').innerText(), 'Tips 3 av 3');
+  await pt.locator('[data-action="tips-done"]').click();
+  assert.ok(await pt.locator('#hint').isVisible());
+  assert.equal(await pt.evaluate(() => localStorage.getItem('vilse.tips')), '1');
 
   // Too close: tap right on the position.
   const page2 = await newPage();

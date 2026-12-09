@@ -553,3 +553,25 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fab--follow { right: auto; left: 12px; width: auto; padding: 0 14px 0 10px; border-radius: 24px; display: inline-flex; gap: 6px; font-weight: 700; color: var(--accent-ink); }
 .fab--follow svg { width: 20px; height: 20px; }
 .fab--follow[hidden] { display: none; }
+
+/* Accessibility pass (F-053): finger-sized targets everywhere, and room for 200 % text */
+.chip { min-height: 44px; padding: 4px 12px; }
+.link-btn { min-height: 44px; }
+.sheet-handle { height: 36px; }
+.sheet-grip { height: 44px; margin: -4px 0; }
+.near { grid-template-columns: minmax(0, 1fr); }
+.near-head { flex-wrap: wrap; gap: 2px 12px; }
+.near-stop { min-width: 0; }
+.near-name { flex-wrap: wrap; text-align: left; }
+.near-in, .dep-in, .trip-times > span { white-space: nowrap; }
+.trip-times { flex-wrap: wrap; }
+.head-text h2, .it-n, .near-stopname { overflow-wrap: anywhere; }
+
+/* First-run tips (F-054) */
+.tips { display: grid; gap: var(--s2); padding: 4px 0 8px; }
+.tips-step { margin: 0; color: var(--muted); font-size: .875rem; font-weight: 600; }
+.tips-title { margin: 0; font-size: 1.375rem; font-weight: 800; }
+.tips-text { margin: 0; font-size: 1rem; line-height: 1.45; }
+.tips-dots { display: flex; gap: 6px; margin: 4px 0; }
+.tips-dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+.tips-dots span.on { background: var(--accent); width: 20px; border-radius: 4px; }

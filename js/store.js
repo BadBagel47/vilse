@@ -193,3 +193,18 @@ export function setLastSearch({ dest, label, named, body }) {
 export function clearLastSearch() {
   try { window.localStorage.removeItem(PREFIX + 'last'); return true; } catch { return false; }
 }
+
+/** First-run tips (F-054): shown once. */
+export function getTipsSeen() {
+  try { return window.localStorage.getItem(PREFIX + 'tips') === '1'; } catch { return true; }
+}
+
+export function setTipsSeen(seen) {
+  try {
+    if (seen) window.localStorage.setItem(PREFIX + 'tips', '1');
+    else window.localStorage.removeItem(PREFIX + 'tips');
+    return true;
+  } catch {
+    return false;
+  }
+}
