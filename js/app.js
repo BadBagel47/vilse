@@ -9,11 +9,11 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getRecent, addRecent, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
-const PRIVACY = 'Din position används bara för att söka resan och sparas inte.';
+const PRIVACY = 'Din position används bara för att söka resor och avgångar nära dig, och sparas inte.';
 const TOO_CLOSE_M = 100;
 const TIMEOUT_MS = 20000;
 
@@ -22,6 +22,7 @@ const panel = $('#panel');
 const hint = $('#hint');
 const content = $('#content');
 const sheetBody = $('#sheet-body');
+const homeSearch = $('#home-search');
 const locateBtn = $('#locate');
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -59,29 +60,37 @@ const SHEET_LABEL = { peek: 'liten', half: 'halv', full: 'hel' };
 const sheet = { mode: null };
 function sheetHeights() {
   const vh = window.innerHeight;
-  const natural = sheetHandle.offsetHeight + sheetBody.scrollHeight;
+  // The view's own height (not the body's, which is never smaller than the panel).
+  const pad = parseFloat(getComputedStyle(sheetBody).paddingBottom) || 0;
+  const natural = sheetHandle.offsetHeight + (hint.hidden ? content : hint).offsetHeight + pad;
   const peek = Math.min(132, natural);
   const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
   const full = Math.max(half, Math.round(vh * 0.9));
   return { peek, half, full };
 }
-function setSheet(mode, { animate = true } = {}) {
+function setSheet(mode, { animate = true, say = false } = {}) {
   sheet.mode = mode;
+  document.documentElement.classList.toggle('sheet-full', mode === 'full');
+  if (say && mode) announce(`Panelen: ${SHEET_LABEL[mode]} höjd`, { force: true });
   panel.classList.toggle('sheet--anim', animate);
   panel.classList.toggle('sheet--set', !!mode);
   panel.style.height = mode ? `${sheetHeights()[mode]}px` : '';
   const now = mode ? SHEET_LABEL[mode] : 'efter innehållet';
-  const next = mode === 'full' ? 'halv' : mode === 'half' ? 'hel' : 'halv';
+  const next = mode === 'half' || !mode ? 'hel' : 'halv';
   sheetGrip.setAttribute('aria-label', `Panelens höjd: ${now}. Tryck för ${next} höjd.`);
 }
 // The view's own height can change (more trips, a message): keep 'half' fitted to it.
 new ResizeObserver(() => {
   if (sheet.mode === 'half' && !sheet.drag) panel.style.height = `${sheetHeights().half}px`;
 }).observe(content);
+// (the start view fits its content by itself; in 'half' it is refitted the same way)
+new ResizeObserver(() => {
+  if (sheet.mode === 'half' && !sheet.drag && !hint.hidden) panel.style.height = `${sheetHeights().half}px`;
+}).observe(hint);
 window.addEventListener('resize', () => { if (sheet.mode && !sheet.drag) setSheet(sheet.mode, { animate: false }); });
 
 sheetHandle.addEventListener('pointerdown', (e) => {
-  if (e.button !== 0) return;
+  if (e.button !== 0 || sheet.drag) return; // a second finger does not take over
   sheet.drag = { y: e.clientY, h: panel.offsetHeight, t: performance.now(), moved: false, lastY: e.clientY, lastT: performance.now(), v: 0 };
   panel.classList.remove('sheet--anim');
   sheetHandle.setPointerCapture(e.pointerId);
@@ -118,7 +127,7 @@ function endDrag(e) {
   } else {
     mode = order.reduce((a, m) => (Math.abs(hs[m] - h) < Math.abs(hs[a] - h) ? m : a), 'half');
   }
-  setSheet(mode);
+  setSheet(mode, { say: true });
   sheet.justDragged = Date.now();
 }
 sheetHandle.addEventListener('pointerup', endDrag);
@@ -126,15 +135,29 @@ sheetHandle.addEventListener('pointercancel', endDrag);
 // On the handle, not the grip: with the pointer captured, the click lands on the handle.
 sheetHandle.addEventListener('click', () => {
   if (Date.now() - (sheet.justDragged || 0) < 300) return;
-  setSheet(sheet.mode === 'half' ? 'full' : 'half');
+  setSheet(sheet.mode === 'half' || !sheet.mode ? 'full' : 'half', { say: true });
 });
 sheetGrip.addEventListener('keydown', (e) => {
   const order = ['peek', 'half', 'full'];
   const i = order.indexOf(sheet.mode || 'half');
-  if (e.key === 'ArrowUp') { e.preventDefault(); setSheet(order[Math.min(2, i + 1)]); }
-  if (e.key === 'ArrowDown') { e.preventDefault(); setSheet(order[Math.max(0, i - 1)]); }
+  if (e.key === 'ArrowUp') { e.preventDefault(); setSheet(order[Math.min(2, i + 1)], { say: true }); }
+  if (e.key === 'ArrowDown') { e.preventDefault(); setSheet(order[Math.max(0, i - 1)], { say: true }); }
 });
 setSheet(null, { animate: false });
+
+// The phone's keyboard covers the bottom of the page: while it is up, the app fits above it,
+// so the search field and its suggestions stay visible (F-048).
+if (window.visualViewport) {
+  const vv = window.visualViewport;
+  const appEl = $('#app');
+  const fitKeyboard = () => {
+    const up = window.innerHeight - vv.height > 120;
+    appEl.style.height = up ? `${Math.round(vv.height)}px` : '';
+    appEl.style.top = up ? `${Math.round(vv.offsetTop)}px` : '';
+  };
+  vv.addEventListener('resize', fitKeyboard);
+  vv.addEventListener('scroll', fitKeyboard);
+}
 
 const meLayer = L.layerGroup().addTo(map);
 const linesLayer = L.layerGroup().addTo(map);
@@ -191,7 +214,7 @@ kit.subscribe(() => {
   if (location.fix && location.fix !== state.fix) {
     state.fix = location.fix;
     showMe(location.fix);
-    loadNear(); // once per opening (Q36)
+    loadNear(); // once per opening (Q36), again when stale or far moved
     if (state.pending && state.dest) search();
     checkMissed();
     if (state.live) checkAlert();
@@ -538,7 +561,9 @@ function show(html, { keep = false } = {}) {
   content.innerHTML = html;
   sheetBody.scrollTop = keep ? top : 0;
   // A new view opens the panel at half height (Q37), unless it was pulled up to full.
-  if (!keep && sheet.mode !== 'full') setSheet('half');
+  if (!keep && sheet.mode !== 'full' && !sheet.drag) setSheet('half');
+  // Leaving the start view: its half-typed search and late suggestions go (F-048).
+  if (homeSearch.value || hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); }
   if (focusKey) content.querySelector(focusKey)?.focus();
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
@@ -552,8 +577,9 @@ function show(html, { keep = false } = {}) {
 // Says changed text to screen readers once, instead of the whole panel being a live region.
 const announcer = document.getElementById('announce');
 let lastAnnounced = '';
-function announce(text) {
-  if (!announcer || !text || text === lastAnnounced) return;
+function announce(text, { force = false } = {}) {
+  if (!announcer || !text || (text === lastAnnounced && !force)) return;
+  if (force && text === lastAnnounced) announcer.textContent = ''; // so it is read again
   lastAnnounced = text;
   announcer.textContent = text;
 }
@@ -1600,7 +1626,12 @@ function renderSettings() {
     <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
     <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
     ${alertTestResult ? `<p class="trip-meta" role="status">${esc(alertTestResult)}</p>` : ''}
-    <p class="trip-meta">Valen och dina sparade resor finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
+    <fieldset class="choices"><legend>Startsidan</legend>
+      <label class="choice"><input type="checkbox" name="near-on"${getNearOn() ? ' checked' : ''}> Visa avgångar nära dig</label>
+    </fieldset>
+    <p class="trip-meta">Avgångarna hämtas från de närmaste hållplatserna när Vilse öppnas. Bara hållplatsens läge skickas, inte din exakta position.</p>
+    ${getRecent().length ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
+    <p class="trip-meta">Valen, dina sparade resor och senaste resmål finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
 }
 let alertTestResult = '';
 
@@ -1654,6 +1685,8 @@ async function searchName(q) {
   state.trips = null;
   state.selected = null;
   routeLayer.clearLayers();
+  const cached = suggestCache.get(query.toLowerCase());
+  if (cached) { state.results = { query, list: sortNear(cached) }; return renderResults(); }
   show(`<div class="status"><span class="spinner" aria-hidden="true"></span><p>Söker ${esc(query)}…</p></div>`);
   const url = new URL('/search', WORKER_URL);
   url.searchParams.set('q', query);
@@ -1666,6 +1699,7 @@ async function searchName(q) {
       if (/^(SVC_NO_RESULT|SVC_LOC|H89\d)/.test(code)) state.results = { query, list: [] };
       else throw Object.assign(new Error(code), { type: /not_configured|API_AUTH/.test(code) ? 'setup' : 'server', code });
     } else {
+      suggestCache.set(query.toLowerCase(), body.results);
       state.results = { query, list: sortNear(body.results) };
     }
     renderResults();
@@ -1712,7 +1746,10 @@ function searchForm(value = '') {
 // the next departures from the two nearest stops, fetched once each time the app opens (Q36).
 const homeQuick = $('#home-quick');
 const nearBox = $('#near');
-const near = { loaded: false, loading: false, stops: [] }; // stops: [{ stop, departures, error }]
+// stops: [{ stop, departures, error }]; at/pos: when and where they were fetched.
+const near = { loading: false, stops: [], at: 0, pos: null, failedAt: 0 };
+const NEAR_STALE_MS = 10 * 60000; // fetched again when older than this (a tab lives for hours)
+const NEAR_MOVED_M = 300;         // or when you have moved this far
 const pinSvg = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>';
 
 function renderHome() {
@@ -1726,24 +1763,35 @@ function renderHome() {
   renderNear();
 }
 
+const nearList = (now = Date.now()) => near.stops
+  .map((x) => ({ ...x, future: (x.departures || []).filter((d) => d.when > now - 30000).slice(0, 3) }))
+  .filter((x) => x.future.length);
+
 function renderNear() {
-  const list = near.stops.filter((x) => x.departures?.length);
+  const list = nearList();
   nearBox.hidden = !list.length;
   if (!list.length) { nearBox.innerHTML = ''; return; }
   const now = Date.now();
   nearBox.innerHTML = `<h2 class="near-title">Nära dig</h2>${list.map((x, si) => {
-    const rows = x.departures.filter((d) => d.when > now - 30000).slice(0, 3).map((d) => `<li class="near-dep">${badge(boardVehicle(d))}<span class="near-dir"><span class="trip-meta">mot </span>${esc(d.direction)}</span><span class="near-in">${esc(inText(d.when - now))}</span></li>`).join('');
+    const rows = x.future.map((d) => `<li class="near-dep">${badge(boardVehicle(d))}<span class="near-dir"><span class="trip-meta">mot </span>${esc(d.direction)}</span><span class="near-in" data-when="${d.when.getTime()}">${esc(inText(d.when - now))}</span></li>`).join('');
     return `<div class="near-stop"><button class="link-btn near-name" type="button" data-near="${si}">${clockIcon}${esc(cleanStopName(x.stop.name))}<span class="trip-meta"> · ${esc(formatKm(x.stop.d))}</span></button><ul class="near-deps">${rows}</ul></div>`;
   }).join('')}`;
 }
 
+const NEAR_MAX_ACCURACY_M = 100; // a coarse first fix would pick the wrong stops
 async function loadNear() {
-  if (near.loaded || near.loading || !state.fix || !WORKER_URL) return;
+  const fix = state.fix;
+  if (near.loading || !fix || !WORKER_URL || !getNearOn()) return;
+  if (Number.isFinite(fix.accuracy) && fix.accuracy > NEAR_MAX_ACCURACY_M) return;
+  const now = Date.now();
+  if (now - near.failedAt < 5 * 60000) return;
+  const here = { lat: fix.lat, lon: fix.lon };
+  const fresh = near.at && now - near.at < NEAR_STALE_MS && near.pos && distanceMeters(near.pos, here) < NEAR_MOVED_M;
+  if (fresh) return;
   near.loading = true;
   try {
     const data = await loadTransit();
-    if (!data) return;
-    const here = { lat: state.fix.lat, lon: state.fix.lon };
+    if (!data) { near.failedAt = Date.now(); return; }
     const closest = data.stations.map((st) => ({ ...st, d: distanceMeters(here, st) })).filter((st) => st.d <= 800).sort((a, b) => a.d - b.d).slice(0, 2);
     near.stops = await Promise.all(closest.map(async (stop) => {
       const url = new URL('/departures', WORKER_URL);
@@ -1759,19 +1807,30 @@ async function loadNear() {
         return { stop, departures: [], error: true };
       }
     }));
-    near.loaded = true;
+    near.at = Date.now();
+    near.pos = here;
   } finally {
     near.loading = false;
   }
   renderNear();
 }
-// The minutes tick while the start view shows.
-setInterval(() => { if (!hint.hidden && near.stops.length && document.visibilityState === 'visible') renderNear(); }, 30000);
+// The minutes tick while the start view shows: only the minute texts change (focus stays),
+// unless a departure has gone.
+setInterval(() => {
+  if (hint.hidden || !near.stops.length || document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  const cells = [...nearBox.querySelectorAll('.near-in[data-when]')];
+  if (cells.some((c) => Number(c.dataset.when) <= now - 30000)) return renderNear();
+  for (const c of cells) c.textContent = inText(Number(c.dataset.when) - now);
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') loadNear(); });
 
 // ---------- Suggestions while typing (F-048) ----------
 // Saved trips, recent places and coordinates at once; stops, addresses and places from the
 // Worker's name search after a short pause. Enter still shows the full result list.
-const SUGGEST_WAIT_MS = 300;
+const SUGGEST_WAIT_MS = 450;
+const SUGGEST_MIN_REMOTE = 3; // characters before the Worker is asked
+let suggestAbort = null;
 const suggestCache = new Map();
 let suggestTimer = null;
 let suggestSeq = 0;
@@ -1800,18 +1859,26 @@ function localSuggest(q) {
   return out.slice(0, 5);
 }
 
+// The Worker's full answer per query (also used by Enter, so it is not asked twice);
+// failures are not kept. null = could not ask.
 async function remoteSuggest(q) {
-  if (!WORKER_URL || parseCoords(q)) return [];
+  if (!WORKER_URL || parseCoords(q) || q.length < SUGGEST_MIN_REMOTE) return [];
   const key = q.toLowerCase();
-  if (!suggestCache.has(key)) {
-    const url = new URL('/search', WORKER_URL);
-    url.searchParams.set('q', q);
-    suggestCache.set(key, fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((b) => (Array.isArray(b?.results) ? sortNear(b.results).slice(0, 6) : []))
-      .catch(() => { suggestCache.delete(key); return []; }));
+  if (suggestCache.has(key)) return suggestCache.get(key);
+  suggestAbort?.abort();
+  const ctrl = new AbortController();
+  suggestAbort = ctrl;
+  const url = new URL('/search', WORKER_URL);
+  url.searchParams.set('q', q);
+  try {
+    const res = await fetch(url, { signal: AbortSignal.any ? AbortSignal.any([ctrl.signal, AbortSignal.timeout(TIMEOUT_MS)]) : ctrl.signal, cache: 'no-store' });
+    const body = res.ok ? await res.json() : null;
+    if (!Array.isArray(body?.results)) return null;
+    suggestCache.set(key, body.results);
+    return body.results;
+  } catch {
+    return null;
   }
-  return suggestCache.get(key);
 }
 
 const SUGGEST_ICON = { stop: () => icon('bus'), saved: () => starIcon, recent: () => clockIcon };
@@ -1819,13 +1886,14 @@ function renderSuggest(box, items, pending) {
   suggestItems = items;
   if (!items.length) {
     box.innerHTML = pending ? '' : '<p class="trip-meta suggest-empty">Inga förslag. Tryck Sök för alla träffar.</p>';
+    if (!pending) announce('Inga förslag', { force: true });
     return;
   }
   box.innerHTML = `<ul class="suggest" aria-label="Förslag">${items.map((r, i) => `<li><button class="suggest-item" type="button" data-suggest="${i}">
       <span class="suggest-icon" aria-hidden="true">${(SUGGEST_ICON[r.kind] || (() => pinSvg))()}</span>
       <span class="suggest-text"><span class="result-name">${esc(r.name)}</span><span class="trip-meta">${esc(r.kind === 'saved' ? `Sparad · ${r.sub}` : r.kind === 'recent' ? 'Senaste' : KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span></span>
     </button></li>`).join('')}</ul>`;
-  if (!pending) announce(`${items.length} förslag`);
+  if (!pending) announce(`${items.length} förslag`, { force: true });
 }
 
 function onSuggestInput(input) {
@@ -1839,9 +1907,10 @@ function onSuggestInput(input) {
   renderSuggest(box, local, true);
   suggestTimer = setTimeout(async () => {
     const remote = await remoteSuggest(q);
-    if (seq !== suggestSeq || !box.isConnected) return;
+    if (seq !== suggestSeq || !box.isConnected || box.closest('[hidden]')) return; // the view has changed
     const seen = new Set(local.map((r) => r.name));
-    renderSuggest(box, [...local, ...remote.filter((r) => !seen.has(r.name))].slice(0, 8), false);
+    if (remote === null && !local.length) { box.innerHTML = '<p class="trip-meta suggest-empty">Kunde inte hämta förslag just nu. Tryck Sök.</p>'; return; }
+    renderSuggest(box, [...local, ...sortNear(remote || []).slice(0, 6).filter((r) => !seen.has(r.name))].slice(0, 8), false);
   }, SUGGEST_WAIT_MS);
 }
 
@@ -1998,6 +2067,11 @@ panel.addEventListener('keydown', (e) => {
 });
 panel.addEventListener('change', (e) => {
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
+  if (e.target.name === 'near-on') {
+    setNearOn(e.target.checked);
+    if (e.target.checked) loadNear(); else { near.stops = []; near.at = 0; renderNear(); }
+    return;
+  }
   if (e.target.name === 'alert-default') { setAlertOn(e.target.checked); if (e.target.checked) unlock(); return; }
   if (e.target.name === 'alert-live' && state.live) {
     state.live.alert = e.target.checked;
@@ -2158,7 +2232,7 @@ panel.addEventListener('click', (e) => {
   }
   const nearBtn = e.target.closest('[data-near]');
   if (nearBtn) {
-    const x = near.stops.filter((y) => y.departures?.length)[Number(nearBtn.dataset.near)];
+    const x = nearList()[Number(nearBtn.dataset.near)];
     if (x) openBoard({ id: x.stop.id || '', lat: x.stop.lat, lon: x.stop.lon, name: x.stop.name }, 'home');
     return;
   }
@@ -2190,6 +2264,13 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
+  else if (action === 'clear-recent') {
+    clearRecent();
+    renderHome();
+    renderSettings();
+    content.querySelector('[name="near-on"]')?.focus(); // the button is gone
+    announce('Senaste resmål rensade', { force: true });
+  }
   else if (action === 'board-go') {
     const st = state.board?.stop;
     if (st && Number.isFinite(st.lat)) { state.when = null; state.board = null; setDest({ lat: st.lat, lon: st.lon }, cleanStopName(st.name)); }

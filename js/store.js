@@ -159,3 +159,22 @@ export function addRecent({ name, lat, lon }) {
 export function clearRecent() {
   try { window.localStorage.removeItem(PREFIX + 'recent'); return true; } catch { return false; }
 }
+
+/** "Nära dig" on the start view (F-047): on by default. */
+export function getNearOn() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'near') !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setNearOn(on) {
+  try {
+    if (on) window.localStorage.removeItem(PREFIX + 'near');
+    else window.localStorage.setItem(PREFIX + 'near', '0');
+    return true;
+  } catch {
+    return false;
+  }
+}
