@@ -2,12 +2,17 @@
 
 ## Proposed runs
 
-None right now. Run A (B-002) was run 2026-12-09.
+Snapshot 2026-12-09. Prioritised for: what the owner asked for.
+
+- **A** – standard model, medium level – Bus colours like the real buses (waits for agent access to vilse-api to see real fields)
+  - F-015 – Green city buses and yellow regional buses in Uppsala.
+  - Question: only Uppsala (UL), or other regions' colours too? Rec: UL first, everything else keeps today's colour.
 
 ## Features
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| F-015 | Medium | Proposed | Bus colours like the real buses: in Uppsala (UL) city buses are green and regional buses yellow (owner, 2026-12-09). ResRobot has no colour or city/regional field as far as known (`catCode` 7 / "Länstrafik - Buss" for both); likely rule: UL line number 1–99 city (green), 100+ regional (yellow), recognised via `Product.operator`/`operatorCode`. Verify the fields in a real answer first (needs agent access to vilse-api, requested from INFRA). Question: only UL, or other regions' colours too? |
 | F-009 | Low | Parked | Choose departure time |
 | F-010 | Low | Parked | Search by address |
 | F-011 | Low | Parked | Save favourite places |
