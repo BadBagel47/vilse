@@ -4,7 +4,7 @@ import { parseResponse, distanceMeters, formatDuration, missedStatus } from './t
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { getTheme, setTheme, getTrips, setTrips } from './store.js';
-import { nextOccurrence, describeWhen, describeSearchTime, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
+import { nextOccurrence, describeWhen, describeSearchTime, describeDate, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
 const PRIVACY = 'Din position används bara för att söka resan och sparas inte.';
@@ -124,12 +124,12 @@ locateBtn.addEventListener('click', () => {
 });
 
 // ---------- Destination ----------
-function setDest(dest, label = '') {
+function setDest(dest, label = '', notice = null) {
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
-  search();
+  search({ notice });
 }
 
 map.on('click', (e) => {
@@ -154,6 +154,7 @@ function clearAll() {
 
 // ---------- Search ----------
 async function search({ notice = null } = {}) {
+  lastNameSearch = ''; // "Försök igen" now repeats this trip search
   const id = ++state.request;
   state.trips = null;
   state.selected = null;
@@ -212,6 +213,8 @@ let lastAutoSearch = 0;
 function checkMissed() {
   // Only for "leave now": a chosen time is the traveller's own plan.
   if (!state.trips || !state.dest || state.when || document.visibilityState === 'hidden') return;
+  // Never replace a form the user is filling in (saving a trip, choosing a time).
+  if (editing || content.querySelector('form')) return;
   const trip = state.selected != null ? state.trips[state.selected] : state.trips[0];
   if (!trip || missedStatus(trip, state.fix, new Date()) !== 'missed') return;
   if (Date.now() - lastAutoSearch < MIN_AUTO_GAP_MS) return;
@@ -227,6 +230,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 // ---------- Rendering ----------
 function show(html) {
+  editing = null; // renderEdit sets it again after showing its form
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
@@ -321,12 +325,11 @@ function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
 
+// " i morgon" or " 15 dec" after the times when the trip is not today (Swedish dates).
 function dayNote(trip) {
-  const today = new Date();
-  const d = trip.dep;
-  if (!d || d.toDateString() === today.toDateString()) return '';
-  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
-  return d.toDateString() === tomorrow.toDateString() ? ' i morgon' : ` ${d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' })}`;
+  if (!trip.dep) return '';
+  const date = swedishNow(trip.dep).date;
+  return date === swedishNow().date ? '' : ` ${describeDate(date)}`;
 }
 
 const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
@@ -487,8 +490,10 @@ darkScheme.addEventListener('change', () => {
 
 // ---------- Search by name (F-010) ----------
 const KIND_TEXT = { stop: 'Hållplats', address: 'Adress', place: 'Plats' };
+let lastNameSearch = '';
 async function searchName(q) {
   const query = q.trim();
+  lastNameSearch = query;
   if (query.length < 2) return renderMessage({ title: 'Skriv minst två tecken', text: 'Skriv namnet på en hållplats, en adress eller en plats.', retry: false });
   if (!WORKER_URL) return renderMessage({ error: true, title: 'Reseplaneraren är inte uppkopplad än', text: 'Sökningen behöver kopplingen till Trafiklab.', retry: false });
   const id = ++state.request;
@@ -568,7 +573,14 @@ function renderTime() {
 
 // ---------- Saved trips (F-027) ----------
 let trips = getTrips();
-const saveTrips = () => setTrips(trips);
+const STORAGE_FAILED = 'Kunde inte spara i telefonen (privat läge eller fullt minne). Ändringen försvinner när sidan laddas om.';
+const saveTrips = () => {
+  const ok = setTrips(trips);
+  storageWarning = ok ? '' : STORAGE_FAILED;
+  return ok;
+};
+
+let storageWarning = '';
 
 function renderSaved() {
   const items = trips.map((t) => {
@@ -584,6 +596,7 @@ function renderSaved() {
     </li>`;
   }).join('');
   show(`<div class="head">${backTo()}<h2>Sparade resor</h2></div>
+    ${storageWarning ? `<p class="notice" role="alert">${esc(storageWarning)}</p>` : ''}
     ${trips.length ? `<ul class="results">${items}</ul>` : '<p class="trip-meta">Inga sparade resor än. Sök en resa och tryck på Spara resan.</p>'}
     <p class="trip-meta">Resorna finns bara i den här telefonen.</p>`);
 }
@@ -593,9 +606,8 @@ let editing = null;      // the trip in the form
 let editFrom = 'saved';  // where "back" and "save" return to
 
 function renderEdit(trip, error = '') {
-  editing = trip;
   const w = trip.when;
-  const kind = !w ? 'none' : w.date ? 'once' : 'repeat';
+  const kind = !w ? 'none' : 'date' in w ? 'once' : 'repeat';
   const now = swedishNow();
   const exists = trips.some((t) => t.id === trip.id);
   show(`<form class="tripform" novalidate>
@@ -624,6 +636,7 @@ function renderEdit(trip, error = '') {
       <div class="actions"><button class="btn btn--primary" type="submit">Spara</button>
         ${exists ? '<button class="btn btn--danger" type="button" data-action="delete-trip">Ta bort</button>' : ''}</div>
     </form>`);
+  editing = trip;
 }
 
 function readEditForm(form) {
@@ -638,8 +651,8 @@ function readEditForm(form) {
 
 function useSaved(trip) {
   const next = nextOccurrence(trip.when);
-  state.when = next ? { mode: next.mode, date: next.date, time: next.time } : null;
-  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label);
+  state.when = next && !next.past ? { mode: next.mode, date: next.date, time: next.time } : null;
+  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, next?.past ? 'Den sparade tiden har passerat. Här är resor från nu.' : null);
 }
 
 // ---------- Forms ----------
@@ -691,7 +704,7 @@ panel.addEventListener('submit', (e) => {
     const stored = saveTrips();
     editing = null;
     if (editFrom === 'trips' && state.trips) {
-      state.notice = stored ? `Sparad som "${trip.name}".` : 'Kunde inte spara i telefonen (privat läge eller fullt minne).';
+      state.notice = stored ? `Sparad som "${trip.name}".` : STORAGE_FAILED;
       return restore();
     }
     return renderSaved();
@@ -744,7 +757,9 @@ panel.addEventListener('click', (e) => {
     saveTrips();
     editing = null;
     renderSaved();
-  } else if (action === 'retry') search();
+  } else if (action === 'retry') {
+    if (lastNameSearch) searchName(lastNameSearch); else search();
+  }
   else if (action === 'back') {
     state.selected = null;
     routeLayer.clearLayers();

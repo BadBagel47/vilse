@@ -29,6 +29,7 @@ const proxy = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypas
 const browser = await chromium.launch({ proxy });
 const errors = [];
 let workerMode = 'ok';
+let searchFails = false;
 
 async function newPage() {
   const context = await browser.newContext({
@@ -43,11 +44,11 @@ async function newPage() {
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => { if (m.type() === 'error' && !/tile\.openstreetmap|Failed to load resource/.test(m.text())) errors.push(m.text()); });
   await page.route('**/js/config.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const WORKER_URL = '${WORKER}';` }));
-  await page.route(`${WORKER}/search**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
+  await page.route(`${WORKER}/search**`, (r) => (searchFails ? r.abort('internetdisconnected') : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' },
     body: JSON.stringify({ results: [
       { name: 'Stora torget, Borås', lat: 57.72, lon: 12.94, kind: 'address' },
       { name: 'Uppsala Stora torget', lat: 59.8736, lon: 17.6386, kind: 'stop' },
-    ] }) }));
+    ] }) })));
   await page.route(`${WORKER}/trip**`, (r) => {
     if (workerMode === 'network') return r.abort('internetdisconnected');
     if (workerMode === 'none') return r.fulfill({ status: 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"errorCode":"SVC_NO_RESULT","errorText":"No trips found"}' });
@@ -173,8 +174,13 @@ try {
 
   // F-010: search by name; the nearby result comes first.
   await page.locator('[data-action="close"]').first().click();
+  // A failed name search: "Försök igen" repeats the name search, not a trip search.
+  searchFails = true;
   await page.locator('#home-search').fill('stora torget');
   await page.keyboard.press('Enter');
+  await page.locator('.message--error').waitFor();
+  searchFails = false;
+  await page.locator('[data-action="retry"]').click();
   await page.locator('.result').first().waitFor();
   assert.deepEqual(await page.locator('.result-name').allInnerTexts(), ['Uppsala Stora torget', 'Stora torget, Borås']);
   await page.screenshot({ path: new URL('./out/8-search.png', import.meta.url).pathname });

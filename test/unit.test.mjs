@@ -341,3 +341,18 @@ test('saved trips: texts and checks (F-027, F-009)', () => {
   assert.equal(validateTrip({ name: 'Jobbet', when: { mode: 'dep', time: '07:30', date: '' } }), 'Ange ett datum.');
   assert.equal(validateTrip({ name: 'Jobbet', when: null }), '');
 });
+
+test('saved trips: damaged entries in storage are skipped (F-027)', async () => {
+  const mem = new Map();
+  globalThis.window = { localStorage: { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) } };
+  const { getTrips, setTrips } = await import('../js/store.js');
+  const good = { id: 'a1', name: 'Jobbet', dest: { lat: 59.87, lon: 17.64, label: 'Svartbäcken' }, when: null };
+  mem.set('vilse.trips', JSON.stringify({ v: 1, trips: [good, null, { id: 'b', name: 'x' }, { ...good, id: 'c', dest: { lat: 'x', lon: 1, label: '' } }] }));
+  assert.deepEqual(getTrips(), [good]);
+  mem.set('vilse.trips', 'not json');
+  assert.deepEqual(getTrips(), []);
+  assert.equal(setTrips([good]), true);
+  globalThis.window.localStorage.setItem = () => { throw new Error('full'); };
+  assert.equal(setTrips([good]), false);
+  delete globalThis.window;
+});

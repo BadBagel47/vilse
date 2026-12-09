@@ -45,7 +45,11 @@ export function setTheme(theme) {
 /** Saved trips, version 1: { v: 1, trips: [ { id, name, dest: { lat, lon, label }, when } ] }. */
 export function getTrips() {
   const data = read('trips', null);
-  return data && data.v === 1 && Array.isArray(data.trips) ? data.trips : [];
+  if (!data || data.v !== 1 || !Array.isArray(data.trips)) return [];
+  // Skip anything damaged rather than break the list.
+  return data.trips.filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string'
+    && t.dest && Number.isFinite(t.dest.lat) && Number.isFinite(t.dest.lon) && typeof t.dest.label === 'string'
+    && (t.when === null || (typeof t.when === 'object' && t.when)));
 }
 
 export function setTrips(trips) {
