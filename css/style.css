@@ -153,6 +153,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .saved-item { display: flex; gap: 6px; align-items: center; }
 .saved-item .result { flex: 1; }
 .saved-item--past .result-name { color: var(--muted); }
+.more { display: flex; justify-content: center; margin-top: 10px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
 .btn-icon { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
 .btn--danger { color: var(--error); border-color: var(--error); }
@@ -167,6 +168,23 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tripform .choice, .tripform .day, .timeform .choice { display: flex; font-weight: 400; }
 .row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
 .days legend { width: 100%; font-weight: 600; }
+
+/* Swedish clock (B-005): own selects with the project's arrow (WEB.md point 2). */
+select:not([multiple]):not([size]) {
+  appearance: none; -webkit-appearance: none;
+  font: inherit; font-size: 16px; min-height: 44px; padding: 8px 2.25rem 8px 12px; min-width: 0;
+  border: 1px solid var(--border); border-radius: 10px; background-color: var(--surface); color: var(--text);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%235b6470' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right .75rem center; background-size: .75rem auto;
+}
+.theme-dark select:not([multiple]):not([size]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a3acb8' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.clock { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.clock legend { font-weight: 600; padding: 0; margin-bottom: 4px; width: 100%; }
+.clock select { flex: 1; }
+.tripform label select, .timeform label select { width: 100%; font-weight: 400; }
 
 /* Timeline bar: one part per walk, ride and wait, in proportion to time */
 .timeline { display: flex; gap: 2px; height: 20px; border-radius: 6px; overflow: hidden; }

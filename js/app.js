@@ -4,7 +4,7 @@ import { parseResponse, distanceMeters, formatDuration, missedStatus } from './t
 import { KIND_COLORS, DARK, DARK_PANEL, needsRing } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { getTheme, setTheme, getTrips, setTrips } from './store.js';
-import { nextOccurrence, describeWhen, describeSearchTime, describeDate, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
+import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
 const PRIVACY = 'Din position används bara för att söka resan och sparas inte.';
@@ -169,14 +169,41 @@ async function search({ notice = null } = {}) {
   state.pending = false;
 
   const from = { lat: state.fix.lat, lon: state.fix.lon };
+  state.from = from; // the same start for "Visa fler"
   if (distanceMeters(from, state.dest) < TOO_CLOSE_M) return renderTooClose();
   if (!WORKER_URL) return renderMessage({ error: true, title: 'Reseplaneraren är inte uppkopplad än', text: 'Appen är klar men kopplingen till Trafiklab är inte inställd. Följ stegen du har fått för att slå på den.' });
 
   renderLoading();
+  try {
+    const first = await fetchTrips(null);
+    if (id !== state.request) return;
+    let list = first.trips;
+    let next = first.next;
+    // ResRobot gives at most six per call: fetch one more page to show about ten (F-029).
+    if (list.length < PAGE && next) {
+      const more = await fetchTrips(next).catch(() => null);
+      if (id !== state.request) return;
+      if (more) { list = mergeTrips(list, more.trips); next = more.next; }
+    }
+    state.trips = list;
+    state.next = next;
+    state.shown = Math.min(PAGE, list.length);
+    renderList();
+    fitToTrip(null);
+  } catch (err) {
+    if (id !== state.request) return;
+    renderError(err);
+  }
+}
+
+// ---------- More trips (F-029) ----------
+const PAGE = 10;
+
+function tripUrl(context) {
   const url = new URL('/trip', WORKER_URL);
   url.search = new URLSearchParams({
-    originCoordLat: from.lat.toFixed(6),
-    originCoordLong: from.lon.toFixed(6),
+    originCoordLat: state.from.lat.toFixed(6),
+    originCoordLong: state.from.lon.toFixed(6),
     destCoordLat: state.dest.lat.toFixed(6),
     destCoordLong: state.dest.lon.toFixed(6),
   });
@@ -185,22 +212,55 @@ async function search({ notice = null } = {}) {
     url.searchParams.set('time', state.when.time);
     if (state.when.mode === 'arr') url.searchParams.set('searchForArrival', '1');
   }
+  if (context) url.searchParams.set('context', context);
+  return url;
+}
 
-  let body;
-  try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
-    body = await res.json().catch(() => null);
-    if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: res.ok ? 'server' : 'server', code: `HTTP ${res.status}` });
-    if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
-    const trips = parseResponse(body, 3);
-    if (id !== state.request) return;
-    state.trips = trips;
-    renderList();
-    fitToTrip(null);
-  } catch (err) {
-    if (id !== state.request) return;
-    renderError(err);
+// One call to the Worker. For "arrive by" the next page is earlier trips (scrB), otherwise later ones (scrF).
+async function fetchTrips(context) {
+  const res = await fetch(tripUrl(context), { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
+  const body = await res.json().catch(() => null);
+  if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
+  if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
+  const next = state.when?.mode === 'arr' ? body.scrB : body.scrF;
+  return { trips: parseResponse(body, 100), next: typeof next === 'string' && next ? next : null };
+}
+
+const tripKey = (t) => `${t.depDate} ${t.depTime}|${t.arrTime}|${t.vehicles.map((v) => v.label).join(',')}`;
+
+function mergeTrips(a, b) {
+  const seen = new Set(a.map(tripKey));
+  const out = [...a, ...b.filter((t) => !seen.has(tripKey(t)))];
+  return out.sort((x, y) => (x.dep && y.dep ? x.dep - y.dep : 0));
+}
+
+async function loadMore(button) {
+  const id = state.request;
+  if (state.trips.length >= state.shown + PAGE || !state.next) {
+    state.shown = Math.min(state.trips.length, state.shown + PAGE);
+    return renderList();
   }
+  button.disabled = true;
+  button.textContent = 'Hämtar fler…';
+  let list = state.trips;
+  let next = state.next;
+  try {
+    // Up to two calls (six each) for the next ten.
+    for (let i = 0; i < 2 && next && list.length < state.shown + PAGE; i++) {
+      const more = await fetchTrips(next);
+      if (id !== state.request) return;
+      const before = list.length;
+      list = mergeTrips(list, more.trips);
+      next = list.length > before ? more.next : null;
+    }
+  } catch {
+    next = state.next; // keep the old token so the button can be tried again
+  }
+  if (id !== state.request) return;
+  state.trips = list;
+  state.next = next;
+  state.shown = Math.min(list.length, state.shown + PAGE);
+  renderList();
 }
 
 // ---------- Missed departure (F-021) ----------
@@ -336,7 +396,7 @@ const clockIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true">
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 function renderList() {
-  const items = state.trips.map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
+  const items = state.trips.slice(0, state.shown || PAGE).map((t, i) => `<li><button class="trip" type="button" data-trip="${i}">
       <span class="trip-times"><strong>${esc(t.depTime)} → ${esc(t.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(t.minutes))}</span></span>
       <span class="badges">${t.vehicles.length ? t.vehicles.map(badge).join('') : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
       ${timeline(t)}
@@ -350,7 +410,9 @@ function renderList() {
       <button class="btn btn--small" type="button" data-action="save-trip">${starIcon}Spara resan</button>
     </div>
     ${state.notice ? `<p class="notice" role="status">${esc(state.notice)}</p>` : ''}
-    <ul class="trips">${items}</ul><p class="privacy">${esc(PRIVACY)}</p>`);
+    <ul class="trips">${items}</ul>
+    ${state.trips.length > (state.shown || PAGE) || state.next ? '<div class="more"><button class="btn" type="button" data-action="more">Visa fler resor</button></div>' : ''}
+    <p class="privacy">${esc(PRIVACY)}</p>`);
 }
 
 // A ring around a step dot that would not show against the panel.
@@ -551,6 +613,29 @@ function searchForm(value = '') {
     </form>`;
 }
 
+// ---------- Swedish clock (B-005) ----------
+// Own pickers instead of the phone's: always 24 hours and Swedish dates, whatever the
+// phone's language. Values: date 'YYYY-MM-DD', time from the fields hour and minute.
+const pad = (n) => String(n).padStart(2, '0');
+
+function timePicker(value, label = 'Tid') {
+  const [h, m] = (TIME_RE.test(value || '') ? value : '07:30').split(':').map(Number);
+  const opts = (n, sel) => Array.from({ length: n }, (_, i) => `<option value="${pad(i)}"${i === sel ? ' selected' : ''}>${pad(i)}</option>`).join('');
+  return `<fieldset class="clock"><legend>${esc(label)}</legend>
+      <select name="hour" aria-label="Timme">${opts(24, h)}</select><span aria-hidden="true">:</span>
+      <select name="minute" aria-label="Minut">${opts(60, m)}</select>
+    </fieldset>`;
+}
+
+function datePicker(value, cls = '', hidden = false) {
+  const choices = dateChoices(60);
+  // A saved date outside the list (passed, or far ahead) stays selectable.
+  if (DATE_RE.test(value || '') && !choices.some(([d]) => d === value)) choices.unshift([value, describeDate(value)]);
+  return `<label class="${cls}"${hidden ? ' hidden' : ''}>Datum<select name="date">${choices.map(([d, t]) => `<option value="${d}"${d === value ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
+}
+
+const readTime = (form) => `${form.elements.hour.value}:${form.elements.minute.value}`;
+
 // ---------- Choosing a time (F-009) ----------
 function renderTime() {
   const now = swedishNow();
@@ -562,8 +647,8 @@ function renderTime() {
         <label class="choice"><input type="radio" name="mode" value="arr"${w.mode === 'arr' ? ' checked' : ''}> Framme</label>
       </fieldset>
       <div class="row2">
-        <label>Datum<input name="date" type="date" value="${esc(w.date)}" min="${esc(now.date)}" required></label>
-        <label>Tid<input name="time" type="time" value="${esc(w.time)}" required></label>
+        ${datePicker(w.date)}
+        ${timePicker(w.time)}
       </div>
       <p id="time-error" class="coord-error" role="alert" hidden></p>
       <div class="actions"><button class="btn btn--primary" type="submit">Sök resor</button>
@@ -625,8 +710,8 @@ function renderEdit(trip, error = '') {
           <label class="choice"><input type="radio" name="mode" value="arr"${w?.mode === 'arr' ? ' checked' : ''}> Framme</label>
         </fieldset>
         <div class="row2">
-          <label class="once"${kind === 'once' ? '' : ' hidden'}>Datum<input name="date" type="date" value="${esc(w?.date || now.date)}"></label>
-          <label>Tid<input name="time" type="time" value="${esc(w?.time || '07:30')}"></label>
+          ${datePicker(w?.date || now.date, 'once', kind !== 'once')}
+          ${timePicker(w?.time || '07:30')}
         </div>
         <fieldset class="days choices--row"${kind === 'repeat' ? '' : ' hidden'}><legend>Dagar</legend>
           ${DAYS.map(([d, t]) => `<label class="day"><input type="checkbox" name="day" value="${d}"${(w?.days || [1, 2, 3, 4, 5]).includes(d) ? ' checked' : ''}> ${t}</label>`).join('')}
@@ -644,8 +729,9 @@ function readEditForm(form) {
   const kind = f.get('kind');
   const name = String(f.get('name') || '').trim();
   let when = null;
-  if (kind === 'once') when = { mode: f.get('mode') === 'arr' ? 'arr' : 'dep', time: String(f.get('time') || ''), date: String(f.get('date') || '') };
-  if (kind === 'repeat') when = { mode: f.get('mode') === 'arr' ? 'arr' : 'dep', time: String(f.get('time') || ''), days: f.getAll('day').map(Number) };
+  const time = readTime(form);
+  if (kind === 'once') when = { mode: f.get('mode') === 'arr' ? 'arr' : 'dep', time, date: String(f.get('date') || '') };
+  if (kind === 'repeat') when = { mode: f.get('mode') === 'arr' ? 'arr' : 'dep', time, days: f.getAll('day').map(Number) };
   return { ...editing, name, when };
 }
 
@@ -685,7 +771,7 @@ panel.addEventListener('submit', (e) => {
   if (form.matches('form.timeform')) {
     const mode = form.elements.mode.value === 'arr' ? 'arr' : 'dep';
     const date = form.elements.date.value;
-    const time = form.elements.time.value;
+    const time = readTime(form);
     const err = form.querySelector('#time-error');
     if (!DATE_RE.test(date) || !TIME_RE.test(time)) {
       err.textContent = 'Ange både datum och tid.';
@@ -757,6 +843,8 @@ panel.addEventListener('click', (e) => {
     saveTrips();
     editing = null;
     renderSaved();
+  } else if (action === 'more') {
+    loadMore(e.target.closest('[data-action]'));
   } else if (action === 'retry') {
     if (lastNameSearch) searchName(lastNameSearch); else search();
   }

@@ -213,7 +213,7 @@ test('worker: forwards only whitelisted params with the key', async () => {
     assert.equal(await res.text(), '{"Trip":[]}');
     assert.equal(called.origin + called.pathname, 'https://api.resrobot.se/v2.1/trip');
     assert.equal(called.searchParams.get('accessId'), 'secret');
-    assert.equal(called.searchParams.get('numF'), '3');
+    assert.equal(called.searchParams.get('numF'), '6');
     assert.equal(called.searchParams.get('format'), 'json');
     assert.equal(called.searchParams.get('extra'), null);
     assert.equal(called.searchParams.get('originCoordLat'), '59.858000');
@@ -355,4 +355,20 @@ test('saved trips: damaged entries in storage are skipped (F-027)', async () => 
   globalThis.window.localStorage.setItem = () => { throw new Error('full'); };
   assert.equal(setTrips([good]), false);
   delete globalThis.window;
+});
+
+test('worker: paging token for more trips (F-029)', async () => {
+  const realFetch = globalThis.fetch;
+  let called;
+  globalThis.fetch = async (url) => { called = new URL(url); return new Response('{"Trip":[]}', { status: 200 }); };
+  try {
+    const token = '3|OF|MTµ14µ9757µ9757|PDHµc6da|RDµ9122026|RTµ182530|USµ1|RSµINIT';
+    let res = await worker.fetch(req(`/trip?${q}&context=${encodeURIComponent(token)}`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 200);
+    assert.equal(called.searchParams.get('context'), token);
+    res = await worker.fetch(req(`/trip?${q}&context=${encodeURIComponent('a\u0000b')}`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(res.status, 400);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

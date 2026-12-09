@@ -96,3 +96,16 @@ export function validateTrip(trip) {
 }
 
 export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+
+/** The next `count` dates from today as [value, text]: "i dag", "i morgon", "fre 11 dec" … */
+export function dateChoices(count = 60, now = new Date()) {
+  const today = swedishNow(now);
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const date = addDays(today.date, i);
+    const weekday = ((today.weekday - 1 + i) % 7) + 1;
+    const text = i === 0 ? 'i dag' : i === 1 ? 'i morgon' : `${DAY_NAMES[weekday - 1]} ${describeDate(date, now)}`;
+    out.push([date, text]);
+  }
+  return out;
+}
