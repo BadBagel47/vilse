@@ -2,17 +2,24 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: what the owner asked for.
+Snapshot 2026-12-09. Prioritised for: what the owner asked for, most visible first.
 
-- **A** – standard model, medium level – Bus colours like the real buses (waits for agent access to vilse-api to see real fields)
-  - F-015 – Green city buses and yellow regional buses in Uppsala.
-  - Answered 2026-12-09: "Kör A, alla län" – all regions' bus colours (see HANDOFF Decisions). First a table of regions, colours and how to tell the bus types apart (with sources), shown to the owner before building.
+- **A** – strong model, high level – Better view of trip alternatives
+  - D-016 – Timeline bar per alternative in the list, and the transfer time and line names on the map.
+  - Question: which parts? Rec: timeline bar + transfer label + line names on the map; not all alternatives on the map at once (cluttered on a phone).
+- **B** – standard model, medium level – Button to buy a UL ticket
+  - F-017 – "Köp biljett i UL-appen" on UL trips: opens the UL app on Android (or Google Play if missing), the App Store page on iPhone.
+  - Question: worth it even though it cannot open the ticket screen directly? Rec: yes, a small button only on UL trips.
+- **C** – standard model, medium level – Bus colours like the real buses – waits for the colour table (being researched) and agent access to vilse-api
+  - F-015 – Real bus colours for all regions (decided 2026-12-09); the table is shown to the owner before building.
 
 ## Features
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
 | F-015 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s): research | Bus colours like the real buses: in Uppsala (UL) city buses are green and regional buses yellow (owner, 2026-12-09). ResRobot has no colour or city/regional field as far as known (`catCode` 7 / "Länstrafik - Buss" for both); likely rule: UL line number 1–99 city (green), 100+ regional (yellow), recognised via `Product.operator`/`operatorCode`. Verify the fields in a real answer first (needs agent access to vilse-api, requested from INFRA). Question: only UL, or other regions' colours too? |
+| D-016 | Medium | Proposed | Better way to show trip alternatives (owner, 2026-12-09: "se tid för bytet på kartan, eller ett bättre sätt att visualisera resealternativ"). Proposal: (1) a timeline bar per alternative in the list (walk, each vehicle in its colour, waits/transfers as gaps, lengths in proportion to time); (2) on the map, a small label at each transfer ("Byte 7 min") and the line name on each vehicle leg; (3) optionally all alternatives on the map at once, faint, the chosen one strong. Design choices for the owner. |
+| F-017 | Medium | Proposed | "Köp biljett" for UL trips: open the UL app (owner, 2026-12-09). Investigated 2026-12-09: UL publishes no deep link to the ticket screen (no app links/universal links on ul.se, no documented URL scheme); the app is `se.ul.app` (Android) and id885812551 (iOS). Possible: on Android open the app itself (intent with fallback to Google Play), on iPhone the App Store page; the user then taps Biljett → Köp biljett. A direct link to the ticket screen would need UL. |
 | F-009 | Low | Parked | Choose departure time |
 | F-010 | Low | Parked | Search by address |
 | F-011 | Low | Parked | Save favourite places |
