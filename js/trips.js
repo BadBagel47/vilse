@@ -150,7 +150,7 @@ export function buildParts(legs) {
     return {
       type: walk ? 'walk' : 'ride',
       start: departure(leg.Origin),
-      end: toDate(leg.Destination?.rtDate || leg.Destination?.date, leg.Destination?.rtTime || leg.Destination?.time),
+      end: departure(leg.Destination), // realtime if given, with the same midnight rollover
       from: place(leg.Origin),
       to: place(leg.Destination),
       vehicle: walk ? null : vehicle(leg),

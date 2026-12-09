@@ -476,3 +476,28 @@ test('live trip view: what to do now (D-035)', () => {
   assert.deepEqual(alternatives('Buss 2', [a, b]).map((x) => x.why), ['Nästa Buss 2', 'Snabbast']);
   assert.deepEqual(alternatives('Buss 3', [b, a]).map((x) => x.why), ['Nästa Buss 3'], 'the same trip is not offered twice');
 });
+
+test('live trip view: review cases (D-035)', () => {
+  const [a] = parseResponse(fixture);
+  const at = (t) => new Date(`2026-12-08T${t}+01:00`);
+  // Bus 3: Stora torget (59.8586, 17.6389) → Kungsgatan (59.8583, 17.6430) → Centralstationen.
+  // 60 % of the way to Kungsgatan: two stops left (Kungsgatan, then Centralstationen).
+  const p60 = { lat: 59.8586 + (59.8583 - 59.8586) * 0.6, lon: 17.6389 + (17.6430 - 17.6389) * 0.6, accuracy: 5 };
+  assert.equal(liveStatus(a, p60, at('14:07:00')).title, 'Kliv av om 2 hållplatser');
+  // Still at the stop after the planned departure (bus late): waiting, not "on board".
+  const s = liveStatus(a, { lat: 59.8586, lon: 17.6389, accuracy: 5 }, at('14:05:30'));
+  assert.equal(s.phase, 'atstop');
+  assert.equal(s.title, 'Buss 3 går nu');
+  // 250 m from the stop during the grace minute: hurry.
+  assert.equal(liveStatus(a, { lat: 59.8586 - 250 / 110540, lon: 17.6389, accuracy: 5 }, at('14:05:30')).phase, 'hurry');
+  // Missed stays missed when the app says so, even with no position.
+  assert.equal(liveStatus(a, null, at('14:08:00'), { missed: true }).phase, 'missed');
+  // A ride without a stop list names the stop.
+  const trip = { LegList: { Leg: [{ type: 'JNY', Product: { catCode: '7', num: '1', operator: 'UL' }, direction: 'X',
+    Origin: { name: 'A', lat: 59.85, lon: 17.64, date: '2026-12-08', time: '14:00:00' },
+    Destination: { name: 'B (Uppsala kn)', lat: 59.86, lon: 17.65, date: '2026-12-08', time: '14:10:00', rtTime: '14:14:00' } }] } };
+  const [t] = parseResponse({ Trip: [trip] });
+  const r = liveStatus(t, null, at('14:05:00'));
+  assert.equal(r.title, 'Kliv av vid B');
+  assert.equal(r.arrTime, '14:14', 'realtime arrival');
+});
