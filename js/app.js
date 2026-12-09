@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -381,6 +381,8 @@ async function search({ notice = null } = {}) {
   try {
     const first = await fetchTrips(null);
     if (id !== state.request) return;
+    // Kept on the phone to read without a network (F-051); only the latest search, now only.
+    if (!state.when) setLastSearch({ dest: state.dest, label: state.destLabel, named: state.destNamed, body: first.body });
     state.trips = mergeTrips([], first.trips);
     state.next = first.next;
     state.earlier = state.when ? first.prev : null;
@@ -433,7 +435,7 @@ async function fetchTrips(context) {
   if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   const tok = (v) => (typeof v === 'string' && v ? v : null);
-  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB) };
+  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB), body };
 }
 
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
@@ -624,6 +626,11 @@ function renderError(err) {
     server: ['Reseplaneraren svarade med ett fel', 'Försök igen om en stund.'],
   };
   const [title, text] = texts[type] || texts.server;
+  const last = type === 'network' ? getLastSearch() : null;
+  if (last) {
+    return renderMessage({ error: true, title, text, retry: true,
+      extra: `<div class="actions"><button class="btn" type="button" data-action="last-search">Visa senaste sökningen (${esc(hm(new Date(last.at)))})</button></div>` });
+  }
   if (type === 'noTrip' && state.maxChange != null) {
     // The change filter (F-037) found nothing: say so, and offer all trips.
     return renderMessage({ title, text: state.maxChange === 0 ? 'Det finns ingen resa utan byten dit just nu.' : 'Det finns ingen resa med högst ett byte dit just nu.', retry: false,
@@ -1858,8 +1865,8 @@ function renderSettings() {
       <label class="choice"><input type="checkbox" name="near-on"${getNearOn() ? ' checked' : ''}> Visa avgångar nära dig</label>
     </fieldset>
     <p class="trip-meta">Avgångarna hämtas från de närmaste hållplatserna när Vilse öppnas. Bara hållplatsens läge skickas, inte din exakta position.</p>
-    ${getRecent().length ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
-    <p class="trip-meta">Valen, dina sparade resor och senaste resmål finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
+    ${getRecent().length || getLastSearch() ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
+    <p class="trip-meta">Valen, dina sparade resor, senaste resmål och den senaste sökningen (för att kunna läsas utan nät) finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
 }
 let alertTestResult = '';
 
@@ -2506,6 +2513,23 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
+  else if (action === 'last-search') {
+    const last = getLastSearch();
+    if (!last) return;
+    try {
+      state.dest = last.dest;
+      state.destLabel = last.label;
+      state.destNamed = last.named;
+      if (!destMarker) destMarker = L.marker([last.dest.lat, last.dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
+      else destMarker.setLatLng([last.dest.lat, last.dest.lon]);
+      state.trips = parseResponse(last.body, 100).sort((x, y) => x.dep - y.dep);
+      state.selected = null;
+      state.next = null;
+      state.earlier = null;
+      state.notice = `Utan nät: sökningen från ${hm(new Date(last.at))}. Tiderna kan ha ändrats.`;
+      renderList();
+    } catch { /* an old or broken copy: stay on the message */ }
+  }
   else if (action === 'search-cancel') { homeSearch.value = ''; closeSuggest(homeSearch); homeSearch.blur(); }
   else if (action === 'clear-recent') {
     clearRecent();
@@ -2567,3 +2591,10 @@ panel.addEventListener('click', (e) => {
     fitToTrip(null);
   }
 });
+
+// ---------- Installable app (F-051) ----------
+// The service worker keeps the app's files so Vilse opens without a network. Only over
+// https (the published app), not in local tests.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });
+}

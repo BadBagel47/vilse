@@ -214,6 +214,11 @@ try {
   await page.locator('.message--error h2').waitFor();
   assert.equal(await page.locator('.message h2').innerText(), 'Ingen kontakt med reseplaneraren');
   await page.screenshot({ path: new URL('./out/5-network.png', import.meta.url).pathname });
+  // F-051: without a network, the last search can be read.
+  await page.locator('[data-action="last-search"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(await page.locator('.notice').innerText(), /^Utan nät: sökningen från \d\d:\d\d/);
+  assert.equal(await page.locator('.trip').count(), 2);
 
   // Close removes the destination.
   await page.locator('[data-action="close"]').first().click();

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Vilse app icon (F-051): a route line ending at a pin, on the app's teal. Full bleed,
+       with the drawing inside the middle 80 % so it also works as a maskable icon. -->
+  <rect width="512" height="512" fill="#0f766e"/>
+  <path d="M150 370 C150 310 220 320 250 290 S300 230 300 210" fill="none" stroke="#99f6e4" stroke-width="22" stroke-linecap="round" stroke-dasharray="1 40"/>
+  <circle cx="150" cy="372" r="26" fill="#fff"/>
+  <circle cx="150" cy="372" r="11" fill="#0f766e"/>
+  <path d="M310 96c-55 0-98 42-98 96 0 70 98 166 98 166s98-96 98-166c0-54-43-96-98-96z" fill="#fff"/>
+  <circle cx="310" cy="190" r="36" fill="#0f766e"/>
+</svg>
