@@ -1,0 +1,23 @@
+# Runs the unit tests (trip parsing, Worker) on every push and pull request.
+# Publishing is done elsewhere: GitHub Pages serves the app straight from main
+# ("deploy from a branch"), and Cloudflare Workers Builds deploys worker/.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: npm test

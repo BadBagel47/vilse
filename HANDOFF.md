@@ -3,8 +3,8 @@
 - **Rules version:** agent rules v1.14
 - Inventory: 2026-12-08 (new, empty repo: no branches, pull requests or issues besides the agent's work branch)
 - **Project language:** Swedish in the app (decision 2026-12-08); README, code and commits in English.
-- **Publishing:** the app: `.github/workflows/pages.yml` publishes `index.html`, `css/`, `js/` to GitHub Pages on every push to `main` (after unit tests): https://badbagel47.github.io/vilse/. The Worker (`worker/`): Cloudflare Workers Builds (Git connection on the owner's Cloudflare account, root directory `worker`, shared build token) deploys it on every push to `main` (F-014). Its address https://vilse-api.trythis.one (behind the Sweden-only rule) is connected by trythis-infra (INFRA F-028) and fixed in `js/config.js`.
-- **Last updated:** 2026-12-08
+- **Publishing:** the app: GitHub Pages *deploys from branch* `main` (set by the owner 2026-12-09; GitHub's own run "pages build and deployment"): https://badbagel47.github.io/vilse/. The whole repo is served (public repo). `.github/workflows/tests.yml` runs the unit tests on every push; it does not gate publishing. The Worker (`worker/`): Cloudflare Workers Builds (Git connection on the owner's Cloudflare account, root directory `worker`, shared build token) deploys it on every push to `main` (F-014). Its address https://vilse-api.trythis.one (behind the Sweden-only rule) is connected by trythis-infra (INFRA F-028) and fixed in `js/config.js`.
+- **Last updated:** 2026-12-09
 
 ## Current state
 
@@ -12,7 +12,7 @@ First version built (F-001–F-008). Run A of 2026-12-08 (second session) done i
 
 ## Next steps
 
-1. **2026-12-09:** the site is live at https://badbagel47.github.io/vilse/ (loads without errors in Chromium, phone size). The owner switched Pages to *deploy from a branch* (`main`, run "pages build and deployment"), so the whole repo is served and "Publish app" (`pages.yml`) still fails on every push at the github-pages branch rule. See B-002. `ccr-0760ec1f-771umt` has nothing missing from `main` and can be removed.
+1. **2026-12-09:** the site is live at https://badbagel47.github.io/vilse/ (loads without errors in Chromium, phone size). The owner switched Pages to *deploy from a branch* (`main`); B-002 replaced the failing "Publish app" workflow with a test-only one. `ccr-0760ec1f-771umt` has nothing missing from `main` and can be removed.
 2. **2026-12-09:** the owner says the Worker is deployed with Workers Builds and `TRAFIKLAB_KEY` is set in Cloudflare (not visible to the agent). INFRA was asked the same day to check it, connect vilse-api.trythis.one (INFRA F-028) and add it to BadBagel47/trythis-status. vilse-api.trythis.one did not resolve yet when asked.
 3. When INFRA confirms: the owner tries a search on the phone (the agent's environment is outside Sweden unless INFRA gives it an agent value for vilse-api).
 4. With real data, check field names in the ResRobot answer against `js/trips.js` (line number: `Product.displayNumber/line/num`; walk distance `dist`; platform `track`) and walking distance defaults (`originWalk`/`destWalk` not set: ResRobot defaults). Check that ResRobot's error answers carry `errorCode` (B-001 passes on only that). Owner tests outdoors on the Pixel.
@@ -31,6 +31,8 @@ First version built (F-001–F-008). Run A of 2026-12-08 (second session) done i
 - **2026-12-08 – Worker address behind the Sweden-only rule:** the owner answered "Q23 ja" in the INFRA session (INFRA F-028): the Worker gets vilse-api.trythis.one behind the Sweden-only rule; the app then does not work abroad or through a VPN/relay with another region. INFRA connects the address after the Worker `vilse` is deployed with `workers_dev = false`, `preview_urls = false` and no routes.
 - **2026-12-08 – Workers Builds:** the owner answered "Q1 och Q2: rek": the Worker is deployed by Cloudflare Workers Builds with the shared build token (INFRA's rule for new projects), no Cloudflare secrets in GitHub. Taken as the go-ahead for run A (F-013, F-014, B-001).
 - **2026-12-08 – Cloudflare is INFRA's:** addresses, DNS, firewall/country rules and Cloudflare tokens for vilse are handled by the INFRA session (trythis-infra); vilse asks INFRA first (INFRA Q24, agent-rules AR-040 proposed).
+
+- **2026-12-09 – Pages from branch `main`:** the owner chose "Kör A rek" (Q1): keep publishing straight from `main`; the workflow only runs tests (B-002).
 
 ## Third-party services (GDPR note)
 

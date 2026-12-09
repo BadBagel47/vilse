@@ -2,11 +2,7 @@
 
 ## Proposed runs
 
-Snapshot 2026-12-09. Prioritised for: visible errors first.
-
-- **A** – standard model, medium level – Publishing without a failing run on every push
-  - B-002 – Turn `pages.yml` into a test-only check (unit tests on every push), since Pages now publishes straight from `main`.
-  - Question: keep publishing straight from `main` (rec: works now, no extra step) or go back to publishing via the workflow (the owner then adds `main` to the github-pages branch rule)?
+None right now. Run A (B-002) was run 2026-12-09.
 
 ## Features
 
@@ -24,9 +20,7 @@ Snapshot 2026-12-09. Prioritised for: visible errors first.
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-002 | Medium | Pågår 2026-12-09 (claude/fervent-gates-dnpg3s) | "Publish app" (`pages.yml`) fails on every push (github-pages branch rule) since the owner switched Pages to deploy from branch `main` on 2026-12-09; the unit tests then no longer gate publishing, and the whole repo is served (public repo: nothing new exposed) |
+None open.
 
 ## Done
 
@@ -38,3 +32,4 @@ Snapshot 2026-12-09. Prioritised for: visible errors first.
 | F-005 | Steps of a trip (walk X m to stop, take line N at HH:MM towards …, change at …, walk to destination) and the route drawn on the map as far as the data allows | 2026-12-08, tested with simulated GPS and sample trips; not yet with real data |
 | F-006 | Clear error messages: no GPS, no trip found, network error | 2026-12-08, tested with simulated GPS and sample trips; not yet with real data |
 | B-001 | The Worker passed ResRobot's answer through unchanged also on errors (could echo the key); now only `{ errorCode }` (or `upstream_error`) is passed on. Raised by INFRA | 2026-12-08, unit-tested; not yet with real data |
+| B-002 | "Publish app" failed on every push after Pages switched to deploy from branch `main`; replaced by a test-only workflow (owner chose to keep branch deploy) | 2026-12-09 |
