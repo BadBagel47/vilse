@@ -31,11 +31,14 @@ Snapshot 2026-12-09. Prioritised for: what the owner asked for.
 | D-035 | Medium | Proposed | Live trip view (owner, 2026-12-09): "Starta resan" shows where you are and what is left. Proposal in the same artifact: C compact box over the map with the next thing in large type, progress bar and whole-trip bar (rec), D full vertical timeline with you as a dot, opened from C. States: before you go, walking to the stop (walking time vs time to departure), hurry (under 1 min margin, amber), on board (stops left), change (countdown), missed (red, next departure on the same line and the fastest other way from where you stand, one tap to switch). Builds on F-021's position rules. Questions: C, D or both; switch trip with one tap or automatically |
 | F-036 | High | Proposed | Search at a chosen time (owner, 2026-12-09): mark the trip that fits the time (leave at: the first leaving at or after it; arrive by: the last arriving by it) and show its route on the map at once; the list also holds one earlier departure, and besides "Visa fler" (later) a "Visa tidigare" button. ResRobot: `numB` (earlier, numB + numF ≤ 6) and the paging token `scrB` |
 | F-037 | Medium | Proposed | Recommended trips and trips without changes (owner, 2026-12-09). ResRobot has `maxChange` (most changes allowed) and `minChangeTime`. Proposal: filter chips over the list "Alla · Utan byten · Högst 1 byte" (a new search with `maxChange`), and a "Rekommenderad" mark on the trip with the fewest changes that is at most about 5 minutes slower than the fastest. Questions: chips or a setting; what "recommended" should mean |
+| F-038 | Medium | Proposed | Icons for the means of transport where there is room (owner, 2026-12-09): bus, train, tram, metro, boat, walk as small line icons (inline SVG, same style) in the line badges, the steps of a trip and the map tags; the timeline bar keeps text only where a part is narrow. Question: icon plus number in badges ("🚌 9" style, drawn as SVG) or icon only where the number is shown elsewhere |
 | F-012 | Low | Parked | Real-time delays |
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-006 | High | Proposed | Readability review (owner, 2026-12-09: "svart text mot grön kan vara svårt att se"). Checked 2026-12-09 with WCAG 2 and APCA (the newer measure closer to how eyes see small text): dark text on mid-tone colours passes WCAG but reads poorly (UL city green with dark text: APCA Lc 45, needs about 60 for small bold labels; same for Skåne green, Sörmland, Östgöta, tram orange). White text on them reads better (Lc 62–69) but fails WCAG 4.5:1. Fix: pick text colour by APCA, and give labels (badges, timeline, map tags) a slightly darker shade of the same colour where white text needs it, so both measures pass; map lines keep the real colour. Also: muted text in dark mode Lc 56 (lighten), error text in dark mode Lc 57 (lighten), placeholder text in the search box Lc 50 (use the muted colour), privacy line 12.8 px (make 13.6 px). Question: approve darker label shades |
 
 ## Done
 
