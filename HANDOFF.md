@@ -8,11 +8,11 @@
 
 ## Current state
 
-**Live and working (2026-12-09):** the owner searched on the phone in Uppsala (Främre Luthagen → Svartbäcken) and got three real trips (Buss 1; Buss 9 + 10; Buss 5 + 106) with times, travel time and transfers. Whole chain verified by the owner: app on GitHub Pages → vilse-api.trythis.one (Sweden-only rule) → Worker (Workers Builds, runtime secret `TRAFIKLAB_KEY`) → ResRobot. Line labels from real data look right. Not yet checked with real data: the steps of a trip and the route on the map (tap a trip), error answers from ResRobot, outdoor use while moving.
+**Live and working (2026-12-09):** the owner searched on the phone in Uppsala (Främre Luthagen → Svartbäcken) and got three real trips (Buss 1; Buss 9 + 10; Buss 5 + 106) with times, travel time and transfers. Whole chain verified by the owner: app on GitHub Pages → vilse-api.trythis.one (Sweden-only rule) → Worker (Workers Builds, runtime secret `TRAFIKLAB_KEY`) → ResRobot. Line labels from real data look right. Steps and route checked with a real trip too. Not yet checked with real data: error answers from ResRobot (e.g. no trip), outdoor use while moving.
 
 ## Next steps
 
-1. Owner: tap a trip and check the steps and the route on the map with real data (F-005); check walking distances look sensible (`originWalk`/`destWalk` not set: ResRobot defaults). If something is off, compare the ResRobot answer with `js/trips.js` (walk distance `dist`, platform `track`, stops along the way).
+1. Done 2026-12-09: the owner checked a real trip's steps and route (Buss 9 + 10, Uppsala): walk 60 m, both bus legs with stops and times, 7 min transfer, walk 210 m; the route follows the stops (straight lines between them, as ResRobot gives no street geometry). Still open: outdoor use while moving.
 2. Owner: delete the copy of `TRAFIKLAB_KEY` under the Worker's **Build** → Variables and secrets (it was first saved there by mistake, which gave `not_configured`; the runtime secret under Settings → Variables and Secrets is the one that works). Optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
 3. Remove the leftover branch `ccr-0760ec1f-771umt` (nothing missing from `main`) when an agent can delete branches, or with templates/archive-branches.yml from agent-rules.
 4. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
