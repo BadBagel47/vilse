@@ -710,10 +710,60 @@ const changesOf = (t) => t._changes || (t._changes = changeInfo(t.parts || []));
 // "Gå 14:01, om 3 min" (the door-to-door start); "Gå nu"; the time alone once it has passed.
 function leaveText(t) {
   if (!t.dep) return '';
-  const ms = t.dep - Date.now();
-  if (ms <= 0) return ms > -60000 ? 'Gå nu' : `Gick ${t.depTime}`;
-  return `Gå ${t.depTime}, om ${inText(ms)}`;
+  return leaveAt(t.dep.getTime(), t.depTime);
 }
+function leaveAt(ms0, time) {
+  const ms = ms0 - Date.now();
+  if (ms <= 0) return ms > -60000 ? 'Gå nu' : `Gick ${time}`;
+  return `Gå ${time}, om ${inText(ms)}`;
+}
+const firstRideLabel = (t) => esc((t.parts || []).find((p) => p.type === 'ride')?.vehicle?.label || '');
+
+// ---------- Living times (F-049) ----------
+// The "Gå 14:01, om 3 min" texts tick every 15 s without redrawing the view (focus stays).
+// While a list, a trip or the live view shows, the trips are asked for again every minute
+// for realtime (delays, platforms), at most LIVE_REFRESHES times per search.
+const LIVE_REFRESH_MS = 60000;
+const LIVE_REFRESHES = 30;
+setInterval(() => {
+  if (document.visibilityState !== 'visible') return;
+  for (const el of content.querySelectorAll('.leave[data-leave]')) el.textContent = leaveAt(Number(el.dataset.leave), el.dataset.time);
+}, 15000);
+
+let refreshCount = 0;
+let refreshFor = 0;
+async function refreshTrips() {
+  if (window.__vilseNoRefresh) return; // set by the browser test, where the clock jumps
+  if (document.visibilityState !== 'visible' || !state.trips?.length || !state.from || !state.dest || !WORKER_URL) return;
+  const showing = content.querySelector('ul.trips, .it, .live');
+  if (!showing) return;
+  if (refreshFor !== state.request) { refreshFor = state.request; refreshCount = 0; }
+  if (refreshCount >= LIVE_REFRESHES) return;
+  // Only worth it when something leaves within the hour.
+  const soon = state.trips.some((t) => t.arr > Date.now() && t.dep - Date.now() < 3600000);
+  if (!soon) return;
+  refreshCount++;
+  const id = state.request;
+  const fresh = await fetchTrips(null).catch(() => null);
+  if (!fresh || id !== state.request || !state.trips) return;
+  // The same trips, updated in place (the drawn and selected trip stay the same objects).
+  const byKey = new Map(fresh.trips.map((t) => [rideKey(t), t]));
+  let changed = false;
+  for (const t of state.trips) {
+    const f = byKey.get(rideKey(t));
+    if (!f) continue;
+    const before = JSON.stringify([t.dep, t.arr, (t.parts || []).map((p) => [p.start, p.end, p.from?.track, p.to?.track])]);
+    Object.assign(t, f, { _changes: null });
+    if (JSON.stringify([t.dep, t.arr, (t.parts || []).map((p) => [p.start, p.end, p.from?.track, p.to?.track])]) !== before) changed = true;
+  }
+  if (!changed) return;
+  if (content.querySelector('.live')) renderLive();
+  else if (content.querySelector('.it') && state.selected != null) renderDetail(state.selected, { keep: true });
+  else if (listShown()) renderList();
+}
+// A trip is the same trip when its rides are the same lines at the same planned times.
+const rideKey = (t) => (t.parts || []).filter((p) => p.type === 'ride').map((p) => `${p.vehicle?.label}@${p.from?.name}@${hm(new Date(p.start - (p.late || 0) * 60000))}`).join('|') || tripKey(t);
+setInterval(refreshTrips, LIVE_REFRESH_MS);
 
 // The trip's parts in order as small badges: walks as minutes, rides as line badges (F-055).
 function legBadges(t) {
@@ -803,13 +853,16 @@ function renderList() {
     const ch = changesOf(t);
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
     const flags = [i === rec ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
-    const foot = [leaveText(t), t.vehicles.length ? transfersText(t.changes) : '', ch.length === 1 ? ch[0].short : ''].filter(Boolean).join(' · ');
+    const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
+    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leaveText(t))}</span>` : '',
+      late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
+      t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
     return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="legs">${t.vehicles.length ? legBadges(t) : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
       ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
-      <span class="trip-foot">${foot}</span>
+      <span class="trip-foot"><span>${foot}</span></span>
     </button>${mapBtn}</li>`;
   }).join('');
   const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Resor dit';
@@ -843,16 +896,16 @@ function ring(color) {
   return `;box-shadow:0 0 0 2px ${isDark() ? '#eef1f5' : DARK}`;
 }
 
-function renderDetail(i) {
+function renderDetail(i, { keep = false } = {}) {
   const t = state.trips[i];
   state.selected = i;
   const st = shownTimes(t);
   const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
   const leave = leaveText(t);
   show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
-    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave">${esc(leave)}</p>` : ''}</div>` : ''}
-    ${itinerary(t)}${ticketButton(t)}`);
-  drawTrip(t);
+    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leave)}</span></p>` : ''}</div>` : ''}
+    ${itinerary(t)}${ticketButton(t)}`, { keep });
+  drawTrip(t, { fit: !keep });
 }
 
 const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
@@ -884,7 +937,7 @@ function itinerary(t) {
       row({
         time: p.start,
         name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}<span class="trip-meta">${hpl ? `${hpl} hpl, ` : ''}${rideMin} min</span></span>${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}<span class="trip-meta">${hpl ? `${hpl} hpl, ` : ''}${rideMin} min</span>${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
         line: v.color, dot: v.color,
       });
     }
@@ -902,7 +955,7 @@ function itinerary(t) {
       row({
         time: n.start,
         name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}<span class="trip-meta">${nh ? `${nh} hpl, ` : ''}${nm} min</span></span>${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}<span class="trip-meta">${nh ? `${nh} hpl, ` : ''}${nm} min</span>${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
         line: nv.color, dot: nv.color, board: true,
       });
     }
@@ -1191,7 +1244,7 @@ let lastLiveRender = 0;
 function startLive() {
   unlock(); // this tap lets the alert make sound later
   const alert = getAlertOn();
-  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set() };
+  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set(), follow: true };
   keepScreenOn(alert);
   clearInterval(liveTimer);
   liveTimer = setInterval(() => {
@@ -1203,6 +1256,7 @@ function startLive() {
 }
 
 function endLive() {
+  followBtn.hidden = true;
   clearInterval(liveTimer);
   liveTimer = null;
   if (state.live) keepScreenOn(false);
@@ -1301,7 +1355,57 @@ function renderLive() {
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
     </div>`, { keep });
   announce(s.title);
+  followCamera(t, s);
 }
+
+// ---------- Follow mode (F-050) ----------
+// During the trip the map shows you and where you are going next: the stop to walk to,
+// the stop to get off at, or the destination. Moving the map yourself pauses it; "Följ"
+// on the map turns it on again. (The map is not turned with your heading: Leaflet cannot
+// rotate the map.)
+const followBtn = document.createElement('button');
+followBtn.type = 'button';
+followBtn.className = 'fab fab--follow';
+followBtn.hidden = true;
+followBtn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 18-7-4-7 4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Följ</span>';
+followBtn.setAttribute('aria-label', 'Följ mig på kartan');
+$('#app').append(followBtn);
+let followMoving = false;
+followBtn.addEventListener('click', () => {
+  if (!state.live) return;
+  state.live.follow = true;
+  followBtn.hidden = true;
+  renderLive();
+});
+map.on('dragstart zoomstart', () => {
+  if (!state.live || followMoving) return;
+  if (state.live.follow) { state.live.follow = false; followBtn.hidden = false; }
+});
+
+function followTarget(t, s) {
+  const parts = t.parts || [];
+  const part = parts[Math.max(0, s.current)];
+  if (s.phase === 'arrived' || s.phase === 'missed' || !part) return null;
+  if (s.phase === 'ride') return part.to;
+  if (s.phase === 'final') return parts[parts.length - 1]?.to || state.dest;
+  const nextRide = parts.slice(Math.max(0, s.current)).find((p) => p.type === 'ride');
+  return nextRide?.from || state.dest;
+}
+
+function followCamera(t, s) {
+  if (!state.live?.follow || !state.fix) { followBtn.hidden = !state.live || !!state.live?.follow; return; }
+  followBtn.hidden = true;
+  const target = followTarget(t, s);
+  const me = [state.fix.lat, state.fix.lon];
+  followMoving = true;
+  if (target && Number.isFinite(target.lat)) {
+    map.fitBounds(L.latLngBounds([me, [target.lat, target.lon]]), { padding: [56, 56], maxZoom: 17, animate: !reduceMotion() });
+  } else {
+    map.setView(me, Math.max(map.getZoom(), 16), { animate: !reduceMotion() });
+  }
+  setTimeout(() => { followMoving = false; }, 700);
+}
+const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // D: the whole trip from top to bottom, you as a dot on the part you are in.
 function fullTimeline(t, current) {
@@ -1763,7 +1867,7 @@ darkScheme.addEventListener('change', () => {
   applyTheme();
   drawLines();
   if (mapStyle === 'transport') applyMapStyle();
-  if (state.trips && state.selected != null && content.querySelector('.steps')) renderDetail(state.selected);
+  if (state.trips && state.selected != null && content.querySelector('.it')) renderDetail(state.selected);
   else if (state.live && content.querySelector('.live')) renderLive();
 });
 

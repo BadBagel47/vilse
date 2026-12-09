@@ -548,3 +548,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .suggest-icon .btn-icon, .suggest-icon .mode-icon { width: 20px; height: 20px; }
 .suggest-text .result-name { font-weight: 500; }
 .suggest-text .result-name b { font-weight: 800; }
+
+/* Follow mode (F-050): back to following after moving the map */
+.fab--follow { right: auto; left: 12px; width: auto; padding: 0 14px 0 10px; border-radius: 24px; display: inline-flex; gap: 6px; font-weight: 700; color: var(--accent-ink); }
+.fab--follow svg { width: 20px; height: 20px; }
+.fab--follow[hidden] { display: none; }

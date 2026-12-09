@@ -165,6 +165,8 @@ export function buildParts(legs) {
       type: walk ? 'walk' : 'ride',
       start: departure(leg.Origin),
       end: departure(leg.Destination), // realtime if given, with the same midnight rollover
+      // Minutes late at the start by realtime (F-049); 0 when on time or unknown.
+      late: walk ? 0 : Math.max(0, Math.round((departure(leg.Origin) - toDate(leg.Origin?.date, leg.Origin?.time)) / 60000) || 0),
       from: place(leg.Origin),
       to: place(leg.Destination),
       vehicle: walk ? null : vehicle(leg),
