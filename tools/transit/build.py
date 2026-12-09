@@ -13,7 +13,7 @@ A station is a GTFS stop with location_type 1 (its platforms are merged into it)
 those whose trips stop at any of its platforms. Sorted output, so the same data gives the
 same files. Data from Trafiklab GTFS Regional (Samtrafiken), CC0 1.0.
 """
-import collections, csv, io, json, math, os, re, sys, zipfile
+import collections, csv, io, json, math, os, re, shutil, sys, zipfile
 
 def rows(z, name):
     with z.open(name) as f:
@@ -130,6 +130,7 @@ def write_shapes(z, trips, routes, names, out):
         if len(chosen[(line, d)]) < 4 and (not chosen[(line, d)] or n * 10 >= total[(line, d)]):
             chosen[(line, d)].append(sid)
     wanted = {sid for v in chosen.values() for sid in v}
+    shutil.rmtree(out, ignore_errors=True)  # no files left from lines that are gone
     pts = collections.defaultdict(list)
     for r in rows(z, 'shapes.txt'):
         if r['shape_id'] in wanted:
@@ -166,6 +167,7 @@ def write_trips(trips, routes, files, out):
         r = routes.get(t['route_id'])
         if r and r[0] in files:
             by[r[0]][1 if t.get('direction_id') == '1' else 0].append(t['trip_id'])
+    shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
     for line, ids in by.items():
         with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:

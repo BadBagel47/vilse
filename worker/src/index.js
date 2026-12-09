@@ -208,7 +208,8 @@ async function departures(url, env, cors) {
 // GTFS Realtime VehiclePositions is protobuf; only the few fields used are read here.
 const RT_BASE = 'https://opendata.samtrafiken.se/gtfs-rt';
 const RT_OPERATORS = new Set(['ul']);
-const VEHICLES_TTL = 20;
+const VEHICLES_TTL = 30;
+const VEHICLES_ERROR_TTL = 30; // after a failed call, wait this long before the next
 const TRIP_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 function reader(buf, start = 0, end = buf.length) {
@@ -300,23 +301,31 @@ export function readVehicles(buf) {
 }
 
 let vehiclesMemo = null; // { op, at, body } in this Worker instance
+let vehiclesFailedAt = 0;
+let vehiclesInFlight = null; // one call to Trafiklab at a time per instance
 
 async function vehiclesRoute(url, env, cors) {
   const op = url.searchParams.get('op') || '';
   if (!RT_OPERATORS.has(op)) return json({ error: 'bad_request', param: 'op' }, 400, cors);
   if (!env.TRAFIKLAB_GTFS_RT_KEY) return json({ error: 'not_configured' }, 500, cors);
   const now = Date.now();
-  if (vehiclesMemo && vehiclesMemo.op === op && now - vehiclesMemo.at < VEHICLES_TTL * 1000) {
-    return json(vehiclesMemo.body, 200, cors);
-  }
-  // Shared between the Worker's instances in a data centre too.
+  if (vehiclesMemo && vehiclesMemo.op === op && now - vehiclesMemo.at < VEHICLES_TTL * 1000) return json(vehiclesMemo.body, 200, cors);
+  if (now - vehiclesFailedAt < VEHICLES_ERROR_TTL * 1000) return json({ error: 'upstream_error' }, 502, cors);
+  if (!vehiclesInFlight) vehiclesInFlight = fetchVehicles(op, env).finally(() => { vehiclesInFlight = null; });
+  const r = await vehiclesInFlight;
+  return r.body ? json(r.body, 200, cors) : json({ error: r.error }, 502, cors);
+}
+
+// From the data centre's cache, else from Trafiklab. The body carries when it was fetched.
+async function fetchVehicles(op, env) {
+  const now = Date.now();
   const cacheKey = new Request(`https://vilse-cache.invalid/vehicles/${op}`);
   const cache = globalThis.caches?.default;
   const hit = cache ? await cache.match(cacheKey).catch(() => null) : null;
-  if (hit) {
-    const body = await hit.json();
-    vehiclesMemo = { op, at: now, body };
-    return json(body, 200, cors);
+  const cached = hit ? await hit.json().catch(() => null) : null;
+  if (cached && now - (cached.at || 0) < VEHICLES_TTL * 1000) {
+    vehiclesMemo = { op, at: cached.at, body: cached };
+    return { body: cached };
   }
   let res;
   try {
@@ -324,15 +333,17 @@ async function vehiclesRoute(url, env, cors) {
       headers: { 'Accept-Encoding': 'gzip' }, signal: AbortSignal.timeout(10000),
     });
   } catch {
-    return json({ error: 'upstream_unreachable' }, 502, cors);
+    vehiclesFailedAt = now;
+    return { error: 'upstream_unreachable' };
   }
-  // Only the status goes back: an error answer may echo the address, key included.
-  if (!res.ok) return json({ error: 'upstream_error', status: res.status }, 502, cors);
+  // Only a code goes back: an error answer may echo the address, key included.
   let body;
   try {
-    body = readVehicles(new Uint8Array(await res.arrayBuffer()));
+    if (!res.ok) throw new Error('status');
+    body = { at: now, ...readVehicles(new Uint8Array(await res.arrayBuffer())) };
   } catch {
-    return json({ error: 'upstream_error' }, 502, cors);
+    vehiclesFailedAt = now;
+    return { error: 'upstream_error' };
   }
   vehiclesMemo = { op, at: now, body };
   if (cache) {
@@ -340,7 +351,7 @@ async function vehiclesRoute(url, env, cors) {
       headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${VEHICLES_TTL}` },
     })).catch(() => {});
   }
-  return json(body, 200, cors);
+  return { body };
 }
 
 export default {

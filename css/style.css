@@ -163,6 +163,7 @@ input::placeholder { color: var(--muted); opacity: 1; }
 .toolbar::-webkit-scrollbar, .chips--changes::-webkit-scrollbar { display: none; }
 .toolbar > *, .chips--changes > * { flex: none; }
 .toolbar { display: flex; flex-wrap: nowrap; gap: 6px; margin: 0 0 8px; }
+.scrolls-more { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
 .btn-icon { width: 18px; height: 18px; margin-right: 6px; vertical-align: -3px; }
 .btn--danger { color: var(--error); border-color: var(--error); }
 .choices { border: 0; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }

@@ -80,19 +80,28 @@ export function alertNow(text) {
 
 // ---------- Keeping the screen on ----------
 let lock = null;
+let pending = null; // a request on its way
 let wanted = false;
 
 export async function keepScreenOn(on) {
   wanted = on;
   try {
     if (on && !lock && navigator.wakeLock) {
-      lock = await navigator.wakeLock.request('screen');
-      lock.addEventListener('release', () => { lock = null; });
-    } else if (!on && lock) {
-      await lock.release();
-      lock = null;
+      if (!pending) {
+        pending = navigator.wakeLock.request('screen').then((l) => {
+          l.addEventListener('release', () => { if (lock === l) lock = null; });
+          lock = l;
+        }).finally(() => { pending = null; });
+      }
+      await pending;
     }
-  } catch { lock = null; }
+    // Turned off while the request was on its way, or now.
+    if (!wanted && lock) {
+      const l = lock;
+      lock = null;
+      await l.release();
+    }
+  } catch { if (!wanted) lock = null; }
   return !!lock;
 }
 
