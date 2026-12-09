@@ -520,7 +520,9 @@ test('worker: departures for a stop from the map by position and name (F-025)', 
   try {
     const res = await worker.fetch(req('/departures?lat=59.8585&lon=17.6390&name=Uppsala%20Stora%20torget%20(Uppsala)'), { TRAFIKLAB_KEY: 'k' });
     assert.equal(res.status, 200);
-    assert.equal((await res.json()).id, '740000005', 'matched by name, not the nearest');
+    const body = await res.json();
+    assert.equal(body.id, '740000005', 'matched by name, not the nearest');
+    assert.equal(body.matched, true);
     assert.equal(calls[1].searchParams.get('id'), '740000005');
     assert.equal((await worker.fetch(req('/departures?lat=999&lon=1'), { TRAFIKLAB_KEY: 'k' })).status, 400);
   } finally {
