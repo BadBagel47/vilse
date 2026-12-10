@@ -70,7 +70,7 @@ function sheetHeights() {
   const homePeek = () => {
     const quick = $('#home-quick'); // (the start view's own constant is set up further down)
     const last = !quick.hidden && quick.offsetHeight ? quick : hint.querySelector('form.search');
-    return sheetHandle.offsetHeight + last.offsetTop + last.offsetHeight + 14;
+    return last.offsetTop + last.offsetHeight + 14; // offsetTop counts from the panel, handle included
   };
   const peek = !hint.hidden ? Math.min(natural, homePeek()) : Math.min(132, natural);
   const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
@@ -80,6 +80,7 @@ function sheetHeights() {
 function setSheet(mode, { animate = true, say = false } = {}) {
   sheet.mode = mode;
   document.documentElement.classList.toggle('sheet-full', mode === 'full');
+  if (mode === 'full' && typeof closeMapMenu === 'function' && !$('#map-menu').hidden) closeMapMenu();
   if (say && mode) announce(`Panelen: ${SHEET_LABEL[mode]} höjd`, { force: true });
   panel.classList.toggle('sheet--anim', animate);
   panel.classList.toggle('sheet--set', !!mode);
@@ -311,13 +312,14 @@ locateBtn.addEventListener('click', () => {
   // Where the compass needs a tap (iPhone), the "show my position" tap starts it (F-059).
   const c = kit.getState().compass;
   if (c && c.needsGesture && c.status === 'off') kit.retryCompass();
-  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), 15));
+  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), STOPS_FROM_ZOOM));
 });
 
 // ---------- Destination ----------
 function setDest(dest, label = '', notice = null) {
   clearPeek();
   state.maxChange = null; // a new place starts with all trips
+  state.walkAll = false;
   if (!getTipsSeen()) setTipsSeen(true); // used the app: the tips have done their job
   if (label) { addRecent({ name: label, lat: dest.lat, lon: dest.lon }); renderHome(); }
   state.dest = dest;
@@ -411,6 +413,7 @@ function clearAll() {
   state.destLabel = '';
   state.when = null;
   state.maxChange = null;
+  state.walkAll = false;
   state.trips = null;
   state.selected = null;
   state.pending = false;
@@ -436,7 +439,6 @@ async function search({ notice = null } = {}) {
   state.selected = null;
   state.drawn = null;
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
-  if (!state.keepWalkAll) state.walkAll = false;
   state.notice = notice;
   clearRoute();
 
@@ -734,8 +736,8 @@ function renderError(err) {
   }
   if (type === 'noTrip' && shortWalk && !state.walkAll) {
     // F-064: no trip with at most 600 m of walking: say so, and offer all trips.
-    return renderMessage({ title, text: 'Det finns ingen resa dit med högst 600 m gång till och från hållplatserna.', retry: false,
-      extra: '<div class="actions"><button class="btn btn--primary" type="button" data-action="walk-all">Visa alla resor</button></div>' });
+    return renderMessage({ title, text: 'Ingen resa hittades med högst 600 m gång till och från hållplatserna.', retry: false,
+      extra: '<div class="actions"><button class="btn btn--primary" type="button" data-action="walk-all">Visa alla resor</button><button class="btn" type="button" data-action="short-walk">Stäng av Mindre gång</button></div>' });
   }
   if (type === 'noTrip' && state.maxChange != null) {
     // The change filter (F-037) found nothing: say so, and offer all trips.
@@ -1681,7 +1683,6 @@ function fullTimeline(t, current) {
 // Thunderforest intends; their terms forbid serving the tiles through a proxy.
 let mapStyle = getMapStyle();
 let tfTiles = null;
-let tfDark = null;
 let tfKey = null;
 let tfFailed = false; // tiles would not load (key, quota): the usual map until chosen again
 let mapNote = '';
@@ -1703,12 +1704,12 @@ async function applyMapStyle() {
       if (content.querySelector('.choices')) renderSettings();
     }
   }
-  const useTf = want && !!tfKey && !tfFailed;
+  // The choice may have changed while the key was on its way: read it again.
+  const useTf = (mapStyle === 'transport' || mapStyle === 'calm') && !!tfKey && !tfFailed;
   const dark = isDark();
   const style = mapStyle === 'transport' ? (dark ? 'transport-dark' : 'transport') : 'mobile-atlas';
   if (useTf && (!tfTiles || tfStyle !== style)) {
     if (tfTiles) map.removeLayer(tfTiles);
-    tfDark = dark;
     tfStyle = style;
     tfTiles = L.tileLayer(`https://tile.thunderforest.com/${style}/{z}/{x}/{y}{r}.png?apikey={k}`, {
       k: tfKey, maxZoom: 19,
@@ -1758,12 +1759,27 @@ mapMenu.addEventListener('click', (e) => {
   setMapStyle(mapStyle);
   mapNote = '';
   tfFailed = false;
-  applyMapStyle();
+  applyMapStyle().then(() => {
+    if (mapNote) announce(mapNote, { force: true });
+    if (content.querySelector('.choices')) renderSettings();
+  });
   closeMapMenu();
   mapBtn.focus();
 });
-mapMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMapMenu(); mapBtn.focus(); } });
-document.addEventListener('pointerdown', (e) => { if (!mapMenu.hidden && !mapMenu.contains(e.target) && e.target !== mapBtn && !mapBtn.contains(e.target)) closeMapMenu(); });
+document.addEventListener('pointerdown', (e) => {
+  if (mapMenu.hidden || mapMenu.contains(e.target) || mapBtn.contains(e.target)) return;
+  closeMapMenu();
+  lastGestureAt = Date.now(); // this tap only closes the menu: no destination from it
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !mapMenu.hidden) { closeMapMenu(); mapBtn.focus(); } });
+mapMenu.addEventListener('focusout', (e) => { if (!mapMenu.contains(e.relatedTarget) && e.relatedTarget !== mapBtn) closeMapMenu(); });
+mapMenu.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const items = [...mapMenu.querySelectorAll('button')];
+  const k = items.indexOf(document.activeElement);
+  items[(k + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+});
 
 // ---------- Buses live (F-020) ----------
 // Beside a trip's details or live view, from 30 min before a UL ride until it ends: the
@@ -2874,15 +2890,14 @@ panel.addEventListener('click', (e) => {
     renderList();
   } else if (action === 'short-walk') {
     // F-064: at most 600 m to and from the stops, so trips with a change come instead.
-    shortWalk = !(shortWalk && !state.walkAll);
+    // Pressed: off. Not pressed because "Visa alla resor" was chosen: off for good too.
+    shortWalk = state.walkAll ? false : !shortWalk;
     state.walkAll = false;
     setShortWalk(shortWalk);
     search();
   } else if (action === 'walk-all') {
-    state.walkAll = true; // this search only: all trips, however far the walk
-    state.keepWalkAll = true;
+    state.walkAll = true; // this destination only: all trips, however far the walk
     search();
-    state.keepWalkAll = false;
   } else if (action === 'walk') {
     walkTimes = !walkTimes;
     setWalkTimes(walkTimes);

@@ -632,15 +632,22 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #panel { touch-action: pan-x pan-y; }
 
 /* F-062: the heading and the choices stay at the top while the list scrolls under them */
-.sticky-top, #content > .head, .live > .head { position: sticky; top: 0; z-index: 3; background: var(--surface); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+.sticky-top, #content > .head, .live > .head { background: var(--surface); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+/* Only where there is room for the list under it (not in landscape or a short screen). */
+@media (min-height: 560px) {
+  .sticky-top, #content > .head, .live > .head { position: sticky; top: 0; z-index: 3; }
+  #sheet-body { scroll-padding-top: 150px; } /* a focused card is not hidden under the block */
+}
 #content > .head, .live > .head { padding-right: 8px; }
 .sticky-top .head { margin-right: -8px; }
-.sticky-top { padding-bottom: 2px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18); }
-.theme-dark .sticky-top { box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .6); }
+@media (min-height: 560px) {
+  .sticky-top { padding-bottom: 2px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18); }
+  .theme-dark .sticky-top { box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .6); }
+}
 
 /* F-066: the map button and its little menu */
 .fab--map { bottom: calc(var(--panel-height, 80px) + 132px); }
-.map-menu { position: absolute; right: 68px; bottom: calc(var(--panel-height, 80px) + 112px); z-index: 950; display: grid; min-width: 13em;
+.map-menu { position: absolute; right: 68px; bottom: calc(var(--panel-height, 80px) + 112px); z-index: 950; display: grid; width: max-content; max-width: calc(100vw - 84px);
   background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); overflow: hidden; }
 .map-menu[hidden] { display: none; }
 .map-menu button { appearance: none; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-align: left; min-height: 48px; padding: 0 16px; }
@@ -650,3 +657,6 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-dark .map-menu button[aria-checked="true"] { color: #5eead4; }
 .map-menu button:active { background: var(--pressed); }
 .sheet-full .map-menu { display: none; }
+
+/* Short screens (landscape): no room for the zoom buttons; pinch zooms */
+@media (max-height: 560px) { .zoom-btns { display: none; } }
