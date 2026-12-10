@@ -11,6 +11,9 @@ Output under data/transit/<operator>/:
                  {"v":1, "l": [{"line": name, "d": [as in shapes/]}]}
   trips/<file>.json   per line: {"v":1, "t": [[trip ids, direction 0], [trip ids, direction 1]]}
                  to find the line of a bus in GTFS Realtime, which gives only the trip (F-020).
+  platforms/<file>.json  per line: {"v":1, "line": name, "s": {station id: [[platform code,
+                 [next station ids], [previous station ids], [headsigns]], ...]}}: the platform
+                 the line uses at each station, by where it goes next, came from or its sign (F-069).
 A station is a GTFS stop with location_type 1 (its platforms are merged into it). Lines are
 those whose trips stop at any of its platforms. Sorted output, so the same data gives the
 same files. Data from Trafiklab GTFS Regional (Samtrafiken), CC0 1.0.
@@ -49,11 +52,16 @@ def main(zpath, out):
         if c:
             platforms.setdefault(parent[s['stop_id']], []).append(c)
     served = {}
+    calls = collections.defaultdict(list)  # trip → [(sequence, stop id, stop headsign)] (F-069)
     for st in rows(z, 'stop_times.txt'):
         route = trip_route.get(st['trip_id'])
         if not route:
             continue
         served.setdefault(parent.get(st['stop_id'], st['stop_id']), set()).add(routes[route])
+        try:
+            calls[st['trip_id']].append((int(st['stop_sequence']), st['stop_id'], (st.get('stop_headsign') or '').strip()))
+        except (KeyError, ValueError):
+            pass
     # One line per short name (the same number can come with different route types).
     kind = {}
     for ls in served.values():
@@ -78,6 +86,7 @@ def main(zpath, out):
     groups = {n: group_of(n, kind[n]) for n in names}
     write_groups(shapes_of, groups, os.path.join(out, 'groups'))
     write_trips(trips, routes, files, os.path.join(out, 'trips'))
+    write_platforms(trips, routes, files, calls, by_id, parent, os.path.join(out, 'platforms'))
     lines = [(n, kind[n], files.get(n, ''), groups[n]) for n in names]
     try:
         days = sorted(r['date'] for r in rows(z, 'calendar_dates.txt'))
@@ -196,6 +205,52 @@ def write_trips(trips, routes, files, out):
     for line, ids in by.items():
         with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:
             json.dump({'v': 1, 't': [sorted(set(ids[0])), sorted(set(ids[1]))]}, f, separators=(',', ':'))
+
+def write_platforms(trips, routes, files, calls, by_id, parent, out):
+    """Where each line stops at a station (F-069): the platform ("B") it uses there, told
+    apart by the next station, the station before and the headsign. Trafiklab's trip search
+    often gives no platform; the app falls back to this. A choice is kept only when at least
+    nine in ten of the line's trips there agree; a station whose platforms have no code is
+    left out."""
+    code = {sid: (s.get('platform_code') or '').strip() for sid, s in by_id.items()}
+    counts = collections.defaultdict(collections.Counter)  # (line, station, kind, key) → codes
+    for t in trips:
+        r = routes.get(t['route_id'])
+        seq = calls.get(t['trip_id'])
+        if not r or r[0] not in files or not seq:
+            continue
+        seq = sorted(seq)
+        head = (t.get('trip_headsign') or '').strip()
+        sts = [parent.get(stop, stop) for _, stop, _ in seq]
+        for i, (_, stop, shead) in enumerate(seq):
+            c = code.get(stop, '')
+            if not c:
+                continue
+            key = (r[0], sts[i])
+            counts[key + ('all', '')][c] += 1
+            if i + 1 < len(sts):
+                counts[key + ('next', sts[i + 1])][c] += 1
+            if i > 0:
+                counts[key + ('prev', sts[i - 1])][c] += 1
+            if shead or head:
+                counts[key + ('head', shead or head)][c] += 1
+    by_line = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: {'next': set(), 'prev': set(), 'head': set()})))
+    for (line, st, kind, key), cs in counts.items():
+        c, n = cs.most_common(1)[0]
+        if n * 10 < sum(cs.values()) * 9:
+            continue
+        row = by_line[line][st][c]
+        if kind != 'all':
+            row[kind].add(key)
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    total = 0
+    for line, sts in sorted(by_line.items()):
+        data = {st: [[c, sorted(r['next']), sorted(r['prev']), sorted(r['head'])] for c, r in sorted(rs.items())] for st, rs in sorted(sts.items())}
+        total += len(data)
+        with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:
+            json.dump({'v': 1, 'line': line, 's': data}, f, ensure_ascii=False, separators=(',', ':'))
+    print(f'platforms: {len(by_line)} lines, {total} line stops with a platform')
 
 if __name__ == '__main__':
     main(sys.argv[1], sys.argv[2])
