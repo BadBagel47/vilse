@@ -5,6 +5,7 @@
 Prioritised for: what the owner sees on the phone (2026-12-10).
 
 - **A** – Sonnet, standard level – B-018: the walking line as thicker round dots (about 6 px) with an edge like the ride lines, in a colour of its own
+- **A** – also B-019: the live view no longer jumps down by itself after a tap in the panel
 - **Q47** – Which colour for walks? Rec: the app's own teal (dark teal on the light map, light teal on the dark), with a white or black edge so it stands out against both maps' paths
 - Parked: F-040 (Q27), F-023, F-012
 
@@ -21,6 +22,7 @@ Prioritised for: what the owner sees on the phone (2026-12-10).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-019 | High | New (owner, 2026-12-10, two phone screenshots of the live view: the panel jumps down by itself to its end; scrolling up helps a few seconds, then it jumps again; not always) | Likely cause, from the code: when the live view is redrawn (timer, GPS) `show({keep})` gives focus back to the button or switch that had it, with `focus()` without `preventScroll`, and the browser scrolls that element into view. It only happens after a tap on something in the panel ("Visa hela resan", the alarm switch), which is why it is not always. Same in every view that is redrawn with focus kept. Fix: `focus({ preventScroll: true })`, and a browser test that scrolls up and checks that a redraw keeps the place |
 | B-018 | Medium | New (owner, 2026-12-10, phone screenshot of the live view on the dark transport map: "Det är väldigt svårt att se de streckade linjen") | The walking part of a route is a thin grey dashed line (4 px, dash 2/8), which drowns among the map's own dashed footpaths, above all on Thunderforest's transport map. Proposal: walks as round dots, thicker, with a dark (light map) or light (dark map) edge like the ride lines, in a colour of their own that no map uses for paths (Q47) |
 
 ## Done
