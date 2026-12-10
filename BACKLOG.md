@@ -5,6 +5,7 @@
 Prioritised for: what the owner sees on the phone (2026-12-10).
 
 - **A** – Sonnet, standard level – B-020: the position dot drawn above the route
+- **A** – also B-021: the line in a trip's details runs from dot to dot
 - Parked: F-040 (Q27), F-023, F-012
 
 ## Features
@@ -20,6 +21,7 @@ Prioritised for: what the owner sees on the phone (2026-12-10).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-021 | Medium | New (owner, 2026-12-10, marked on a screenshot of a trip's details: "Här är den gröna sträckan fel. Är det rättat?") | The coloured line in a trip's details sits too high: each row's line runs from the top of its row to its bottom, but the dot sits 9 px down, so the line starts above its own dot (into the walk above) and stops short of the next dot (a gap). B-016 fixed the sideways offset only. Fix: each row's line from its dot's centre to the next row's dot centre (top 17 px, bottom −17 px), and a browser check that the line meets both dots |
 | B-020 | High | New (owner, 2026-12-10, phone screenshot of the live view on the bus: "Markören är under rutten") | The blue position dot is hidden under the route line: Vilse draws the dot and the accuracy circle in Leaflet's ordinary vector layer, and the trip's route is added after it, so the route lies on top. Vilse's own map drawing, not geo-kit's GPS. Proposal: the dot in a pane of its own above the routes (below the line tags and live buses); the accuracy circle and the cone stay under the route |
 
 ## Done
