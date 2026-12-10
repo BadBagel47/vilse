@@ -15,7 +15,9 @@ None open. "Kör A rek" (F-068, 2026-12-10) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-018 | Medium | New (owner, 2026-12-10, phone screenshot of the live view on the dark transport map: "Det är väldigt svårt att se de streckade linjen") | The walking part of a route is a thin grey dashed line (4 px, dash 2/8), which drowns among the map's own dashed footpaths, above all on Thunderforest's transport map. Proposal: walks as round dots, thicker, with a dark (light map) or light (dark map) edge like the ride lines, in a colour of their own that no map uses for paths (Q47) |
 
 ## Done
 
