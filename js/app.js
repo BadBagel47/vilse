@@ -445,6 +445,11 @@ async function search({ notice = null } = {}) {
   state.drawn = null;
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
   state.planNoted = false;
+  // F-068: only the search made when the saved trip is opened can say it was not found.
+  state.planSearch = !!state.planFresh;
+  state.planFresh = false;
+  // Q45: from where it was saved, unless you are more than a kilometre from there now.
+  if (state.plan) state.originOverride = state.fix && distanceMeters(state.fix, state.plan.from) > PLAN_NEAR_M ? null : state.plan.from;
   state.notice = notice;
   clearRoute();
 
@@ -1023,7 +1028,9 @@ function renderList() {
   // F-068: the saved trip (or, when it was missed or is gone, the next one on its line).
   const planAt = state.plan && !state.plan.missed ? planIndex(state.trips, state.plan) : -1;
   const planNext = state.plan && planAt < 0 ? planNextIndex(state.trips, state.plan) : -1;
-  if (state.plan && !state.plan.missed && planAt < 0 && !state.planNoted) {
+  // Found after all (a later page brought it): take the "not found" notice back.
+  if (planAt >= 0 && state.notice?.startsWith('Din sparade resa (')) state.notice = null;
+  if (state.plan && state.planSearch && !state.plan.missed && planAt < 0 && !state.planNoted) {
     state.planNoted = true;
     const r0 = state.plan.rides[0];
     state.notice = `Din sparade resa (${r0.label} kl. ${r0.time} från ${r0.from}) hittades inte. Den kan vara inställd eller ändrad. Här är andra resor vid samma tid.`;
@@ -1066,7 +1073,7 @@ function renderList() {
     </button>${mapBtn}</li>`;
   }).join('');
   const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Till platsen på kartan';
-  show(`<div class="sticky-top"><div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
+  show(`<div class="sticky-top"><div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">${state.originOverride ? 'Från där resan sparades' : 'Från din position'}</p></div>
       <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
@@ -2658,21 +2665,27 @@ function usePlan(trip) {
   if (missed) {
     state.when = null;
     notice = `Du har missat din sparade resa (${r0.label} kl. ${r0.time}). Här är resor från nu.`;
+  } else if (today && Date.now() > toSwedishDate(swedishNow().date, trip.when.time)) {
+    // Past the time to leave but the bus has not gone: today's trip, from now.
+    state.when = null;
   } else {
     const next = nextOccurrence(trip.when);
     state.when = next && !next.past ? { mode: 'dep', date: next.date, time: next.time } : null;
     if (next?.past) notice = 'Den sparade tiden har passerat. Här är resor från nu.';
   }
+  state.planFresh = true; // the next search is at the plan's own time
   setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, notice, { plan: { ...plan, missed: !!missed }, origin });
 }
 // The trip in a list that is the saved one: same first ride, stop and planned time.
 const plannedStart = (p) => hm(new Date(p.start - (p.late || 0) * 60000));
+const searchDate = () => state.when?.date || swedishNow().date;
 function planIndex(list, plan) {
   if (!plan) return -1;
   const r0 = plan.rides[0];
   return list.findIndex((t) => {
     const p = (t.parts || []).find((q) => q.type === 'ride');
-    return p && p.vehicle?.label === r0.label && p.from?.name === r0.from && plannedStart(p) === r0.time;
+    return p && p.vehicle?.label === r0.label && p.from?.name === r0.from && plannedStart(p) === r0.time
+      && swedishNow(p.start).date === searchDate();
   });
 }
 // The next trip with the saved trip's first line from the same stop.
@@ -2681,7 +2694,9 @@ function planNextIndex(list, plan) {
   const r0 = plan.rides[0];
   return list.findIndex((t) => {
     const p = (t.parts || []).find((q) => q.type === 'ride');
-    return p && p.vehicle?.label === r0.label && p.from?.name === r0.from && p.start > Date.now();
+    // Not earlier than the saved time (searches at a time also show earlier trips).
+    const after = state.when ? Math.max(Date.now(), toSwedishDate(searchDate(), r0.time) || 0) : Date.now();
+    return p && p.vehicle?.label === r0.label && p.from?.name === r0.from && p.start >= after;
   });
 }
 
@@ -2773,6 +2788,7 @@ panel.addEventListener('submit', (e) => {
     editing = null;
     if ((editFrom === 'trips' || editFrom === 'detail') && state.trips) {
       state.notice = stored ? `Sparad som "${trip.name}".` : STORAGE_FAILED;
+      announce(state.notice, { force: true });
       return restore();
     }
     return renderSaved();
@@ -2917,6 +2933,8 @@ panel.addEventListener('click', (e) => {
       state.when = null;
       state.maxChange = null;
       state.shown = state.trips.length;
+      state.plan = null; // the saved trip belonged to the search before (F-068)
+      state.originOverride = null;
       state.offline = true; // no new searches by themselves until the next real one
       state.notice = `Utan nät: sökningen från ${lastWhen(last.at)}. Tiderna kan ha ändrats.`;
       renderList();
@@ -2957,7 +2975,7 @@ panel.addEventListener('click', (e) => {
     // F-068: this very trip: its rides, where it starts (Q45), once or on weekdays (Q46).
     const t = state.trips?.[state.selected];
     if (!t || !state.from) return;
-    const rides = t.parts.filter((p) => p.type === 'ride').map((p) => ({ label: p.vehicle.label, line: p.vehicle.line || '', from: p.from.name, time: plannedStart(p) }));
+    const rides = t.parts.filter((p) => p.type === 'ride').map((p) => ({ label: p.vehicle.label, line: p.vehicle.line || '', from: p.from?.name || '', time: plannedStart(p) }));
     editFrom = 'detail';
     renderEdit({
       id: newId(), name: '', dest: { lat: state.dest.lat, lon: state.dest.lon, label: state.destLabel },
