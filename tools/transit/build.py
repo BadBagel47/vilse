@@ -12,8 +12,9 @@ Output under data/transit/<operator>/:
   trips/<file>.json   per line: {"v":1, "t": [[trip ids, direction 0], [trip ids, direction 1]]}
                  to find the line of a bus in GTFS Realtime, which gives only the trip (F-020).
   platforms/<file>.json  per line: {"v":1, "line": name, "s": {station id: [[platform code,
-                 [next station ids], [previous station ids], [headsigns]], ...]}}: the platform
-                 the line uses at each station, by where it goes next, came from or its sign (F-069).
+                 [next station ids], [previous station ids], [headsigns], 1 when the line uses it
+                 for nine in ten of all its calls there else 0], ...]}}: the platform the line
+                 uses at each station, by where it goes next, came from or its sign (F-069).
 A station is a GTFS stop with location_type 1 (its platforms are merged into it). Lines are
 those whose trips stop at any of its platforms. Sorted output, so the same data gives the
 same files. Data from Trafiklab GTFS Regional (Samtrafiken), CC0 1.0.
@@ -59,9 +60,11 @@ def main(zpath, out):
             continue
         served.setdefault(parent.get(st['stop_id'], st['stop_id']), set()).add(routes[route])
         try:
-            calls[st['trip_id']].append((int(st['stop_sequence']), st['stop_id'], (st.get('stop_headsign') or '').strip()))
+            seq = int(st['stop_sequence'])
         except (KeyError, ValueError):
-            pass
+            continue
+        # Interned: millions of rows share a few thousand stop ids and signs.
+        calls[st['trip_id']].append((seq, sys.intern(st['stop_id']), sys.intern((st.get('stop_headsign') or '').strip())))
     # One line per short name (the same number can come with different route types).
     kind = {}
     for ls in served.values():
@@ -234,19 +237,21 @@ def write_platforms(trips, routes, files, calls, by_id, parent, out):
                 counts[key + ('prev', sts[i - 1])][c] += 1
             if shead or head:
                 counts[key + ('head', shead or head)][c] += 1
-    by_line = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: {'next': set(), 'prev': set(), 'head': set()})))
+    by_line = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: {'next': set(), 'prev': set(), 'head': set(), 'all': 0})))
     for (line, st, kind, key), cs in counts.items():
         c, n = cs.most_common(1)[0]
         if n * 10 < sum(cs.values()) * 9:
             continue
         row = by_line[line][st][c]
-        if kind != 'all':
+        if kind == 'all':
+            row['all'] = 1  # nine in ten of all the line's calls here, either way, use it
+        else:
             row[kind].add(key)
     shutil.rmtree(out, ignore_errors=True)
     os.makedirs(out, exist_ok=True)
     total = 0
     for line, sts in sorted(by_line.items()):
-        data = {st: [[c, sorted(r['next']), sorted(r['prev']), sorted(r['head'])] for c, r in sorted(rs.items())] for st, rs in sorted(sts.items())}
+        data = {st: [[c, sorted(r['next']), sorted(r['prev']), sorted(r['head']), r['all']] for c, r in sorted(rs.items())] for st, rs in sorted(sts.items())}
         total += len(data)
         with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:
             json.dump({'v': 1, 'line': line, 's': data}, f, ensure_ascii=False, separators=(',', ':'))

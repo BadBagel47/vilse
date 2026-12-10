@@ -23,6 +23,7 @@ export function readPlatforms(json) {
       next: new Set(Array.isArray(r[1]) ? r[1].map(String) : []),
       prev: new Set(Array.isArray(r[2]) ? r[2].map(String) : []),
       head: (Array.isArray(r[3]) ? r[3] : []).map(normHead).filter(Boolean),
+      all: r[4] === 1, // the line uses it at nearly all its calls here, whichever way
     }));
     if (list.length) out.set(id, list);
   }
@@ -35,13 +36,16 @@ function normHead(x) {
 }
 // A timetable sign names stops on the way and ends with where the bus goes ("Rosendal
 // Vårdsätra Gottsunda"); Trafiklab's direction names the end stop ("Uppsala Gottsunda torg").
-// Same when one ends with the other, or the sign's last word (four letters or more) is a word
-// of the direction.
+// Same when one ends with the other, or the sign's last word is a word of the direction –
+// a name, not a word many places share ("centrum", "torg").
+const COMMON = new Set(['centrum', 'resecentrum', 'torg', 'torget', 'station', 'stationen', 'centralstation', 'centralstationen',
+  'busstation', 'bussterminal', 'terminal', 'skola', 'skolan', 'sjukhus', 'sjukhuset', 'kyrka', 'kyrkan', 'gata', 'gatan',
+  'vägen', 'väg', 'norra', 'södra', 'östra', 'västra', 'city', 'park', 'depå', 'hållplats', 'läge', 'via']);
 function sameHead(sign, dir) {
   if (!sign || !dir) return false;
   if (sign === dir || sign.endsWith(` ${dir}`) || dir.endsWith(` ${sign}`)) return true;
   const last = sign.split(' ').pop();
-  return last.length >= 4 && dir.split(' ').includes(last);
+  return last.length >= 4 && !COMMON.has(last) && dir.split(' ').includes(last);
 }
 
 /**
@@ -62,22 +66,23 @@ export function stationAt(stations, pt, lineIndex, maxM = 80) {
 }
 
 /**
- * The platform at a station from its rows: by the next station, the station before or the
- * headsign, in that order, the first that names exactly one platform; else the only platform
- * the line uses there; else ''.
+ * The platform at a station from its rows, or '' (nothing is better than a wrong guess).
+ * By the next station, else the station before, else the headsign: the first of these that
+ * is known decides – one platform, or '' when it names none or several (that way has no
+ * platform to trust). Only when none is known: the platform the line uses at all its calls.
  */
 export function platformAt(rows, { next = '', prev = '', head = '' } = {}) {
   if (!Array.isArray(rows) || !rows.length) return '';
   const h = normHead(head);
-  const tests = [
-    next ? (r) => r.next.has(String(next)) : null,
-    prev ? (r) => r.prev.has(String(prev)) : null,
-    h ? (r) => r.head.some((x) => sameHead(x, h)) : null,
-  ].filter(Boolean);
-  for (const test of tests) {
+  const one = (test) => {
     const codes = new Set(rows.filter(test).map((r) => r.code));
-    if (codes.size === 1) return [...codes][0];
+    return codes.size === 1 ? [...codes][0] : '';
+  };
+  if (next) return one((r) => r.next.has(String(next)));
+  if (prev) return one((r) => r.prev.has(String(prev)));
+  if (h) {
+    const byHead = one((r) => r.head.some((x) => sameHead(x, h)));
+    if (byHead || rows.some((r) => r.head.some((x) => sameHead(x, h)))) return byHead;
   }
-  const all = new Set(rows.map((r) => r.code));
-  return all.size === 1 ? [...all][0] : '';
+  return one((r) => r.all);
 }

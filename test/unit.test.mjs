@@ -700,14 +700,20 @@ test('platforms from the timetable (F-069)', () => {
   // As built for line 11 at Slottsbacken: A towards Trädgårdsgatan, B towards Gottsunda.
   const pl = readPlatforms({ v: 1, line: '11', s: {
     S65: [['A', ['S64'], ['S66'], ['Boländerna', 'Centralstationen', 'Fyrislund']], ['B', ['S66'], ['S64'], ['Rosendal Vårdsätra Gottsunda']]],
-    S99: [['C', [], [], []]],
+    S99: [['C', [], [], [], 1]],
+    S50: [['A', ['N1'], ['P1'], ['Gottsunda']]], // the other way had no platform to trust
+    S70: [['A', [], [], ['Stenhagens centrum']], ['B', [], [], ['Gränbystaden']]],
     bad: 'x',
   } });
   assert.equal(pl.has('bad'), false);
   const rows = pl.get('S65');
   assert.equal(platformAt(rows, { next: 'S66' }), 'B');
   assert.equal(platformAt(rows, { prev: 'S66' }), 'A');
-  assert.equal(platformAt(rows, { next: 'nowhere', head: 'Uppsala Gottsunda torg (Uppsala kn)' }), 'B', 'by the sign');
+  assert.equal(platformAt(rows, { head: 'Uppsala Gottsunda torg (Uppsala kn)' }), 'B', 'by the sign');
+  assert.equal(platformAt(rows, { next: 'nowhere', head: 'Uppsala Gottsunda torg' }), '', 'a known next station that names no platform decides');
+  assert.equal(platformAt(pl.get('S50'), { next: 'OTHER', head: 'Uppsala Stenhagen' }), '', 'no guess for the other way');
+  assert.equal(platformAt(pl.get('S50'), {}), '', 'a single row is not "the only platform" unless built so');
+  assert.equal(platformAt(pl.get('S70'), { head: 'Uppsala Gränby centrum' }), '', '"centrum" alone is no match');
   assert.equal(platformAt(rows, { head: 'Uppsala Centralstationen' }), 'A');
   assert.equal(platformAt(rows, { head: 'Uppsala Stenhagen' }), '', 'no match: nothing rather than a guess');
   assert.equal(platformAt(rows, {}), '', 'two platforms and nothing to tell them apart');
