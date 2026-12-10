@@ -15,14 +15,13 @@ None open. "Kör alla, Q41 Q42 rek" (2026-12-10) is done.
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-012 | Low | Cog icon for Settings done 2026-12-10 (owner: "Byt solen som ikon för inställningar"); the saved-trips icon is still open (owner, 2026-12-10: "Knappen sparade resor, och faktiskt sparade resor har samma ikon fast olika funktioner. Det kan upplevas förvirrande") | The start view's chip "Sparade resor" (opens the list) has the same star as the chips for each saved trip (start a search): give "Sparade resor" a list icon, keep the star (or house/briefcase) for the trips themselves |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-012 | Icons: a cog for Settings (was read as a sun), a list for "Sparade resor" (the star, house or briefcase stays on each saved trip) | 2026-12-10, tested in Chromium |
 | B-010 | Live view: the title says what to do ("Gå till Stora torget", "Byt till Buss 8", "Kliv av vid …") and the box when ("6 min", "6 min tills du går", "gå kl. 16:14" beyond an hour, or stops left on board) (Q43); automatic redraws wait while a finger is on the panel or it is still scrolling; heading no longer cut | 2026-12-10, tested in Chromium; not on a phone |
 | B-009 | Headings no longer cut at the top; coordinates are not used as a destination's name ("Till platsen på kartan"); distances from 1 km as "1,1 km"; the leave time beside "Starta resan" and the change chips break between their parts (what to do / the minutes), checked at normal and 200 % text | 2026-12-10, tested in Chromium |
 | F-058 | The recommended trip comes first, then the others in time order (Q41); it is chosen among the trips that suit the search (the next ones from now or the chosen time within an hour; arriving by a time, the last ones that arrive in time), and only when there are at least two to choose from | 2026-12-10, tested in Chromium |
