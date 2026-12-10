@@ -15,7 +15,9 @@ None open. "Kör alla, Q41 Q42 rek" (2026-12-10) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-013 | Medium | New (owner, 2026-12-10, phone screenshot of the departure board for Götgatan: "Layouten ser lite wack ut här") | Departure board: "Res hit" sits alone on a big row, and the direction chips wrap one per row ("Alla" alone, long names), pushing the departures far down; end stops keep ResRobot's municipality tags ("Stenhagenskolan (Uppsala) (Uppsala kn)"). Proposal, as in the sketches: "Res hit" and the direction chips in one row that scrolls sideways (fading edge), chips in the small size, end stops without "(… kn)" and without a repeated "(Uppsala)" in chips and rows |
 
 ## Done
 
