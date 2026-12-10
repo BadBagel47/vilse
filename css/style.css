@@ -605,3 +605,10 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   transition: transform .2s linear; }
 @media (prefers-reduced-motion: reduce) { .me-cone span { transition: none; } }
 .live-big > span { display: block; }
+
+/* B-013: one row each on the departure board, scrolling sideways */
+.chips--row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-bottom: 8px; }
+.chips--row::-webkit-scrollbar { display: none; }
+.chips--row > * { flex: none; }
+.chips--row .chip { font-size: .9375rem; }
+.board-go { min-height: 44px; }

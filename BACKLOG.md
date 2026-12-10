@@ -15,14 +15,13 @@ None open. "Kör alla, Q41 Q42 rek" (2026-12-10) is done.
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-013 | Medium | New (owner, 2026-12-10, phone screenshot of the departure board for Götgatan: "Layouten ser lite wack ut här") | Departure board: "Res hit" sits alone on a big row, and the direction chips wrap one per row ("Alla" alone, long names), pushing the departures far down; end stops keep ResRobot's municipality tags ("Stenhagenskolan (Uppsala) (Uppsala kn)"). Proposal, as in the sketches: "Res hit" and the direction chips in one row that scrolls sideways (fading edge), chips in the small size, end stops without "(… kn)" and without a repeated "(Uppsala)" in chips and rows |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-013 | Departure board tidied: "Res hit" and the direction chips on one row that scrolls sideways, the line chips on a row of their own ("Alla riktningar", "Alla linjer"), end stops without place tags ("mot Stenhagenskolan") | 2026-12-10, tested in Chromium |
 | B-012 | Icons: a cog for Settings (was read as a sun), a list for "Sparade resor" (the star, house or briefcase stays on each saved trip) | 2026-12-10, tested in Chromium |
 | B-010 | Live view: the title says what to do ("Gå till Stora torget", "Byt till Buss 8", "Kliv av vid …") and the box when ("6 min", "6 min tills du går", "gå kl. 16:14" beyond an hour, or stops left on board) (Q43); automatic redraws wait while a finger is on the panel or it is still scrolling; heading no longer cut | 2026-12-10, tested in Chromium; not on a phone |
 | B-009 | Headings no longer cut at the top; coordinates are not used as a destination's name ("Till platsen på kartan"); distances from 1 km as "1,1 km"; the leave time beside "Starta resan" and the change chips break between their parts (what to do / the minutes), checked at normal and 200 % text | 2026-12-10, tested in Chromium |

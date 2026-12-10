@@ -632,7 +632,7 @@ function show(html, { keep = false } = {}) {
   if (focusKey) content.querySelector(focusKey)?.focus();
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
-  for (const row of content.querySelectorAll('.toolbar, .chips--changes')) {
+  for (const row of content.querySelectorAll('.toolbar, .chips--changes, .chips--row')) {
     const fade = () => row.classList.toggle('scrolls-more', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
     fade();
     row.addEventListener('scroll', fade, { passive: true });
@@ -1219,6 +1219,9 @@ function boardVehicle(d) {
 }
 
 const cleanStopName = (n) => String(n || '').replace(/\s*\([^()]*\skn\)\s*$/, '').trim();
+// An end stop without ResRobot's place tags: "Stenhagenskolan (Uppsala) (Uppsala kn)" →
+// "Stenhagenskolan" (B-013); the board's own stop already says where it is.
+const endStopName = (n) => cleanStopName(n).replace(/\s*\([^()]*\)\s*$/, '').trim() || cleanStopName(n);
 const boardKey = (d) => `${d.date} ${d.time}|${d.line}|${d.direction}`;
 
 async function openBoard(stop, from = '') {
@@ -1304,8 +1307,8 @@ function renderBoard() {
     if (!lines.has(v.label)) lines.set(v.label, v);
   }
   const sorted = [...lines.values()].sort((x, y) => (parseInt(x.line, 10) || 9999) - (parseInt(y.line, 10) || 9999) || x.label.localeCompare(y.label, 'sv'));
-  const chips = sorted.length > 1 ? `<div class="chips" role="group" aria-label="Visa linjer">
-      <button class="chip" type="button" data-board-all aria-pressed="${b.filter.size === 0}">Alla</button>
+  const chips = sorted.length > 1 ? `<div class="chips chips--row" role="group" aria-label="Visa linjer">
+      <button class="chip" type="button" data-board-all aria-pressed="${b.filter.size === 0}">Alla linjer</button>
       ${sorted.map((v) => `<button class="chip" type="button" data-board-line="${esc(v.label)}" aria-pressed="${b.filter.has(v.label)}">${badge(v)}</button>`).join('')}
     </div>` : '';
   // F-044: a stop picked on the map has both sides of the street; a chip per direction
@@ -1313,9 +1316,13 @@ function renderBoard() {
   const byLine = b.list.filter((d) => !b.filter.size || b.filter.has(boardVehicle(d).label));
   const dirNames = [...new Set(byLine.map((d) => d.direction).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'sv'));
   for (const x of [...b.dirs]) if (!dirNames.includes(x)) b.dirs.delete(x);
-  const dirChips = dirNames.length > 1 ? `<div class="chips chips--dirs" role="group" aria-label="Visa riktningar">
-      <button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla</button>
-      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">mot ${esc(x)}</button>`).join('')}
+  // B-013: "Res hit" and the directions on one row that scrolls sideways.
+  const canGo = Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon);
+  const goBtn = canGo ? `<button class="btn btn--primary btn--small board-go" type="button" data-action="board-go">${goIcon}Res hit</button>` : '';
+  const dirChips = dirNames.length > 1 || goBtn ? `<div class="chips chips--row chips--dirs" role="group" aria-label="Res hit och riktningar">
+      ${goBtn}
+      ${dirNames.length > 1 ? `<button class="chip" type="button" data-board-dirs-all aria-pressed="${b.dirs.size === 0}">Alla riktningar</button>
+      ${dirNames.map((x) => `<button class="chip" type="button" data-board-dir="${esc(x)}" aria-pressed="${b.dirs.has(x)}">mot ${esc(endStopName(x))}</button>`).join('')}` : ''}
     </div>` : '';
   const now = Date.now();
   const rows = byLine.filter((d) => !b.dirs.size || b.dirs.has(d.direction)).map((d) => {
@@ -1330,7 +1337,7 @@ function renderBoard() {
     return `<li class="dep">
         <span class="dep-time"><b>${esc(real || planned)}</b>${real && real !== planned ? `<s><span class="sr-only">tidtabell </span>${esc(planned)}</s>` : ''}</span>
         <span class="dep-line">${badge(v)}</span>
-        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(d.direction)}` : ''}${extra ? `<span class="dep-sub">${extra}</span>` : ''}</span>
+        <span class="dep-dir">${d.direction ? `<span class="trip-meta">mot </span>${esc(endStopName(d.direction))}` : ''}${extra ? `<span class="dep-sub">${extra}</span>` : ''}</span>
         <span class="dep-in${mins != null && mins <= 0 ? ' dep-in--now' : ''}">${mins == null ? '' : inText(when - now).replace(/^nu$/, 'Nu')}</span>
       </li>`;
   }).join('');
@@ -1338,7 +1345,6 @@ function renderBoard() {
   show(`<div class="board">
       <div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
-      ${Number.isFinite(b.stop.lat) && Number.isFinite(b.stop.lon) ? `<div class="actions"><button class="btn btn--primary btn--small" type="button" data-action="board-go">${goIcon}Res hit</button></div>` : ''}
       ${dirChips}
       ${chips}
       ${b.list.length ? `<ul class="deps">${rows}</ul>` : b.loading ? '' : `<p class="trip-meta">${b.error ? 'Kunde inte hämta avgångarna just nu.' : 'Inga avgångar de närmaste två timmarna.'}</p>`}
