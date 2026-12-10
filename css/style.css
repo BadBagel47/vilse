@@ -597,3 +597,10 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chg-when { font-weight: 500; color: var(--muted); }
 .chg--risky .chg-when { color: inherit; font-weight: 700; }
 .it-row { grid-template-columns: 3.1em 20px minmax(0, 1fr); } /* the time column grows with the text (B-009) */
+
+/* F-059: the direction you face, a soft cone under your position dot */
+.me-cone span { display: block; width: 80px; height: 80px; border-radius: 50%;
+  background: conic-gradient(from -30deg, rgba(37, 99, 235, .45) 0deg, rgba(37, 99, 235, .45) 60deg, transparent 60deg);
+  -webkit-mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 70%); mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 70%);
+  transition: transform .2s linear; }
+@media (prefers-reduced-motion: reduce) { .me-cone span { transition: none; } }

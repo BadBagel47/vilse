@@ -191,7 +191,9 @@ const state = {
 };
 
 // ---------- GPS via geo-kit ----------
-const kit = new GeoKit({ heading: false });
+// F-059 (Q42): the compass on, to show which way you face as a cone on your dot. The map
+// itself is not turned (Leaflet cannot rotate it).
+const kit = new GeoKit({ heading: window.__vilseNoCompass ? false : 'map' }); // the browser test has no compass
 mountGeoKitUI(kit, {
   lang: 'sv',
   noGps: 'warn',
@@ -210,12 +212,16 @@ mountGeoKitUI(kit, {
     requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
     // B-011: calmer words when the position is uncertain.
     barWeak: 'Osäker position (±{accuracy} m). Den blir bättre utomhus.',
+    introCompassMap: 'Kompass, för att visa åt vilket håll du tittar.',
+    continueWithoutCompass: 'Fortsätt utan kompass',
+    barNoCompass: 'Utan kompass.',
     waitingBody: 'Det kan ta upp till en minut. Det går fortare utomhus.',
   },
 });
 
 kit.subscribe(() => {
-  const { location } = kit.getState();
+  const { location, direction } = kit.getState();
+  showHeading(direction);
   state.locStatus = location.status;
   if (location.fix && location.fix !== state.fix) {
     state.fix = location.fix;
@@ -244,6 +250,29 @@ function showMe(fix) {
   if (!state.centered && !state.dest) {
     state.centered = true;
     map.setView(ll, 15);
+  }
+}
+
+// The direction you face, as a soft cone under your dot (F-059); hidden without a heading.
+let meCone = null;
+let coneDeg = null;
+const coneIcon = L.divIcon({ className: 'me-cone', iconSize: [80, 80], iconAnchor: [40, 40], html: '<span></span>' });
+function showHeading(direction) {
+  const deg = direction && Number.isFinite(direction.heading) ? direction.heading : null;
+  if (deg === null || !state.fix) {
+    if (meCone) { meCone.remove(); meCone = null; coneDeg = null; }
+    return;
+  }
+  const ll = [state.fix.lat, state.fix.lon];
+  if (!meCone) {
+    meCone = L.marker(ll, { icon: coneIcon, interactive: false, keyboard: false, zIndexOffset: -100 }).addTo(meLayer);
+  } else {
+    meCone.setLatLng(ll);
+  }
+  if (coneDeg === null || Math.abs(((deg - coneDeg + 540) % 360) - 180) >= 2) {
+    coneDeg = deg;
+    const el = meCone.getElement()?.firstElementChild;
+    if (el) el.style.transform = `rotate(${Math.round(deg)}deg)`;
   }
 }
 

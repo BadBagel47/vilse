@@ -40,7 +40,7 @@ async function newPage() {
     timezoneId: 'Europe/Stockholm',
   });
   const page = await context.newPage();
-  await page.addInitScript(() => { window.__vilseNoRefresh = true; window.__vilseNoTips = !window.__vilseTips; }); // the clock jumps in these tests; tips tested on their own
+  await page.addInitScript(() => { window.__vilseNoRefresh = true; window.__vilseNoTips = !window.__vilseTips; window.__vilseNoCompass = true; }); // the clock jumps in these tests; tips tested on their own
   // The sample trips leave at 14:05 on 8 Dec 2026: start the page's clock before that.
   await page.clock.install({ time: new Date('2026-12-08T13:55:00+01:00') });
   page.on('pageerror', (e) => errors.push(e.message));
