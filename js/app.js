@@ -1,7 +1,7 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
 import { parseResponse, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
-import { KIND_COLORS, DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
+import { DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
 import { icon } from './icons.js';
@@ -9,6 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
+import { readPlatforms, stationAt, platformAt } from './platforms.js';
 import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -525,7 +526,92 @@ async function fetchTrips(context) {
   if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   if (!res.ok && !body.errorCode && !body.error) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
   const tok = (v) => (typeof v === 'string' && v ? v : null);
-  return { trips: parseResponse(body, 100), next: tok(body.scrF), prev: tok(body.scrB), body };
+  const trips = parseResponse(body, 100);
+  const fill = addTracks(trips);
+  // Late (slow network): the trips are shown without; draw them again when it is done.
+  if (!(await withinMs(fill.then(() => true), TRACKS_WAIT_MS))) fill.then(() => tracksLate(trips)).catch(() => {});
+  return { trips, next: tok(body.scrF), prev: tok(body.scrB), body };
+}
+
+// ---------- Platforms from the timetable (F-069) ----------
+// Trafiklab's trip search often gives no platform (UL in Uppsala). UL's own timetable data
+// says which platform each line uses at each stop, by where it goes next or came from; that
+// fills the gaps. The trips wait for it at most TRACKS_WAIT_MS (the files are small and kept).
+const TRACKS_WAIT_MS = 1500;
+const withinMs = (promise, ms) => Promise.race([promise.catch(() => null), new Promise((resolve) => { setTimeout(resolve, ms); })]);
+const platformCache = new Map();
+function loadPlatforms(op, file) {
+  const key = `${op}/${file}`;
+  if (!platformCache.has(key)) {
+    platformCache.set(key, fetch(new URL(`data/transit/${op}/platforms/${file}.json`, document.baseURI))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => (j ? readPlatforms(j) : null))
+      .catch(() => { platformCache.delete(key); return null; }));
+  }
+  return platformCache.get(key);
+}
+// The line in the data: { index, line } or null.
+function dataLine(data, op, name) {
+  const index = data?.lines.findIndex((x) => x.op === op && x.name === name) ?? -1;
+  return index >= 0 && data.lines[index].file ? { index, line: data.lines[index] } : null;
+}
+// All of a list's line files at once, not one after the other.
+const loadAllPlatforms = (dls) => Promise.all([...new Map(dls.filter(Boolean).map((d) => [`${d.line.op}/${d.line.file}`, d])).values()]
+  .map((d) => loadPlatforms(d.line.op, d.line.file)));
+async function addTracks(trips) {
+  const rides = trips.flatMap((t) => (t.parts || []).filter((p) => p.type === 'ride' && p.vehicle?.line
+    && OPERATORS.includes(rideOp(p)) && (!p.from?.track || !p.to?.track)));
+  if (!rides.length) return;
+  const data = await loadTransit();
+  if (!data) return;
+  await loadAllPlatforms(rides.map((p) => dataLine(data, rideOp(p), p.vehicle.line)));
+  for (const p of rides) {
+    const dl = dataLine(data, rideOp(p), p.vehicle.line);
+    if (!dl) continue;
+    const pl = await loadPlatforms(dl.line.op, dl.line.file);
+    if (!pl) continue;
+    const stops = p.stops?.length >= 2 ? p.stops : [p.from, p.to];
+    const at = (pt) => stationAt(data.stations, pt, dl.index)?.id || '';
+    if (p.from && !p.from.track) {
+      const here = at(p.from);
+      if (here) p.from.track = platformAt(pl.get(here), { next: at(stops[1]), head: p.direction });
+    }
+    if (p.to && !p.to.track) {
+      const here = at(p.to);
+      if (here) p.to.track = platformAt(pl.get(here), { prev: at(stops[stops.length - 2]) });
+    }
+  }
+  for (const t of trips) t._changes = null; // the change texts say "samma läge" or not
+}
+// Platforms that came after the trips were shown: show them, if those trips still are.
+function tracksLate(trips) {
+  if (!state.trips || !trips.some((t) => state.trips.includes(t))) return;
+  redrawTrips();
+}
+// A trip already shown keeps the platforms it has when a fresh copy of it (realtime) has none
+// yet: the same ride from the same stop.
+function keepTracks(old, fresh) {
+  (fresh.parts || []).forEach((p, k) => {
+    const o = old.parts?.[k];
+    if (!o || o.type !== p.type || p.type !== 'ride') return;
+    if (p.from && !p.from.track && o.from?.track && o.from.name === p.from.name) p.from.track = o.from.track;
+    if (p.to && !p.to.track && o.to?.track && o.to.name === p.to.name) p.to.track = o.to.track;
+  });
+}
+// The same for a departure board: by the line's direction, at the board's stop.
+async function addBoardTracks(stop, list) {
+  const todo = list.filter((d) => !d.track && d.line && OPERATORS.includes(String(d.operator || '').toLowerCase()));
+  if (!todo.length || !Number.isFinite(stop?.lat)) return;
+  const data = await loadTransit();
+  if (!data) return;
+  await loadAllPlatforms(todo.map((d) => dataLine(data, String(d.operator).toLowerCase(), d.line)));
+  for (const d of todo) {
+    const dl = dataLine(data, String(d.operator).toLowerCase(), d.line);
+    if (!dl) continue;
+    const pl = await loadPlatforms(dl.line.op, dl.line.file);
+    const here = pl && stationAt(data.stations, stop, dl.index, 150)?.id;
+    if (here) d.track = platformAt(pl.get(here), { head: d.direction }) || '';
+  }
 }
 
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
@@ -682,7 +768,9 @@ function show(html, { keep = false } = {}) {
   if (!keep && sheet.mode !== 'full' && !sheet.drag) setSheet('half');
   // Leaving the start view: its half-typed search and late suggestions go (F-048).
   if (homeSearch.value || hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); }
-  if (focusKey) content.querySelector(focusKey)?.focus();
+  // Focus back without scrolling to it (B-019): a redraw while you read further up would
+  // otherwise pull the panel down to the button you last tapped.
+  if (focusKey) content.querySelector(focusKey)?.focus({ preventScroll: true });
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
   armBack();
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
@@ -901,6 +989,7 @@ async function refreshTrips() {
     const f = byKey.get(rideKey(t));
     if (!f) continue;
     const before = JSON.stringify([t.dep, t.arr, (t.parts || []).map((p) => [p.start, p.end, p.from?.track, p.to?.track])]);
+    keepTracks(t, f);
     Object.assign(t, f, { _changes: null });
     if (JSON.stringify([t.dep, t.arr, (t.parts || []).map((p) => [p.start, p.end, p.from?.track, p.to?.track])]) !== before) changed = true;
   }
@@ -908,6 +997,10 @@ async function refreshTrips() {
   const L1 = state.live;
   const lt = state.trips[state.selected];
   if (L1 && lt && L1.missedFor === lt && lt.rides?.[0]?.dep > Date.now() + 60000) { L1.missedFor = null; L1.altsFor = null; L1.alts = null; }
+  redrawTrips();
+}
+// The view of the trips again, in place (realtime or late platforms).
+function redrawTrips() {
   if (state.drawn && listShown()) drawTrip(state.drawn, { fit: false });
   if (content.querySelector('.live')) renderLive({ auto: true });
   else if (content.querySelector('.it') && state.selected != null) renderDetail(state.selected, { keep: true });
@@ -1249,25 +1342,27 @@ function drawTrip(trip, { fit = true } = {}) {
     .then((routes) => { if (token === drawToken) paintTrip(trip, routes); });
 }
 
+const WALK_LIGHT = '#0f766e'; // the app's teal (--accent)
+const WALK_DARK = '#2dd4bf';
 function paintTrip(trip, routes) {
   routeLayer.clearLayers();
   paintedTrip = trip;
   trip.shapes.forEach((s, k) => {
     const pts = routes[k] && routes[k].length >= 2 ? routes[k] : s.points;
     const latlngs = pts.map((p) => [p.lat, p.lon]);
-    const color = s.walk ? (isDark() ? '#9aa3af' : KIND_COLORS.walk) : s.color;
-    const casing = s.walk ? null : L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
-    const line = L.polyline(latlngs, {
-      color,
-      weight: s.walk ? 4 : 6,
-      dashArray: s.walk ? '2 8' : null,
-      lineCap: 'round',
-      interactive: false,
-    }).addTo(routeLayer);
-    if (!s.walk) {
-      for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
-        L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
-      }
+    // B-018: walks as round dots in the app's teal with an edge, so they stand out from the
+    // maps' own dashed footpaths (grey or white); rides as a solid line with an edge.
+    if (s.walk) {
+      const dots = { dashArray: '0.1 13', lineCap: 'round', lineJoin: 'round', interactive: false };
+      L.polyline(latlngs, { ...dots, color: isDark() ? '#0b1215' : '#ffffff', weight: 11, opacity: 0.95 }).addTo(routeLayer);
+      L.polyline(latlngs, { ...dots, color: isDark() ? WALK_DARK : WALK_LIGHT, weight: 7, opacity: 1 }).addTo(routeLayer);
+      return;
+    }
+    const color = s.color;
+    L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
+    L.polyline(latlngs, { color, weight: 6, lineCap: 'round', interactive: false }).addTo(routeLayer);
+    for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
+      L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
     }
   });
   for (const s of trip.shapes) {
@@ -1397,6 +1492,11 @@ async function loadBoard() {
       const seen = new Set(b.list.map(boardKey));
       const fresh = body.departures.filter((d) => !seen.has(boardKey(d)));
       if (!fresh.length) b.more = false;
+      const fill = addBoardTracks(b.stop, fresh);
+      if (!(await withinMs(fill.then(() => true), TRACKS_WAIT_MS))) {
+        fill.then(() => { if (state.board === b && content.querySelector('.board')) renderBoard(); }).catch(() => {});
+      }
+      if (state.board?.request !== id) return;
       b.list = [...b.list, ...fresh];
     }
     b.error = null;

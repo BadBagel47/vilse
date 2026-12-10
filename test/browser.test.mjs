@@ -169,6 +169,9 @@ try {
   // F-017: the trip has a UL bus, so the ticket button shows.
   assert.equal(await page.locator('.btn--ticket').innerText(), 'Köp biljett i UL-appen');
   assert.match(await page.locator('.btn--ticket').getAttribute('href'), /^intent:#Intent;.*package=se\.ul\.app;S\.browser_fallback_url=https%3A%2F%2Fplay\.google\.com/);
+  // B-018: walks as round teal dots with an edge.
+  assert.ok(await page.locator('.leaflet-overlay-pane path[stroke-dasharray="0.1 13"][stroke="#0f766e"]').count() >= 1, 'walk dots');
+  assert.ok(await page.locator('.leaflet-overlay-pane path[stroke-dasharray="0.1 13"][stroke="#ffffff"]').count() >= 1, 'their edge');
   const routePaths = await page.locator('.leaflet-overlay-pane path').count();
   assert.ok(routePaths >= 8, `route drawn (${routePaths} paths)`);
   await page.waitForTimeout(800);
@@ -201,6 +204,22 @@ try {
   assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min tills du går');
   await page.locator('[data-action="live-full"]').click();
   assert.equal(await page.locator('.vt-item').count(), 5);
+  // B-019: a redraw with the tapped button focused keeps the place you scrolled to (on a
+  // shorter screen, where the button is out of sight at the top).
+  await page.setViewportSize({ width: 412, height: 700 });
+  await page.waitForTimeout(300);
+  const jump = await page.evaluate(() => {
+    const body = document.querySelector('#sheet-body');
+    body.scrollTop = 0;
+    const btn = document.querySelector('[data-action="live-full"]');
+    const below = btn.getBoundingClientRect().top > body.getBoundingClientRect().bottom;
+    document.dispatchEvent(new Event('visibilitychange'));
+    return { below, focused: document.activeElement?.dataset.action, top: body.scrollTop };
+  });
+  assert.ok(jump.below, 'the button is below the visible part, so a focus that scrolls would move');
+  assert.equal(jump.focused, 'live-full', 'focus kept');
+  assert.equal(jump.top, 0, 'not scrolled down to the button');
+  await page.setViewportSize({ width: 412, height: 915 });
   await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
   await page.locator('[data-action="live-end"]').first().click();
   await page.locator('.it').waitFor();
@@ -505,6 +524,33 @@ try {
   await page3.screenshot({ path: new URL('./out/14-missed-live.png', import.meta.url).pathname });
   await page3.locator('[data-alt="0"]').click();
   await page3.locator('.live-title').waitFor();
+
+  // F-069: no platform from Trafiklab: it comes from the timetable data (bus 11 at
+  // Slottsbacken towards Gottsunda leaves from B, as UL's app says).
+  const pf = await newPage();
+  const noTrack = JSON.parse(fixture);
+  const leg = noTrack.Trip[0].LegList.Leg[1];
+  const slottsbacken = { lat: 59.855349, lon: 17.631721 };
+  delete leg.Origin.track;
+  Object.assign(leg.Origin, slottsbacken);
+  Object.assign(leg.Stops.Stop[0], slottsbacken);
+  leg.Product[0].num = '11';
+  leg.Product[0].name = 'Länstrafik - Buss 11';
+  leg.name = 'Länstrafik - Buss 11';
+  await pf.route(`${WORKER}/trip**`, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(noTrack) }));
+  let platformAsks = 0;
+  await pf.route('**/data/transit/ul/platforms/*.json', (r) => {
+    platformAsks++;
+    return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ v: 1, line: '11', s: {
+      '9021003700065000': [['A', ['9021003700064000'], ['9021003700066000'], ['Boländerna', 'Centralstationen', 'Fyrislund']], ['B', ['9021003700066000'], ['9021003700064000'], ['Rosendal Vårdsätra Gottsunda']]],
+    } }) });
+  });
+  await start(pf);
+  const bf = await pf.locator('#map').boundingBox();
+  await pf.mouse.click(bf.x + bf.width / 2, bf.y + 80);
+  await pf.locator('.trip').first().waitFor();
+  assert.ok(platformAsks >= 1, 'the platforms file was asked for');
+  assert.match(await pf.locator('.trip').first().innerText(), /från läge B/);
 
   assert.deepEqual(errors, []);
   console.log('browser checks passed');

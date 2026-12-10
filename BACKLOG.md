@@ -2,7 +2,7 @@
 
 ## Proposed runs
 
-None open. "Kör A rek" (F-068, 2026-12-10) is done.
+None open. "Kör alla rek" (B-018, B-019, F-069, 2026-12-10) is done.
 
 ## Features
 
@@ -15,12 +15,16 @@ None open. "Kör A rek" (F-068, 2026-12-10) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-019 | The live view no longer jumps down by itself (owner, 2026-12-10): a redraw gave focus back to the last tapped button ("Visa hela resan", the alarm switch) and the phone scrolled to it; now the focus comes back without scrolling, in every view | 2026-12-10, browser test reproduces the jump (188 px) before the fix and none after; not on the phone |
+| B-018 | The walking part of a trip is round teal dots with an edge (white on the light map, dark on the dark), clear of the maps' own grey and white footpaths (owner, 2026-12-10: "svårt att se de streckade linjen"; Q47 rec) | 2026-12-10, screenshots in Chromium on the light and the darkened map; not on Thunderforest's transport map |
+| F-069 | Platforms ("läge B") from UL's own timetable when Trafiklab's trip search gives none (owner, 2026-12-10: "Vi saknar läget"): the data build writes the platform each line uses at each stop, by next stop, stop before and sign; the app fills the gaps on the trip card, map, details, live view, changes and the departure board. Shown only when the data is sure (nine in ten trips agree); nothing rather than a guess | 2026-12-10, real check: Trafiklab's trip from Slottsbacken + UL's data gives bus 11 läge B, as UL's app; tested in Chromium; reviewed by a second model |
 | B-017 | GPS bar at the top of the map: "Osäker position (±31 m)." kept on one line and "Den blir bättre utomhus." on the next, lines balanced, softer corners when it wraps (Vilse's own styles and text override); suggested to the Geo Kit session for its defaults (owner, 2026-12-10: "Notisen med gps-info har ibland bruten text") | 2026-12-10, checked in Chromium at 360 and 412 px |
 | B-016 | The line in a trip's details sat a little off the dots on the phone (owner, 2026-12-10: "Det gröna strecket ligger något förskjutet"): the time column now has a width in whole pixels (it grows with the text size), so the line and the dots meet exactly | 2026-12-10, measured in Chromium; not on the phone |
 | F-068 | Save a specific trip: "Spara den här resan" in a trip's details keeps its buses (line, stop, planned time), once or on weekdays (Q46); opening it starts where it was saved, or where you stand if more than 1 km away (Q45), finds the same bus again with realtime and starts the list there ("Din sparade resa"); missed (the first bus left less than 3 h ago) → trips from now with "Nästa Buss N"; not found at its time → a notice that it may be cancelled or changed and the next on the line marked; the start chip shows "Jobbet · Buss 3 07:31" | 2026-12-10, tested in Chromium (saved, found again, missed); reviewed by a second model |

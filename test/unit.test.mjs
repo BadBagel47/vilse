@@ -8,6 +8,7 @@ import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
 import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
+import { readPlatforms, stationAt, platformAt } from '../js/platforms.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures, readVehicles } from '../worker/src/index.js';
 
@@ -693,4 +694,37 @@ test('worker: less walking (F-064)', async () => {
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('platforms from the timetable (F-069)', () => {
+  // As built for line 11 at Slottsbacken: A towards Trädgårdsgatan, B towards Gottsunda.
+  const pl = readPlatforms({ v: 1, line: '11', s: {
+    S65: [['A', ['S64'], ['S66'], ['Boländerna', 'Centralstationen', 'Fyrislund']], ['B', ['S66'], ['S64'], ['Rosendal Vårdsätra Gottsunda']]],
+    S99: [['C', [], [], [], 1]],
+    S50: [['A', ['N1'], ['P1'], ['Gottsunda']]], // the other way had no platform to trust
+    S70: [['A', [], [], ['Stenhagens centrum']], ['B', [], [], ['Gränbystaden']]],
+    bad: 'x',
+  } });
+  assert.equal(pl.has('bad'), false);
+  const rows = pl.get('S65');
+  assert.equal(platformAt(rows, { next: 'S66' }), 'B');
+  assert.equal(platformAt(rows, { prev: 'S66' }), 'A');
+  assert.equal(platformAt(rows, { head: 'Uppsala Gottsunda torg (Uppsala kn)' }), 'B', 'by the sign');
+  assert.equal(platformAt(rows, { next: 'nowhere', head: 'Uppsala Gottsunda torg' }), '', 'a known next station that names no platform decides');
+  assert.equal(platformAt(pl.get('S50'), { next: 'OTHER', head: 'Uppsala Stenhagen' }), '', 'no guess for the other way');
+  assert.equal(platformAt(pl.get('S50'), {}), '', 'a single row is not "the only platform" unless built so');
+  assert.equal(platformAt(pl.get('S70'), { head: 'Uppsala Gränby centrum' }), '', '"centrum" alone is no match');
+  assert.equal(platformAt(rows, { head: 'Uppsala Centralstationen' }), 'A');
+  assert.equal(platformAt(rows, { head: 'Uppsala Stenhagen' }), '', 'no match: nothing rather than a guess');
+  assert.equal(platformAt(rows, {}), '', 'two platforms and nothing to tell them apart');
+  assert.equal(platformAt(pl.get('S99'), {}), 'C', 'the only platform');
+  assert.equal(platformAt(undefined, { next: 'S66' }), '');
+  const stations = [
+    { id: 'S65', lat: 59.855349, lon: 17.631721, lines: [3] },
+    { id: 'S64', lat: 59.857053, lon: 17.63567, lines: [3, 4] },
+    { id: 'X', lat: 59.85536, lon: 17.63173, lines: [9] },
+  ];
+  assert.equal(stationAt(stations, { lat: 59.855349, lon: 17.631721 }, 3)?.id, 'S65');
+  assert.equal(stationAt(stations, { lat: 59.855349, lon: 17.631721 }, 4), null, 'only stations the line stops at');
+  assert.equal(stationAt(stations, { lat: 59.9, lon: 17.7 }, 3), null);
 });
