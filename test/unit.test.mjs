@@ -680,3 +680,17 @@ test('change information: unknown walk and a change that is missed (F-056)', () 
   assert.ok(late.risky);
   assert.match(late.text, /hinns inte/);
 });
+
+test('worker: less walking (F-064)', async () => {
+  const realFetch = globalThis.fetch;
+  let called;
+  globalThis.fetch = async (url) => { called = new URL(url); return new Response('{"Trip":[]}', { status: 200 }); };
+  try {
+    await worker.fetch(req(`/trip?${q}&walk=short`), { TRAFIKLAB_KEY: 'k' });
+    assert.equal(called.searchParams.get('originWalk'), '1,0,600,100');
+    assert.equal(called.searchParams.get('destWalk'), '1,0,600,100');
+    assert.equal((await worker.fetch(req(`/trip?${q}&walk=long`), { TRAFIKLAB_KEY: 'k' })).status, 400);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

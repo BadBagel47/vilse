@@ -99,6 +99,13 @@ async function trip(url, env, cors) {
     if (!/^[0-9]$/.test(maxChange)) return json({ error: 'bad_request', param: 'maxChange' }, 400, cors);
     params.set('maxChange', maxChange);
   }
+  // Less walking (F-064): at most 600 m to the first stop and from the last one.
+  const walk = url.searchParams.get('walk');
+  if (walk !== null) {
+    if (walk !== 'short') return json({ error: 'bad_request', param: 'walk' }, 400, cors);
+    params.set('originWalk', '1,0,600,100');
+    params.set('destWalk', '1,0,600,100');
+  }
   const context = url.searchParams.get('context');
   if (context !== null) {
     if (!CONTEXT.test(context)) return json({ error: 'bad_request', param: 'context' }, 400, cors);
