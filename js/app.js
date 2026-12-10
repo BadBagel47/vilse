@@ -412,6 +412,7 @@ function clearAll() {
   hint.hidden = false;
   setSheet(null);
   renderHome();
+  disarmBack();
 }
 
 // ---------- Search ----------
@@ -656,6 +657,7 @@ function show(html, { keep = false } = {}) {
   if (homeSearch.value || hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); }
   if (focusKey) content.querySelector(focusKey)?.focus();
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
+  armBack();
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
   for (const row of content.querySelectorAll('.toolbar, .chips--changes, .chips--row')) {
     const fade = () => row.classList.toggle('scrolls-more', row.scrollLeft + row.clientWidth < row.scrollWidth - 2);
@@ -2056,6 +2058,7 @@ function restore() {
   hint.hidden = false;
   setSheet(null);
   renderHome();
+  disarmBack();
 }
 const backTo = (label = 'Tillbaka') => `<button class="icon-btn" type="button" data-action="restore" aria-label="${esc(label)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
 
@@ -2363,6 +2366,7 @@ function renderSuggest(box, items, pending) {
 }
 
 function onSuggestInput(input) {
+  if (input.id === 'home-search' && input.value.trim().length >= 2) armBack();
   clearTimeout(suggestTimer);
   const q = input.value.trim();
   const box = suggestBoxFor(input);
@@ -2854,3 +2858,29 @@ function renderTips() {
 }
 function startTips() { tipAt = 0; renderTips(); }
 if (!getTipsSeen() && !window.__vilseNoTips) setTimeout(() => { if (!hint.hidden) startTips(); }, 0);
+
+// ---------- The phone's back button (F-061) ----------
+// While a view is open over the start view, one history entry stands for "in Vilse": the
+// back button or gesture then steps back inside the app (like ‹, or × where there is no ‹)
+// instead of leaving it. From the start view, back leaves the app as usual.
+const atStart = () => content.hidden && !hint.classList.contains('hint--typing');
+function armBack() {
+  if (!atStart() && history.state?.vilse !== 1) history.pushState({ vilse: 1 }, '');
+}
+function disarmBack() {
+  // Back at the start by the app's own buttons: take our entry away again.
+  if (history.state?.vilse === 1) history.back();
+}
+function inAppBack() {
+  if (hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); return; }
+  if (content.hidden) return;
+  const step = content.querySelector('[data-action="back"], [data-action="restore"], [data-action="tips-done"], [data-action="live-end"]')
+    || content.querySelector('[data-action="close"]');
+  if (step) step.click();
+  else clearAll();
+}
+window.addEventListener('popstate', () => {
+  if (atStart()) return; // our entry was taken away by disarmBack, or there was none
+  inAppBack();
+  armBack(); // still inside: one more back steps further
+});
