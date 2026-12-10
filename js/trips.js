@@ -172,7 +172,12 @@ export function buildParts(legs) {
       vehicle: walk ? null : vehicle(leg),
       direction: leg.direction || '',
       meters: walk ? walkMeters(leg) : 0,
-      stops: walk ? [] : toArray(leg.Stops?.Stop).map((st) => ({ ...point(st), name: cleanStop(st.name) })).filter((st) => Number.isFinite(st.lat)),
+      // The stops passed, with their time (realtime if given) for the list in the details (F-067).
+      stops: walk ? [] : toArray(leg.Stops?.Stop).map((st) => ({
+        ...point(st),
+        name: cleanStop(st.name),
+        time: hhmm(st.rtDepTime || st.rtArrTime || st.depTime || st.arrTime) || '',
+      })).filter((st) => Number.isFinite(st.lat)),
     };
   }).filter((p) => p.start && p.end);
 }

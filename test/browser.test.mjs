@@ -157,6 +157,12 @@ try {
   assert.deepEqual(await page.locator('.it-n').allInnerTexts(), ['Din position', 'Stora torget, läge B', 'Uppsala Centralstation', 'Uppsala Centralstation', 'Gamla Uppsala station', 'Framme']);
   assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats\n8 min att byta');
   assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01,\s+om 6 min/);
+  // F-067: a ride opens to the stops it passes, with their times.
+  const pass = page.locator('.pass').first();
+  assert.match(await pass.locator('summary').innerText(), /^7 min, \d+ hållplats/);
+  await pass.locator('summary').click();
+  assert.ok((await pass.locator('.pass-list li').count()) >= 1);
+  assert.match(await pass.locator('.pass-list li').first().innerText(), /Kungsgatan/);
   // D-016: line names and the transfer time on the map.
   assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Läge B', 'Byte 8 min']);
   assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);

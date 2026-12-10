@@ -1089,6 +1089,14 @@ const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: 
 const fmtDist = (m) => (m < 1000 ? `${Math.max(10, Math.round((m || 0) / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
 const walkLine = (p) => `Gå ${fmtDist(p.meters || 0)}, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
 
+// F-067: a ride's row "12 min, 5 hållplatser" opens to the stops passed, with their times.
+function passing(p, mins) {
+  const mid = (p.stops || []).slice(1, -1);
+  if (!mid.length) return `<span class="trip-meta">${mins} min</span>`;
+  const label = `${mins} min, ${mid.length} ${mid.length === 1 ? 'hållplats' : 'hållplatser'}`;
+  return `<details class="pass"><summary>${esc(label)}</summary><ol class="pass-list">${mid.map((st) => `<li><span class="tn">${esc(st.time)}</span><span>${esc(st.name)}</span></li>`).join('')}</ol></details>`;
+}
+
 // F-055: the trip as one line from top to bottom: a time per place, the line in the
 // vehicle's colour (dotted where you walk), and each change explained (F-056).
 function itinerary(t) {
@@ -1108,14 +1116,13 @@ function itinerary(t) {
       return;
     }
     const v = p.vehicle;
-    const hpl = Math.max(0, (p.stops?.length || 1) - 1);
     const rideMin = Math.max(1, Math.round((p.end - p.start) / 60000));
     if (!(prev && prev.type === 'ride')) {
       // Boarding where no ride arrived: the place, the line, and its departures.
       row({
         time: p.start,
         name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}<span class="trip-meta">${hpl ? `${hpl} hpl, ` : ''}${rideMin} min</span>${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${passing(p, rideMin)}${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
         line: v.color, dot: v.color,
       });
     }
@@ -1129,12 +1136,11 @@ function itinerary(t) {
     if (change) {
       const n = parts.slice(k + 1).find((q) => q.type === 'ride');
       const nv = n.vehicle;
-      const nh = Math.max(0, (n.stops?.length || 1) - 1);
       const nm = Math.max(1, Math.round((n.end - n.start) / 60000));
       row({
         time: n.start,
         name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}<span class="trip-meta">${nh ? `${nh} hpl, ` : ''}${nm} min</span>${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${passing(n, nm)}${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
         line: nv.color, dot: nv.color, board: true,
       });
     }
