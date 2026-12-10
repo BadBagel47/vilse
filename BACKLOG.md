@@ -2,7 +2,10 @@
 
 ## Proposed runs
 
-None open. "Kör alla rek" (B-018, B-019, F-069, 2026-12-10) is done.
+Prioritised for: what the owner sees on the phone (2026-12-10).
+
+- **A** – Sonnet, standard level – B-020: the position dot drawn above the route
+- Parked: F-040 (Q27), F-023, F-012
 
 ## Features
 
@@ -17,6 +20,7 @@ None open. "Kör alla rek" (B-018, B-019, F-069, 2026-12-10) is done.
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-020 | High | New (owner, 2026-12-10, phone screenshot of the live view on the bus: "Markören är under rutten") | The blue position dot is hidden under the route line: Vilse draws the dot and the accuracy circle in Leaflet's ordinary vector layer, and the trip's route is added after it, so the route lies on top. Vilse's own map drawing, not geo-kit's GPS. Proposal: the dot in a pane of its own above the routes (below the line tags and live buses); the accuracy circle and the cone stay under the route |
 
 ## Done
 
