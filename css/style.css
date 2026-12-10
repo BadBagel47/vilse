@@ -612,3 +612,9 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chips--row > * { flex: none; }
 .chips--row .chip { font-size: .9375rem; }
 .board-go { min-height: 44px; }
+
+/* B-014: trips that just came in above are marked for a moment */
+@keyframes trip-new { from { box-shadow: 0 0 0 3px var(--accent); background: var(--pressed-accent); } to { box-shadow: 0 0 0 0 transparent; } }
+.trip-item--new .trip { animation: trip-new 2.2s ease-out; }
+.theme-dark .trip-item--new .trip { --pressed-accent: #1f3533; }
+@media (prefers-reduced-motion: reduce) { .trip-item--new .trip { animation: none; outline: 2px solid var(--accent); } }

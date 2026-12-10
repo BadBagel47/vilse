@@ -21,6 +21,7 @@ None open.
 
 | ID | Description | Done |
 |---|---|---|
+| B-014 | The trip list is in time order and starts at the recommended trip (or at the one that fits a chosen time, if earlier); the trips before it wait behind "Visa tidigare (N)" and come in above, marked with a short highlight and read out as "N tidigare resor visas överst" (owner, 2026-12-10: earlier trips appeared below the recommended one) | 2026-12-10, tested in Chromium |
 | B-013 | Departure board tidied: "Res hit" and the direction chips on one row that scrolls sideways, the line chips on a row of their own ("Alla riktningar", "Alla linjer"), end stops without place tags ("mot Stenhagenskolan") | 2026-12-10, tested in Chromium |
 | B-012 | Icons: a cog for Settings (was read as a sun), a list for "Sparade resor" (the star, house or briefcase stays on each saved trip) | 2026-12-10, tested in Chromium |
 | B-010 | Live view: the title says what to do ("Gå till Stora torget", "Byt till Buss 8", "Kliv av vid …") and the box when ("6 min", "6 min tills du går", "gå kl. 16:14" beyond an hour, or stops left on board) (Q43); automatic redraws wait while a finger is on the panel or it is still scrolling; heading no longer cut | 2026-12-10, tested in Chromium; not on a phone |
