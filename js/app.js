@@ -269,11 +269,14 @@ kit.subscribe(() => {
   }
 });
 
+// B-020: the dot in a pane of its own above the routes (vector layers sit at 400), below the
+// line tags and live buses (600); the accuracy circle stays under the route.
+map.createPane('me').style.zIndex = 450;
 function showMe(fix) {
   const ll = [fix.lat, fix.lon];
   if (!meDot) {
     meRing = L.circle(ll, { radius: fix.accuracy, color: '#2563eb', weight: 1, opacity: 0.4, fillOpacity: 0.12, interactive: false }).addTo(meLayer);
-    meDot = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false }).addTo(meLayer);
+    meDot = L.circleMarker(ll, { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1, interactive: false, pane: 'me' }).addTo(meLayer);
   } else {
     meDot.setLatLng(ll);
     meRing.setLatLng(ll).setRadius(fix.accuracy);

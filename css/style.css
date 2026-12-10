@@ -455,8 +455,8 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .it-row { display: grid; grid-template-columns: 46px 20px minmax(0, 1fr); column-gap: 10px; }
 .it-t { font-weight: 700; padding-top: 7px; font-size: .9375rem; }
 .it-r { position: relative; }
-.it-r::before { content: ""; position: absolute; left: 8px; width: 4px; top: 0; bottom: 0; border-radius: 2px; background: var(--c, transparent); }
-.it-row:first-child .it-r::before { top: 12px; }
+/* B-021: from this row's dot centre (9 px + half of 16) to the next row's. */
+.it-r::before { content: ""; position: absolute; left: 8px; width: 4px; top: 17px; bottom: -17px; border-radius: 2px; background: var(--c, transparent); }
 .it-r--walk::before { background: repeating-linear-gradient(to bottom, var(--walk) 0 3px, transparent 3px 8px); }
 .it-r--none::before { background: transparent; }
 .it-d { position: absolute; left: 2px; top: 9px; width: 16px; height: 16px; border-radius: 50%; background: var(--surface); border: 4px solid var(--dc, var(--muted)); z-index: 1; }

@@ -2,11 +2,7 @@
 
 ## Proposed runs
 
-Prioritised for: what the owner sees on the phone (2026-12-10). Owner: "Kör a" 2026-12-10, running.
-
-- **A** – Sonnet, standard level – B-020: the position dot drawn above the route
-- **A** – also B-021: the line in a trip's details runs from dot to dot
-- Parked: F-040 (Q27), F-023, F-012
+None open. "Kör a" (B-020, B-021, 2026-12-10) is done.
 
 ## Features
 
@@ -19,15 +15,14 @@ Prioritised for: what the owner sees on the phone (2026-12-10). Owner: "Kör a" 
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-021 | Medium | Pågår 2026-12-10 (claude/fervent-gates-dnpg3s); new (owner, 2026-12-10, marked on a screenshot of a trip's details: "Här är den gröna sträckan fel. Är det rättat?") | The coloured line in a trip's details sits too high: each row's line runs from the top of its row to its bottom, but the dot sits 9 px down, so the line starts above its own dot (into the walk above) and stops short of the next dot (a gap). B-016 fixed the sideways offset only. Fix: each row's line from its dot's centre to the next row's dot centre (top 17 px, bottom −17 px), and a browser check that the line meets both dots |
-| B-020 | High | Pågår 2026-12-10 (claude/fervent-gates-dnpg3s); new (owner, 2026-12-10, phone screenshot of the live view on the bus: "Markören är under rutten") | The blue position dot is hidden under the route line: Vilse draws the dot and the accuracy circle in Leaflet's ordinary vector layer, and the trip's route is added after it, so the route lies on top. Vilse's own map drawing, not geo-kit's GPS. Proposal: the dot in a pane of its own above the routes (below the line tags and live buses); the accuracy circle and the cone stay under the route |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-021 | The coloured line in a trip's details runs from dot to dot (owner, 2026-12-10, marked on a screenshot: "Här är den gröna sträckan fel"): it started above its own dot and stopped short of the next; B-016 had fixed only the sideways offset | 2026-12-10, measured in Chromium (line ends within 1 px of the dot centres); not on the phone |
+| B-020 | The blue position dot lies above the trip's route, in a map layer of its own (owner, 2026-12-10: "Markören är under rutten"); the accuracy circle and the direction cone stay under the route, line tags and live buses above the dot | 2026-12-10, tested in Chromium; not on the phone |
 | B-019 | The live view no longer jumps down by itself (owner, 2026-12-10): a redraw gave focus back to the last tapped button ("Visa hela resan", the alarm switch) and the phone scrolled to it; now the focus comes back without scrolling, in every view | 2026-12-10, browser test reproduces the jump (188 px) before the fix and none after; not on the phone |
 | B-018 | The walking part of a trip is round teal dots with an edge (white on the light map, dark on the dark), clear of the maps' own grey and white footpaths (owner, 2026-12-10: "svårt att se de streckade linjen"; Q47 rec) | 2026-12-10, screenshots in Chromium on the light and the darkened map; not on Thunderforest's transport map |
 | F-069 | Platforms ("läge B") from UL's own timetable when Trafiklab's trip search gives none (owner, 2026-12-10: "Vi saknar läget"): the data build writes the platform each line uses at each stop, by next stop, stop before and sign; the app fills the gaps on the trip card, map, details, live view, changes and the departure board. Shown only when the data is sure (nine in ten trips agree); nothing rather than a guess | 2026-12-10, real check: Trafiklab's trip from Slottsbacken + UL's data gives bus 11 läge B, as UL's app; tested in Chromium; reviewed by a second model |
