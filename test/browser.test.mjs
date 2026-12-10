@@ -140,6 +140,15 @@ try {
   assert.equal(await page.locator('select[name="changes"]').inputValue(), '0');
   await page.locator('select[name="changes"]').selectOption('');
   await page.locator('.trip').first().waitFor();
+  // F-064: "Mindre gång" asks for at most 600 m of walking, and is kept on the phone.
+  await page.locator('[data-action="short-walk"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(tripUrl37, /walk=short/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.shortwalk')), '1');
+  await page.locator('[data-action="short-walk"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.doesNotMatch(tripUrl37, /walk=short/);
+  await page.locator('.trip').first().waitFor();
   page.off('request', watch37);
 
   await page.locator('.trip').first().click();
@@ -395,6 +404,16 @@ try {
   await gz.locator('#zoom-out').click();
   await gz.waitForTimeout(400);
   assert.ok((await gz.evaluate(() => window.__vilseZoom())) < z3, 'zoom out button');
+  // F-066: the map button switches maps at once.
+  const tfUrls = [];
+  await gz.route(`${WORKER}/mapkey`, (r) => r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"thunderforest":"abcdef0123456789abcdef0123456789"}' }));
+  await gz.route('https://tile.thunderforest.com/**', (r) => { tfUrls.push(r.request().url()); r.fulfill({ status: 204 }); });
+  await gz.locator('#map-style').click();
+  await gz.locator('[data-map-style="calm"]').click();
+  await gz.waitForTimeout(800);
+  assert.ok(tfUrls.some((u) => u.includes('/mobile-atlas/')), 'calm map tiles asked for');
+  assert.equal(await gz.evaluate(() => localStorage.getItem('vilse.map')), 'calm');
+  assert.ok(await gz.locator('#map-menu').isHidden(), 'menu closes after a choice');
 
   // F-061: the phone's back button steps back inside Vilse: details → trips → start.
   const pb = await newPage();

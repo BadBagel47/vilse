@@ -126,7 +126,8 @@ export function setAlertOn(on) {
 /** The map (F-019): 'osm' (default) or 'transport' (Thunderforest Transport). */
 export function getMapStyle() {
   try {
-    return window.localStorage.getItem(PREFIX + 'map') === 'transport' ? 'transport' : 'osm';
+    const v = window.localStorage.getItem(PREFIX + 'map');
+    return v === 'transport' || v === 'calm' ? v : 'osm';
   } catch {
     return 'osm';
   }
@@ -134,7 +135,7 @@ export function getMapStyle() {
 
 export function setMapStyle(style) {
   try {
-    if (style === 'transport') window.localStorage.setItem(PREFIX + 'map', 'transport');
+    if (style === 'transport' || style === 'calm') window.localStorage.setItem(PREFIX + 'map', style);
     else window.localStorage.removeItem(PREFIX + 'map');
     return true;
   } catch {
@@ -203,6 +204,21 @@ export function setTipsSeen(seen) {
   try {
     if (seen) window.localStorage.setItem(PREFIX + 'tips', '1');
     else window.localStorage.removeItem(PREFIX + 'tips');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** "Mindre gång" (F-064): at most 600 m to and from the stops; kept on the phone. */
+export function getShortWalk() {
+  try { return window.localStorage.getItem(PREFIX + 'shortwalk') === '1'; } catch { return false; }
+}
+
+export function setShortWalk(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'shortwalk', '1');
+    else window.localStorage.removeItem(PREFIX + 'shortwalk');
     return true;
   } catch {
     return false;

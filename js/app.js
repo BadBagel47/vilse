@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -66,7 +66,13 @@ function sheetHeights() {
   // The view's own height (not the body's, which is never smaller than the panel).
   const pad = parseFloat(getComputedStyle(sheetBody).paddingBottom) || 0;
   const natural = sheetHandle.offsetHeight + (hint.hidden ? content : hint).offsetHeight + pad;
-  const peek = Math.min(132, natural);
+  // F-065 (Q44): the start view starts small: the search field and the chips, more map.
+  const homePeek = () => {
+    const quick = $('#home-quick'); // (the start view's own constant is set up further down)
+    const last = !quick.hidden && quick.offsetHeight ? quick : hint.querySelector('form.search');
+    return last.offsetTop + last.offsetHeight + 14; // offsetTop counts from the panel, handle included
+  };
+  const peek = !hint.hidden ? Math.min(natural, homePeek()) : Math.min(132, natural);
   const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
   const full = Math.max(half, Math.round(vh * 0.9));
   return { peek, half, full };
@@ -74,6 +80,7 @@ function sheetHeights() {
 function setSheet(mode, { animate = true, say = false } = {}) {
   sheet.mode = mode;
   document.documentElement.classList.toggle('sheet-full', mode === 'full');
+  if (mode === 'full' && typeof closeMapMenu === 'function' && !$('#map-menu').hidden) closeMapMenu();
   if (say && mode) announce(`Panelen: ${SHEET_LABEL[mode]} höjd`, { force: true });
   panel.classList.toggle('sheet--anim', animate);
   panel.classList.toggle('sheet--set', !!mode);
@@ -88,7 +95,9 @@ new ResizeObserver(() => {
 }).observe(content);
 // (the start view fits its content by itself; in 'half' it is refitted the same way)
 new ResizeObserver(() => {
-  if (sheet.mode === 'half' && !sheet.drag && !hint.hidden) panel.style.height = `${sheetHeights().half}px`;
+  if (sheet.drag || hint.hidden) return;
+  if (sheet.mode === 'half') panel.style.height = `${sheetHeights().half}px`;
+  if (sheet.mode === 'peek') panel.style.height = `${sheetHeights().peek}px`;
 }).observe(hint);
 window.addEventListener('resize', () => { if (sheet.mode && !sheet.drag) setSheet(sheet.mode, { animate: false }); });
 
@@ -146,7 +155,7 @@ sheetGrip.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowUp') { e.preventDefault(); setSheet(order[Math.min(2, i + 1)], { say: true }); }
   if (e.key === 'ArrowDown') { e.preventDefault(); setSheet(order[Math.max(0, i - 1)], { say: true }); }
 });
-setSheet(null, { animate: false });
+setSheet('peek', { animate: false });
 
 // The phone's keyboard covers the bottom of the page: while it is up, the app fits above it,
 // so the search field and its suggestions stay visible (F-048).
@@ -303,13 +312,14 @@ locateBtn.addEventListener('click', () => {
   // Where the compass needs a tap (iPhone), the "show my position" tap starts it (F-059).
   const c = kit.getState().compass;
   if (c && c.needsGesture && c.status === 'off') kit.retryCompass();
-  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), 15));
+  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), STOPS_FROM_ZOOM));
 });
 
 // ---------- Destination ----------
 function setDest(dest, label = '', notice = null) {
   clearPeek();
   state.maxChange = null; // a new place starts with all trips
+  state.walkAll = false;
   if (!getTipsSeen()) setTipsSeen(true); // used the app: the tips have done their job
   if (label) { addRecent({ name: label, lat: dest.lat, lon: dest.lon }); renderHome(); }
   state.dest = dest;
@@ -403,6 +413,7 @@ function clearAll() {
   state.destLabel = '';
   state.when = null;
   state.maxChange = null;
+  state.walkAll = false;
   state.trips = null;
   state.selected = null;
   state.pending = false;
@@ -413,7 +424,7 @@ function clearAll() {
   content.hidden = true;
   content.innerHTML = '';
   hint.hidden = false;
-  setSheet(null);
+  setSheet('peek');
   renderHome();
   disarmBack();
 }
@@ -490,6 +501,7 @@ function tripUrl(context, from = state.from) {
     if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
   }
   if (state.maxChange != null) url.searchParams.set('maxChange', String(state.maxChange));
+  if (shortWalk && !state.walkAll) url.searchParams.set('walk', 'short');
   if (context) url.searchParams.set('context', context);
   return url;
 }
@@ -722,6 +734,11 @@ function renderError(err) {
     return renderMessage({ error: true, title, text, retry: true,
       extra: `<div class="actions"><button class="btn" type="button" data-action="last-search">Visa senaste sökningen (${esc(lastWhen(last.at))})</button></div>` });
   }
+  if (type === 'noTrip' && shortWalk && !state.walkAll) {
+    // F-064: no trip with at most 600 m of walking: say so, and offer all trips.
+    return renderMessage({ title, text: 'Ingen resa hittades med högst 600 m gång till och från hållplatserna.', retry: false,
+      extra: '<div class="actions"><button class="btn btn--primary" type="button" data-action="walk-all">Visa alla resor</button><button class="btn" type="button" data-action="short-walk">Stäng av Mindre gång</button></div>' });
+  }
   if (type === 'noTrip' && state.maxChange != null) {
     // The change filter (F-037) found nothing: say so, and offer all trips.
     return renderMessage({ title, text: state.maxChange === 0 ? 'Det finns ingen resa utan byten dit just nu.' : 'Det finns ingen resa med högst ett byte dit just nu.', retry: false,
@@ -757,6 +774,7 @@ function badge(v) {
 // D-034: the times under the bar, when each ride leaves and arrives. Where two would
 // collide, the departure wins.
 let showTimes = getShowTimes();
+let shortWalk = getShortWalk();
 function ticks(parts) {
   let acc = 0;
   const cand = [];
@@ -947,6 +965,7 @@ const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 b
 // F-058: chosen among the trips that suit the search: the next ones from now or from the
 // chosen time, or the last ones that arrive in time; trips far too early do not count.
 const REC_POOL = 4;
+const walkMinutes = (t) => (t.parts || []).filter((p) => p.type === 'walk').reduce((m, p) => m + Math.max(0, (p.end - p.start) / 60000), 0);
 const arrModePool = () => state.when?.mode === 'arr';
 function recommendedIndex(list) {
   const idx = list.map((t, i) => i).filter((i) => list[i].vehicles.length);
@@ -963,15 +982,18 @@ function recommendedIndex(list) {
   const WINDOW = 3600000;
   pool = arrModePool() ? pool.filter((i) => shownTimes(list[pool[pool.length - 1]]).arr - shownTimes(list[i]).arr <= WINDOW)
     : pool.filter((i) => shownTimes(list[i]).dep - shownTimes(list[pool[0]]).dep <= WINDOW);
-  const fastest = Math.min(...pool.map((i) => list[i].minutes ?? Infinity));
+  // F-064: walking beyond five minutes counts double, so a long walk weighs against a trip.
+  const cost = (t) => (t.minutes ?? Infinity) + Math.max(0, walkMinutes(t) - 5);
+  const fastest = Math.min(...pool.map((i) => cost(list[i])));
   const arrMode = state.when?.mode === 'arr';
   let best = -1;
   for (const i of pool) {
     const t = list[i];
-    if ((t.minutes ?? Infinity) > fastest + 5) continue;
+    if (cost(t) > fastest + 5) continue;
     const b = list[best];
-    // Fewest changes; then, arriving by a time, the latest start; else the earliest arrival.
-    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && (arrMode ? t.dep > b.dep : t.arr < b.arr))) best = i;
+    // Fewest changes; then less walking; then, arriving by a time, the latest start; else the earliest arrival.
+    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && (walkMinutes(t) < walkMinutes(b) - 2
+      || (Math.abs(walkMinutes(t) - walkMinutes(b)) <= 2 && (arrMode ? t.dep > b.dep : t.arr < b.arr))))) best = i;
   }
   return best;
 }
@@ -1022,7 +1044,7 @@ function renderList() {
     </button>${mapBtn}</li>`;
   }).join('');
   const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Till platsen på kartan';
-  show(`<div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
+  show(`<div class="sticky-top"><div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
       <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
@@ -1031,8 +1053,9 @@ function renderList() {
       <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
         ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
       </select>${downIcon}</label>
-      <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Med gångtid</button>
-    </div>
+      <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
+      <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
+    </div></div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
     <ul class="trips">${items}</ul>
@@ -1397,10 +1420,10 @@ function renderBoard() {
   }).join('');
   const keep = !!content.querySelector('.board');
   show(`<div class="board">
-      <div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
+      <div class="sticky-top"><div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
       ${dirChips}
-      ${chips}
+      ${chips}</div>
       ${b.list.length ? `<ul class="deps">${rows}</ul>` : b.loading ? '' : `<p class="trip-meta">${b.error ? 'Kunde inte hämta avgångarna just nu.' : 'Inga avgångar de närmaste två timmarna.'}</p>`}
       ${b.loading ? '<div class="status"><span class="spinner" aria-hidden="true"></span><p>Hämtar avgångar…</p></div>' : ''}
       ${b.error && b.list.length ? '<p class="trip-meta">Kunde inte hämta fler just nu.</p>' : ''}
@@ -1660,12 +1683,16 @@ function fullTimeline(t, current) {
 // Thunderforest intends; their terms forbid serving the tiles through a proxy.
 let mapStyle = getMapStyle();
 let tfTiles = null;
-let tfDark = null;
 let tfKey = null;
 let tfFailed = false; // tiles would not load (key, quota): the usual map until chosen again
 let mapNote = '';
+// F-066: three maps: OpenStreetMap ("Vanlig"), Thunderforest Mobile Atlas ("Lugn", fewer
+// details, darkened in the browser in dark mode like OpenStreetMap) and Thunderforest
+// Transport ("Kollektivtrafik", its own dark style). Same Thunderforest key and terms.
+const MAP_NAMES = { osm: 'Vanlig karta', calm: 'Lugn karta', transport: 'Kollektivtrafikkarta' };
+let tfStyle = null;
 async function applyMapStyle() {
-  const want = mapStyle === 'transport';
+  const want = mapStyle === 'transport' || mapStyle === 'calm';
   if (want && !tfKey) {
     try {
       const res = await fetch(`${WORKER_URL}/mapkey`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -1673,16 +1700,18 @@ async function applyMapStyle() {
       if (typeof body?.thunderforest === 'string') tfKey = body.thunderforest;
     } catch { /* below */ }
     if (!tfKey) {
-      mapNote = 'Kollektivtrafikkartan gick inte att hämta just nu. Vanlig karta visas.';
+      mapNote = `${MAP_NAMES[mapStyle]} gick inte att hämta just nu. Vanlig karta visas.`;
       if (content.querySelector('.choices')) renderSettings();
     }
   }
-  const useTf = want && !!tfKey && !tfFailed && mapStyle === 'transport';
+  // The choice may have changed while the key was on its way: read it again.
+  const useTf = (mapStyle === 'transport' || mapStyle === 'calm') && !!tfKey && !tfFailed;
   const dark = isDark();
-  if (useTf && (!tfTiles || tfDark !== dark)) {
+  const style = mapStyle === 'transport' ? (dark ? 'transport-dark' : 'transport') : 'mobile-atlas';
+  if (useTf && (!tfTiles || tfStyle !== style)) {
     if (tfTiles) map.removeLayer(tfTiles);
-    tfDark = dark;
-    tfTiles = L.tileLayer(`https://tile.thunderforest.com/${dark ? 'transport-dark' : 'transport'}/{z}/{x}/{y}{r}.png?apikey={k}`, {
+    tfStyle = style;
+    tfTiles = L.tileLayer(`https://tile.thunderforest.com/${style}/{z}/{x}/{y}{r}.png?apikey={k}`, {
       k: tfKey, maxZoom: 19,
       attribution: 'Karta &copy; <a href="https://www.thunderforest.com/">Thunderforest</a>, data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
@@ -1691,7 +1720,7 @@ async function applyMapStyle() {
     tfTiles.on('tileload', () => { loaded++; }).on('tileerror', () => {
       if (++failed < 4 || loaded || tfFailed) return;
       tfFailed = true;
-      mapNote = 'Kollektivtrafikkartan gick inte att visa just nu. Vanlig karta visas.';
+      mapNote = `${MAP_NAMES[mapStyle]} gick inte att visa just nu. Vanlig karta visas.`;
       applyMapStyle();
       if (content.querySelector('.choices')) renderSettings();
     });
@@ -1704,9 +1733,53 @@ async function applyMapStyle() {
     if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
     if (tfTiles && map.hasLayer(tfTiles)) map.removeLayer(tfTiles);
   }
-  document.documentElement.classList.toggle('map-tf', useTf);
+  // Only the transport map has its own dark style; the others are darkened in the browser.
+  document.documentElement.classList.toggle('map-tf', useTf && mapStyle === 'transport');
+  renderMapMenu();
 }
-if (mapStyle === 'transport') applyMapStyle();
+if (mapStyle !== 'osm') applyMapStyle();
+
+// The map button (F-066): the three maps one tap away.
+const mapBtn = $('#map-style');
+const mapMenu = $('#map-menu');
+function renderMapMenu() {
+  mapMenu.innerHTML = Object.entries(MAP_NAMES).map(([k, name]) => `<button type="button" role="menuitemradio" aria-checked="${mapStyle === k}" data-map-style="${k}">${esc(name)}</button>`).join('');
+}
+function closeMapMenu() { mapMenu.hidden = true; mapBtn.setAttribute('aria-expanded', 'false'); }
+mapBtn.addEventListener('click', () => {
+  renderMapMenu();
+  mapMenu.hidden = !mapMenu.hidden;
+  mapBtn.setAttribute('aria-expanded', String(!mapMenu.hidden));
+  if (!mapMenu.hidden) mapMenu.querySelector('[aria-checked="true"]')?.focus();
+});
+mapMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-map-style]');
+  if (!b) return;
+  mapStyle = b.dataset.mapStyle;
+  setMapStyle(mapStyle);
+  mapNote = '';
+  tfFailed = false;
+  applyMapStyle().then(() => {
+    if (mapNote) announce(mapNote, { force: true });
+    if (content.querySelector('.choices')) renderSettings();
+  });
+  closeMapMenu();
+  mapBtn.focus();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (mapMenu.hidden || mapMenu.contains(e.target) || mapBtn.contains(e.target)) return;
+  closeMapMenu();
+  lastGestureAt = Date.now(); // this tap only closes the menu: no destination from it
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !mapMenu.hidden) { closeMapMenu(); mapBtn.focus(); } });
+mapMenu.addEventListener('focusout', (e) => { if (!mapMenu.contains(e.relatedTarget) && e.relatedTarget !== mapBtn) closeMapMenu(); });
+mapMenu.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const items = [...mapMenu.querySelectorAll('button')];
+  const k = items.indexOf(document.activeElement);
+  items[(k + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+});
 
 // ---------- Buses live (F-020) ----------
 // Beside a trip's details or live view, from 30 min before a UL ride until it ends: the
@@ -1952,6 +2025,8 @@ function stopNear(pt) {
   return best?.st || null;
 }
 
+// Q44: fewer dots at the start: all stops show from this zoom (chosen lines from 10).
+const STOPS_FROM_ZOOM = 16;
 function drawStops() {
   stopsLayer.clearLayers();
   stopsShown = [];
@@ -1964,7 +2039,7 @@ function drawStops() {
     : filtered ? `Hållplatser på kartan: ${stopChoice.lines.length} ${stopChoice.lines.length === 1 ? 'linje' : 'linjer'} vald` : 'Hållplatser på kartan');
   if (!stopChoice.show || !transit) return;
   const z = map.getZoom();
-  if (z < (filtered ? 10 : 13)) return;
+  if (z < (filtered ? 10 : STOPS_FROM_ZOOM)) return;
   const view = map.getBounds().pad(0.15);
   const shown = filterStations(transit.stations, chosenIndexes()).filter((x) => view.contains([x.lat, x.lon]));
   const cell = z >= 16 ? 0 : z >= 15 ? 26 : 48;
@@ -2000,7 +2075,7 @@ function refreshStops() {
   clearTimeout(stopsTimer);
   stopsTimer = setTimeout(() => {
     const z = map.getZoom();
-    if (!stopChoice.show || z < (stopChoice.lines.length ? 10 : 13)) return drawStops();
+    if (!stopChoice.show || z < (stopChoice.lines.length ? 10 : STOPS_FROM_ZOOM)) return drawStops();
     loadTransit().then(drawStops);
   }, 120);
 }
@@ -2059,7 +2134,7 @@ function restore() {
   content.hidden = true;
   content.innerHTML = '';
   hint.hidden = false;
-  setSheet(null);
+  setSheet('peek');
   renderHome();
   disarmBack();
 }
@@ -2074,9 +2149,10 @@ function renderSettings() {
     </fieldset>
     <fieldset class="choices"><legend>Karta</legend>
       <label class="choice"><input type="radio" name="mapstyle" value="osm"${mapStyle === 'osm' ? ' checked' : ''}> Vanlig karta</label>
+      <label class="choice"><input type="radio" name="mapstyle" value="calm"${mapStyle === 'calm' ? ' checked' : ''}> Lugn karta</label>
       <label class="choice"><input type="radio" name="mapstyle" value="transport"${mapStyle === 'transport' ? ' checked' : ''}> Kollektivtrafikkarta</label>
     </fieldset>
-    <p class="trip-meta">Kollektivtrafikkartan visar linjer och hållplatser och kommer från Thunderforest, som då ser din IP-adress.</p>
+    <p class="trip-meta">Den lugna kartan har färre detaljer. Kollektivtrafikkartan visar linjer och hållplatser. Båda kommer från Thunderforest, som då ser din IP-adress. Kartan går också att byta med kartknappen.</p>
     ${mapNote ? `<p class="trip-meta" role="status">${esc(mapNote)}</p>` : ''}
     <fieldset class="choices"><legend>Under resan</legend>
       <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
@@ -2393,7 +2469,7 @@ function closeSuggest(input) {
   suggestSeq++;
   clearTimeout(suggestTimer);
   if (input) suggestBoxFor(input).innerHTML = '';
-  if (hint.classList.contains('hint--typing') && !hint.hidden) setSheet(null);
+  if (hint.classList.contains('hint--typing') && !hint.hidden) setSheet('peek');
   hint.classList.remove('hint--typing');
 }
 
@@ -2570,7 +2646,7 @@ panel.addEventListener('change', (e) => {
     if (mapStyle === 'transport') applyMapStyle();
   }
   if (e.target.name === 'mapstyle') {
-    mapStyle = e.target.value === 'transport' ? 'transport' : 'osm';
+    mapStyle = ['transport', 'calm'].includes(e.target.value) ? e.target.value : 'osm';
     setMapStyle(mapStyle);
     mapNote = '';
     tfFailed = false;
@@ -2812,6 +2888,16 @@ panel.addEventListener('click', (e) => {
     showTimes = !showTimes;
     setShowTimes(showTimes);
     renderList();
+  } else if (action === 'short-walk') {
+    // F-064: at most 600 m to and from the stops, so trips with a change come instead.
+    // Pressed: off. Not pressed because "Visa alla resor" was chosen: off for good too.
+    shortWalk = state.walkAll ? false : !shortWalk;
+    state.walkAll = false;
+    setShortWalk(shortWalk);
+    search();
+  } else if (action === 'walk-all') {
+    state.walkAll = true; // this destination only: all trips, however far the walk
+    search();
   } else if (action === 'walk') {
     walkTimes = !walkTimes;
     setWalkTimes(walkTimes);
