@@ -49,7 +49,19 @@ export function getTrips() {
   // Skip anything damaged rather than break the list.
   return data.trips.filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string'
     && t.dest && Number.isFinite(t.dest.lat) && Number.isFinite(t.dest.lon) && typeof t.dest.label === 'string'
-    && (t.when === null || (typeof t.when === 'object' && t.when)));
+    && (t.when === null || (typeof t.when === 'object' && t.when)))
+    .map((t) => (t.plan && !validPlan(t.plan) ? { ...t, plan: undefined } : t)); // a damaged plan: the place stays
+}
+
+/**
+ * A saved specific trip (F-068): where it starts and its rides, e.g.
+ * { from: { lat, lon }, rides: [{ label: 'Buss 3', line: '3', from: 'Stora torget', time: '07:31' }] }.
+ */
+export function validPlan(p) {
+  const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
+  return !!p && p.from && Number.isFinite(p.from.lat) && Number.isFinite(p.from.lon)
+    && Array.isArray(p.rides) && p.rides.length >= 1 && p.rides.length <= 6
+    && p.rides.every((r) => r && typeof r.label === 'string' && typeof r.line === 'string' && typeof r.from === 'string' && hm.test(r.time || ''));
 }
 
 export function setTrips(trips) {
