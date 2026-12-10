@@ -437,6 +437,24 @@ try {
   assert.equal(await pb.locator('.dest-pin').count(), 0);
   assert.match(pb.url(), /^http:\/\/localhost/, 'still in the app');
 
+  // F-068: save this very trip; opening it finds the same bus again.
+  const pp = await newPage();
+  await start(pp);
+  const pbx = await pp.locator('#map').boundingBox();
+  await pp.mouse.click(pbx.x + pbx.width / 2, pbx.y + 80);
+  await pp.locator('.trip').first().click();
+  await pp.locator('.it').waitFor();
+  await pp.locator('[data-action="save-plan"]').click();
+  assert.match(await pp.locator('.plan-sum').innerText(), /Buss 3 kl\. 14:05 från Stora torget/);
+  await pp.locator('input[name="name"]').fill('Jobbet');
+  await pp.locator('form.tripform [type="submit"]').click();
+  await pp.locator('.it').waitFor();
+  await pp.locator('[data-action="close"]').first().click();
+  await pp.locator('.quick-chip', { hasText: 'Jobbet' }).click();
+  await pp.locator('.trip').first().waitFor();
+  assert.equal(await pp.locator('.flag--plan').innerText(), 'Din sparade resa');
+  assert.match(await pp.locator('.trip').first().innerText(), /Din sparade resa[\s\S]*14:05/);
+
   // F-054: three tips the first time, then never again.
   const pt = await newPage();
   await pt.addInitScript(() => { window.__vilseNoTips = false; });

@@ -316,8 +316,11 @@ locateBtn.addEventListener('click', () => {
 });
 
 // ---------- Destination ----------
-function setDest(dest, label = '', notice = null) {
+function setDest(dest, label = '', notice = null, { plan = null, origin = null } = {}) {
   clearPeek();
+  // F-068: a saved specific trip, and the place it starts from (Q45).
+  state.plan = plan;
+  state.originOverride = origin;
   state.maxChange = null; // a new place starts with all trips
   state.walkAll = false;
   if (!getTipsSeen()) setTipsSeen(true); // used the app: the tips have done their job
@@ -414,6 +417,8 @@ function clearAll() {
   state.when = null;
   state.maxChange = null;
   state.walkAll = false;
+  state.plan = null;
+  state.originOverride = null;
   state.trips = null;
   state.selected = null;
   state.pending = false;
@@ -439,17 +444,18 @@ async function search({ notice = null } = {}) {
   state.selected = null;
   state.drawn = null;
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
+  state.planNoted = false;
   state.notice = notice;
   clearRoute();
 
-  if (!state.fix) {
+  if (!state.fix && !state.originOverride) {
     state.pending = true;
     const blocked = ['denied', 'blocked', 'unsupported', 'insecure'].includes(state.locStatus);
     return blocked ? renderNoGps() : renderWaitingForGps();
   }
   state.pending = false;
 
-  const from = { lat: state.fix.lat, lon: state.fix.lon };
+  const from = state.originOverride ? { ...state.originOverride } : { lat: state.fix.lat, lon: state.fix.lon };
   state.from = from; // the same start for "Visa fler"
   if (distanceMeters(from, state.dest) < TOO_CLOSE_M) return renderTooClose();
   if (!WORKER_URL) return renderMessage({ error: true, title: 'Reseplaneraren är inte uppkopplad än', text: 'Appen är klar men kopplingen till Trafiklab är inte inställd. Följ stegen du har fått för att slå på den.' });
@@ -1014,8 +1020,22 @@ function renderList() {
   }
   // B-014 (after Q41): time order, starting at the recommended trip; trips before it wait
   // behind "Visa tidigare" and come in above it, marked as new.
+  // F-068: the saved trip (or, when it was missed or is gone, the next one on its line).
+  const planAt = state.plan && !state.plan.missed ? planIndex(state.trips, state.plan) : -1;
+  const planNext = state.plan && planAt < 0 ? planNextIndex(state.trips, state.plan) : -1;
+  if (state.plan && !state.plan.missed && planAt < 0 && !state.planNoted) {
+    state.planNoted = true;
+    const r0 = state.plan.rides[0];
+    state.notice = `Din sparade resa (${r0.label} kl. ${r0.time} från ${r0.from}) hittades inte. Den kan vara inställd eller ändrad. Här är andra resor vid samma tid.`;
+  }
   // Start at the recommended trip, or at the one that fits a chosen time if that is earlier;
   // decided once per search (state.startAt is reset by search()).
+  if (state.startAt === undefined && (planAt >= 0 || planNext >= 0)) {
+    const k = planAt >= 0 ? planAt : planNext;
+    state.startAt = k > 0 ? state.trips[k] : null;
+    state.drawn = state.trips[k];
+    drawnAt = k;
+  }
   if (state.startAt === undefined) {
     const first = [rec, match].filter((k) => k >= 0);
     const k = first.length ? Math.min(...first) : -1;
@@ -1029,7 +1049,9 @@ function renderList() {
     const st = shownTimes(t);
     const ch = changesOf(t);
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
-    const flags = [i === rec ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
+    const flags = [i === planAt ? `<span class="flag flag--plan">${starIcon}Din sparade resa</span>` : '',
+      i === planNext ? `<span class="flag flag--plan">Nästa ${esc(state.plan.rides[0].label)}</span>` : '',
+      i === rec && i !== planAt ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match && i !== planAt ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
     const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
     const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
       late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
@@ -1079,7 +1101,8 @@ function renderDetail(i, { keep = false } = {}) {
   const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
   const leave = leaveText(t);
   show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
-    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span></p>` : ''}</div>` : ''}
+    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span></p>` : ''}</div>
+      <button class="link-btn" type="button" data-action="save-plan">${starIcon}Spara den här resan</button>` : ''}
     ${itinerary(t)}${ticketButton(t)}`, { keep });
   drawTrip(t, { fit: !keep });
 }
@@ -2300,7 +2323,7 @@ function renderHome() {
   const recent = getRecent().filter((r) => !trips.some((t) => t.dest.label === r.name));
   const savedIcon = (name) => (/^hem/i.test(name) ? homeIcon : /^jobb|^arbete|^skola/i.test(name) ? workIcon : starIcon);
   const chips = [
-    ...trips.slice(0, 4).map((t) => `<button class="cp quick-chip" type="button" data-saved="${esc(t.id)}">${savedIcon(t.name)}${esc(t.name)}</button>`),
+    ...trips.slice(0, 4).map((t) => `<button class="cp quick-chip" type="button" data-saved="${esc(t.id)}">${savedIcon(t.name)}${esc(t.name)}${t.plan ? `<span class="quick-plan"> · ${esc(t.plan.rides[0].label)} ${esc(t.plan.rides[0].time)}</span>` : ''}</button>`),
     ...recent.slice(0, 4).map((r, i) => `<button class="cp quick-chip" type="button" data-recent="${i}">${historyIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
     // B-012: a list for "all saved trips", the star (or house, briefcase) for each trip.
     trips.length ? `<button class="cp quick-chip" type="button" data-action="saved">${listIcon}Sparade resor</button>` : '',
@@ -2551,6 +2574,7 @@ function renderSaved() {
         <span class="result-name">${esc(t.name)}</span>
         <span class="trip-meta">${esc(describeWhen(t.when))}${esc(nextText)}${next?.past ? ' · passerad' : ''}</span>
         <span class="trip-meta">${esc(t.dest.label)}</span>
+        ${t.plan ? `<span class="trip-meta">${esc(t.plan.rides.map((r) => `${r.label} ${r.time}`).join(' → '))}</span>` : ''}
       </button>
       <button class="icon-btn" type="button" data-edit="${esc(t.id)}" aria-label="Ändra ${esc(t.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     </li>`;
@@ -2574,19 +2598,21 @@ function renderEdit(trip, error = '') {
       <div class="head">${backTo('Avbryt')}<h2>${exists ? 'Ändra resa' : 'Spara resa'}</h2></div>
       <label>Namn<input name="name" type="text" maxlength="60" autocomplete="off" value="${esc(trip.name)}" placeholder="Till exempel Jobbet"></label>
       <p class="trip-meta">Resmål: ${esc(trip.dest.label)}</p>
-      <fieldset class="choices"><legend>Tid</legend>
-        <label class="choice"><input type="radio" name="kind" value="none"${kind === 'none' ? ' checked' : ''}> Ingen tid, åk när jag vill</label>
+      ${trip.plan ? `<div class="plan-sum"><p class="plan-h">Den här resan</p><ul>${trip.plan.rides.map((r) => `<li>${esc(r.label)} kl. ${esc(r.time)} från ${esc(r.from)}</li>`).join('')}</ul>
+        <p class="trip-meta">Gå kl. ${esc(trip.when?.time || '')}. Resan börjar där du var när du sparade den. Är du mer än en kilometer därifrån räknas den från där du står.</p></div>` : ''}
+      <fieldset class="choices"><legend>${trip.plan ? 'När' : 'Tid'}</legend>
+        ${trip.plan ? '' : `<label class="choice"><input type="radio" name="kind" value="none"${kind === 'none' ? ' checked' : ''}> Ingen tid, åk när jag vill</label>`}
         <label class="choice"><input type="radio" name="kind" value="once"${kind === 'once' ? ' checked' : ''}> En gång</label>
         <label class="choice"><input type="radio" name="kind" value="repeat"${kind === 'repeat' ? ' checked' : ''}> Återkommande</label>
       </fieldset>
       <div class="when"${kind === 'none' ? ' hidden' : ''}>
-        <fieldset class="choices choices--row"><legend class="sr-only">Avgång eller ankomst</legend>
+        ${trip.plan ? `<input type="hidden" name="mode" value="dep"><input type="hidden" name="hour" value="${esc((w?.time || '07:30').slice(0, 2))}"><input type="hidden" name="minute" value="${esc((w?.time || '07:30').slice(3, 5))}">` : `<fieldset class="choices choices--row"><legend class="sr-only">Avgång eller ankomst</legend>
           <label class="choice"><input type="radio" name="mode" value="dep"${w?.mode !== 'arr' ? ' checked' : ''}> Avgår</label>
           <label class="choice"><input type="radio" name="mode" value="arr"${w?.mode === 'arr' ? ' checked' : ''}> Framme</label>
-        </fieldset>
+        </fieldset>`}
         <div class="row2">
           ${datePicker(w?.date || now.date, 'once', kind !== 'once')}
-          ${timePicker(w?.time || '07:30')}
+          ${trip.plan ? '' : timePicker(w?.time || '07:30')}
         </div>
         <fieldset class="days choices--row"${kind === 'repeat' ? '' : ' hidden'}><legend>Dagar</legend>
           ${DAYS.map(([d, t]) => `<label class="day"><input type="checkbox" name="day" value="${d}"${(w?.days || [1, 2, 3, 4, 5]).includes(d) ? ' checked' : ''}> ${t}</label>`).join('')}
@@ -2610,7 +2636,57 @@ function readEditForm(form) {
   return { ...editing, name, when };
 }
 
+// F-068: a saved specific trip. It starts where it was saved (Q45), unless you are more
+// than a kilometre from there. If its departure today passed less than three hours ago,
+// it was missed: then trips from now, with the next one on the same line marked.
+const PLAN_NEAR_M = 1000;
+const PLAN_MISSED_MS = 3 * 3600000;
+function plannedToday(when) {
+  if (!when || !TIME_RE.test(when.time || '')) return null;
+  const today = swedishNow();
+  const on = when.date ? when.date === today.date : Array.isArray(when.days) && when.days.includes(today.weekday);
+  return on ? toSwedishDate(today.date, when.time) : null;
+}
+function usePlan(trip) {
+  const plan = trip.plan;
+  const origin = state.fix && distanceMeters(state.fix, plan.from) > PLAN_NEAR_M ? null : plan.from;
+  const r0 = plan.rides[0];
+  // Missed: today's first bus of the trip has left (a minute's grace), not long ago.
+  const today = plannedToday(trip.when) && toSwedishDate(swedishNow().date, r0.time);
+  const missed = today && Date.now() > today.getTime() + 60000 && Date.now() - today < PLAN_MISSED_MS;
+  let notice = null;
+  if (missed) {
+    state.when = null;
+    notice = `Du har missat din sparade resa (${r0.label} kl. ${r0.time}). Här är resor från nu.`;
+  } else {
+    const next = nextOccurrence(trip.when);
+    state.when = next && !next.past ? { mode: 'dep', date: next.date, time: next.time } : null;
+    if (next?.past) notice = 'Den sparade tiden har passerat. Här är resor från nu.';
+  }
+  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, notice, { plan: { ...plan, missed: !!missed }, origin });
+}
+// The trip in a list that is the saved one: same first ride, stop and planned time.
+const plannedStart = (p) => hm(new Date(p.start - (p.late || 0) * 60000));
+function planIndex(list, plan) {
+  if (!plan) return -1;
+  const r0 = plan.rides[0];
+  return list.findIndex((t) => {
+    const p = (t.parts || []).find((q) => q.type === 'ride');
+    return p && p.vehicle?.label === r0.label && p.from?.name === r0.from && plannedStart(p) === r0.time;
+  });
+}
+// The next trip with the saved trip's first line from the same stop.
+function planNextIndex(list, plan) {
+  if (!plan) return -1;
+  const r0 = plan.rides[0];
+  return list.findIndex((t) => {
+    const p = (t.parts || []).find((q) => q.type === 'ride');
+    return p && p.vehicle?.label === r0.label && p.from?.name === r0.from && p.start > Date.now();
+  });
+}
+
 function useSaved(trip) {
+  if (trip.plan) return usePlan(trip);
   const next = nextOccurrence(trip.when);
   state.when = next && !next.past ? { mode: next.mode, date: next.date, time: next.time } : null;
   setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, next?.past ? 'Den sparade tiden har passerat. Här är resor från nu.' : null);
@@ -2695,7 +2771,7 @@ panel.addEventListener('submit', (e) => {
     if (i >= 0) trips[i] = trip; else trips.push(trip);
     const stored = saveTrips();
     editing = null;
-    if (editFrom === 'trips' && state.trips) {
+    if ((editFrom === 'trips' || editFrom === 'detail') && state.trips) {
       state.notice = stored ? `Sparad som "${trip.name}".` : STORAGE_FAILED;
       return restore();
     }
@@ -2877,6 +2953,18 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'time') renderTime();
   else if (action === 'time-now') { state.when = null; search(); }
+  else if (action === 'save-plan') {
+    // F-068: this very trip: its rides, where it starts (Q45), once or on weekdays (Q46).
+    const t = state.trips?.[state.selected];
+    if (!t || !state.from) return;
+    const rides = t.parts.filter((p) => p.type === 'ride').map((p) => ({ label: p.vehicle.label, line: p.vehicle.line || '', from: p.from.name, time: plannedStart(p) }));
+    editFrom = 'detail';
+    renderEdit({
+      id: newId(), name: '', dest: { lat: state.dest.lat, lon: state.dest.lon, label: state.destLabel },
+      when: { mode: 'dep', time: t.depTime, date: swedishNow(t.dep).date },
+      plan: { from: { lat: state.from.lat, lon: state.from.lon }, rides },
+    });
+  }
   else if (action === 'save-trip') {
     editFrom = 'trips';
     renderEdit({

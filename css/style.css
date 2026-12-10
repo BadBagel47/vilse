@@ -672,3 +672,11 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .pass-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; color: var(--text); font-size: .9375rem; }
 .pass-list li { display: grid; grid-template-columns: 3.2em minmax(0, 1fr); gap: 8px; }
 .pass-list .tn { color: var(--muted); }
+
+/* F-068: a saved specific trip */
+.plan-sum { border: 1px solid var(--border); border-radius: var(--r-m); padding: 10px 12px; }
+.plan-h { margin: 0 0 4px; font-weight: 700; }
+.plan-sum ul { margin: 0 0 6px; padding-left: 1.1em; }
+.flag--plan { background: var(--accent); color: #fff; }
+.flag--plan .btn-icon { color: #fff; }
+.quick-plan { font-weight: 500; color: var(--muted); }
