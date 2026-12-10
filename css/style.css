@@ -621,7 +621,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Zoom buttons above the map buttons; no page zoom by pinching the panel (the map zooms,
    text size follows the phone's own setting) */
-.zoom-btns { position: absolute; right: 12px; z-index: 900; bottom: calc(var(--panel-height, 80px) + 132px);
+.zoom-btns { position: absolute; right: 12px; z-index: 900; bottom: calc(var(--panel-height, 80px) + 192px);
   display: grid; border-radius: 24px; overflow: hidden; border: 1px solid var(--border); background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, .2); }
 .zoom-btn { appearance: none; border: 0; background: transparent; width: 48px; height: 48px; display: grid; place-items: center; color: var(--accent-ink); }
 .zoom-btn + .zoom-btn { border-top: 1px solid var(--border); }
@@ -637,3 +637,16 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sticky-top .head { margin-right: -8px; }
 .sticky-top { padding-bottom: 2px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18); }
 .theme-dark .sticky-top { box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .6); }
+
+/* F-066: the map button and its little menu */
+.fab--map { bottom: calc(var(--panel-height, 80px) + 132px); }
+.map-menu { position: absolute; right: 68px; bottom: calc(var(--panel-height, 80px) + 112px); z-index: 950; display: grid; min-width: 13em;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); overflow: hidden; }
+.map-menu[hidden] { display: none; }
+.map-menu button { appearance: none; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 600; text-align: left; min-height: 48px; padding: 0 16px; }
+.map-menu button + button { border-top: 1px solid var(--border); }
+.map-menu button[aria-checked="true"] { color: var(--accent-ink); }
+.map-menu button[aria-checked="true"]::after { content: " ✓"; }
+.theme-dark .map-menu button[aria-checked="true"] { color: #5eead4; }
+.map-menu button:active { background: var(--pressed); }
+.sheet-full .map-menu { display: none; }

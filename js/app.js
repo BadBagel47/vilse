@@ -1685,8 +1685,13 @@ let tfDark = null;
 let tfKey = null;
 let tfFailed = false; // tiles would not load (key, quota): the usual map until chosen again
 let mapNote = '';
+// F-066: three maps: OpenStreetMap ("Vanlig"), Thunderforest Mobile Atlas ("Lugn", fewer
+// details, darkened in the browser in dark mode like OpenStreetMap) and Thunderforest
+// Transport ("Kollektivtrafik", its own dark style). Same Thunderforest key and terms.
+const MAP_NAMES = { osm: 'Vanlig karta', calm: 'Lugn karta', transport: 'Kollektivtrafikkarta' };
+let tfStyle = null;
 async function applyMapStyle() {
-  const want = mapStyle === 'transport';
+  const want = mapStyle === 'transport' || mapStyle === 'calm';
   if (want && !tfKey) {
     try {
       const res = await fetch(`${WORKER_URL}/mapkey`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -1694,16 +1699,18 @@ async function applyMapStyle() {
       if (typeof body?.thunderforest === 'string') tfKey = body.thunderforest;
     } catch { /* below */ }
     if (!tfKey) {
-      mapNote = 'Kollektivtrafikkartan gick inte att hämta just nu. Vanlig karta visas.';
+      mapNote = `${MAP_NAMES[mapStyle]} gick inte att hämta just nu. Vanlig karta visas.`;
       if (content.querySelector('.choices')) renderSettings();
     }
   }
-  const useTf = want && !!tfKey && !tfFailed && mapStyle === 'transport';
+  const useTf = want && !!tfKey && !tfFailed;
   const dark = isDark();
-  if (useTf && (!tfTiles || tfDark !== dark)) {
+  const style = mapStyle === 'transport' ? (dark ? 'transport-dark' : 'transport') : 'mobile-atlas';
+  if (useTf && (!tfTiles || tfStyle !== style)) {
     if (tfTiles) map.removeLayer(tfTiles);
     tfDark = dark;
-    tfTiles = L.tileLayer(`https://tile.thunderforest.com/${dark ? 'transport-dark' : 'transport'}/{z}/{x}/{y}{r}.png?apikey={k}`, {
+    tfStyle = style;
+    tfTiles = L.tileLayer(`https://tile.thunderforest.com/${style}/{z}/{x}/{y}{r}.png?apikey={k}`, {
       k: tfKey, maxZoom: 19,
       attribution: 'Karta &copy; <a href="https://www.thunderforest.com/">Thunderforest</a>, data &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     });
@@ -1712,7 +1719,7 @@ async function applyMapStyle() {
     tfTiles.on('tileload', () => { loaded++; }).on('tileerror', () => {
       if (++failed < 4 || loaded || tfFailed) return;
       tfFailed = true;
-      mapNote = 'Kollektivtrafikkartan gick inte att visa just nu. Vanlig karta visas.';
+      mapNote = `${MAP_NAMES[mapStyle]} gick inte att visa just nu. Vanlig karta visas.`;
       applyMapStyle();
       if (content.querySelector('.choices')) renderSettings();
     });
@@ -1725,9 +1732,38 @@ async function applyMapStyle() {
     if (!map.hasLayer(osmTiles)) osmTiles.addTo(map);
     if (tfTiles && map.hasLayer(tfTiles)) map.removeLayer(tfTiles);
   }
-  document.documentElement.classList.toggle('map-tf', useTf);
+  // Only the transport map has its own dark style; the others are darkened in the browser.
+  document.documentElement.classList.toggle('map-tf', useTf && mapStyle === 'transport');
+  renderMapMenu();
 }
-if (mapStyle === 'transport') applyMapStyle();
+if (mapStyle !== 'osm') applyMapStyle();
+
+// The map button (F-066): the three maps one tap away.
+const mapBtn = $('#map-style');
+const mapMenu = $('#map-menu');
+function renderMapMenu() {
+  mapMenu.innerHTML = Object.entries(MAP_NAMES).map(([k, name]) => `<button type="button" role="menuitemradio" aria-checked="${mapStyle === k}" data-map-style="${k}">${esc(name)}</button>`).join('');
+}
+function closeMapMenu() { mapMenu.hidden = true; mapBtn.setAttribute('aria-expanded', 'false'); }
+mapBtn.addEventListener('click', () => {
+  renderMapMenu();
+  mapMenu.hidden = !mapMenu.hidden;
+  mapBtn.setAttribute('aria-expanded', String(!mapMenu.hidden));
+  if (!mapMenu.hidden) mapMenu.querySelector('[aria-checked="true"]')?.focus();
+});
+mapMenu.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-map-style]');
+  if (!b) return;
+  mapStyle = b.dataset.mapStyle;
+  setMapStyle(mapStyle);
+  mapNote = '';
+  tfFailed = false;
+  applyMapStyle();
+  closeMapMenu();
+  mapBtn.focus();
+});
+mapMenu.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMapMenu(); mapBtn.focus(); } });
+document.addEventListener('pointerdown', (e) => { if (!mapMenu.hidden && !mapMenu.contains(e.target) && e.target !== mapBtn && !mapBtn.contains(e.target)) closeMapMenu(); });
 
 // ---------- Buses live (F-020) ----------
 // Beside a trip's details or live view, from 30 min before a UL ride until it ends: the
@@ -2097,9 +2133,10 @@ function renderSettings() {
     </fieldset>
     <fieldset class="choices"><legend>Karta</legend>
       <label class="choice"><input type="radio" name="mapstyle" value="osm"${mapStyle === 'osm' ? ' checked' : ''}> Vanlig karta</label>
+      <label class="choice"><input type="radio" name="mapstyle" value="calm"${mapStyle === 'calm' ? ' checked' : ''}> Lugn karta</label>
       <label class="choice"><input type="radio" name="mapstyle" value="transport"${mapStyle === 'transport' ? ' checked' : ''}> Kollektivtrafikkarta</label>
     </fieldset>
-    <p class="trip-meta">Kollektivtrafikkartan visar linjer och hållplatser och kommer från Thunderforest, som då ser din IP-adress.</p>
+    <p class="trip-meta">Den lugna kartan har färre detaljer. Kollektivtrafikkartan visar linjer och hållplatser. Båda kommer från Thunderforest, som då ser din IP-adress. Kartan går också att byta med kartknappen.</p>
     ${mapNote ? `<p class="trip-meta" role="status">${esc(mapNote)}</p>` : ''}
     <fieldset class="choices"><legend>Under resan</legend>
       <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
@@ -2593,7 +2630,7 @@ panel.addEventListener('change', (e) => {
     if (mapStyle === 'transport') applyMapStyle();
   }
   if (e.target.name === 'mapstyle') {
-    mapStyle = e.target.value === 'transport' ? 'transport' : 'osm';
+    mapStyle = ['transport', 'calm'].includes(e.target.value) ? e.target.value : 'osm';
     setMapStyle(mapStyle);
     mapNote = '';
     tfFailed = false;

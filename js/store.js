@@ -126,7 +126,8 @@ export function setAlertOn(on) {
 /** The map (F-019): 'osm' (default) or 'transport' (Thunderforest Transport). */
 export function getMapStyle() {
   try {
-    return window.localStorage.getItem(PREFIX + 'map') === 'transport' ? 'transport' : 'osm';
+    const v = window.localStorage.getItem(PREFIX + 'map');
+    return v === 'transport' || v === 'calm' ? v : 'osm';
   } catch {
     return 'osm';
   }
@@ -134,7 +135,7 @@ export function getMapStyle() {
 
 export function setMapStyle(style) {
   try {
-    if (style === 'transport') window.localStorage.setItem(PREFIX + 'map', 'transport');
+    if (style === 'transport' || style === 'calm') window.localStorage.setItem(PREFIX + 'map', style);
     else window.localStorage.removeItem(PREFIX + 'map');
     return true;
   } catch {
