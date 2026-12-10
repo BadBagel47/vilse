@@ -21,6 +21,7 @@ None open.
 
 | ID | Description | Done |
 |---|---|---|
+| B-015 | Routes no longer jump: the map waits (up to 2,5 s) for the real way along the streets – walking paths and the line's own route – and draws the trip once; what is not ready by then is drawn straight between the stops and stays so; a realtime update of the same trip keeps the old drawing until the new one is ready (owner, 2026-12-10: "Rutter räknas om strax efter att de visas … Gör så att man väntar in den riktiga ruttningen, och om inte den dyker upp kör den interna") | 2026-12-10, tested in Chromium with real UL data |
 | F-060 | The platform where you board shows on the trip card ("från läge B") and as a tag "Läge B" at the boarding stop on the map, when Trafiklab gives it (owner, 2026-12-10: "Lägg till lägena enligt förslag"; already in details, board, changes and the live view) | 2026-12-10, tested in Chromium |
 | B-014 | The trip list is in time order and starts at the recommended trip (or at the one that fits a chosen time, if earlier); the trips before it wait behind "Visa tidigare (N)" and come in above, marked with a short highlight and read out as "N tidigare resor visas överst" (owner, 2026-12-10: earlier trips appeared below the recommended one) | 2026-12-10, tested in Chromium |
 | B-013 | Departure board tidied: "Res hit" and the direction chips on one row that scrolls sideways, the line chips on a row of their own ("Alla riktningar", "Alla linjer"), end stops without place tags ("mot Stenhagenskolan") | 2026-12-10, tested in Chromium |

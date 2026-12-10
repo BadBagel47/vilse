@@ -405,7 +405,7 @@ function clearAll() {
   state.pending = false;
   endLive();
   state.board = null;
-  routeLayer.clearLayers();
+  clearRoute();
   if (destMarker) { destMarker.remove(); destMarker = null; }
   content.hidden = true;
   content.innerHTML = '';
@@ -425,7 +425,7 @@ async function search({ notice = null } = {}) {
   state.drawn = null;
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
   state.notice = notice;
-  routeLayer.clearLayers();
+  clearRoute();
 
   if (!state.fix) {
     state.pending = true;
@@ -1155,33 +1155,41 @@ function midpoint(points) {
   return [a.lat + (b.lat - a.lat) * f, a.lon + (b.lon - a.lon) * f];
 }
 
-// Redraws a walk along the streets once the route is found (F-028); the straight line
-// stays where there is no walking data (outside Uppsala län for now) or no path.
-async function followStreets(line, points, trip) {
-  const pts = await walkRoute(points[0], points[points.length - 1]).catch(() => null);
-  const shown = !!state.trips?.includes(trip); // the trip on the map, in its view or as the list's match
-  if (!pts || !shown || !routeLayer.hasLayer(line)) return;
-  line.setLatLngs(pts.map((p) => [p.lat, p.lon]));
-}
+// B-015: the route is drawn once, along the streets: walks on OpenStreetMap paths (F-028),
+// rides along the line's real route (F-018). It waits up to ROUTE_WAIT_MS for them; what is
+// not ready by then is drawn straight between the stops, and stays so (no redraw that jumps).
+const ROUTE_WAIT_MS = 2500;
+let drawToken = 0;
+let paintedTrip = null; // the trip whose route is on the map now
+function clearRoute() { drawToken++; routeLayer.clearLayers(); paintedTrip = null; }
 
-// Redraws a ride along the line's real route (F-018) where the line's shape is known
-// (Uppsala län for now); elsewhere the line goes straight from stop to stop.
-async function followLine(s, trip, polylines) {
+async function routeOf(s) {
+  if (s.walk) return walkRoute(s.points[0], s.points[s.points.length - 1]).catch(() => null);
   const op = String(s.operator || '').toLowerCase();
-  if (!s.line || !OPERATORS.includes(op)) return;
+  if (!s.line || !OPERATORS.includes(op)) return null;
   const data = await loadTransit();
   const l = data?.lines.find((x) => x.op === op && x.name === s.line);
   const shapes = l?.file ? await loadShape(op, l.file) : null;
-  const pts = shapes ? rideAlong(shapes, s.points) : null;
-  const shown = !!state.trips?.includes(trip);
-  if (!pts || !shown || !polylines.every((x) => routeLayer.hasLayer(x))) return;
-  for (const x of polylines) x.setLatLngs(pts.map((p) => [p.lat, p.lon]));
+  return shapes ? rideAlong(shapes, s.points) : null;
 }
 
 function drawTrip(trip, { fit = true } = {}) {
+  // The same trip again (a realtime update): keep it on the map until the new one is ready.
+  if (trip === paintedTrip) drawToken++;
+  else clearRoute();
+  const token = drawToken;
+  if (fit) fitToTrip(trip);
+  const deadline = new Promise((resolve) => { setTimeout(() => resolve(null), ROUTE_WAIT_MS); });
+  Promise.all(trip.shapes.map((s) => Promise.race([routeOf(s).catch(() => null), deadline])))
+    .then((routes) => { if (token === drawToken) paintTrip(trip, routes); });
+}
+
+function paintTrip(trip, routes) {
   routeLayer.clearLayers();
-  for (const s of trip.shapes) {
-    const latlngs = s.points.map((p) => [p.lat, p.lon]);
+  paintedTrip = trip;
+  trip.shapes.forEach((s, k) => {
+    const pts = routes[k] && routes[k].length >= 2 ? routes[k] : s.points;
+    const latlngs = pts.map((p) => [p.lat, p.lon]);
     const color = s.walk ? (isDark() ? '#9aa3af' : KIND_COLORS.walk) : s.color;
     const casing = s.walk ? null : L.polyline(latlngs, { color: isDark() ? '#ffffff' : DARK, weight: 9, opacity: isDark() ? 0.85 : 0.75, interactive: false }).addTo(routeLayer);
     const line = L.polyline(latlngs, {
@@ -1191,14 +1199,12 @@ function drawTrip(trip, { fit = true } = {}) {
       lineCap: 'round',
       interactive: false,
     }).addTo(routeLayer);
-    if (s.walk) followStreets(line, s.points, trip);
-    else followLine(s, trip, [casing, line]);
     if (!s.walk) {
       for (const p of [latlngs[0], latlngs[latlngs.length - 1]]) {
         L.circleMarker(p, { radius: 5, color, weight: 3, fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(routeLayer);
       }
     }
-  }
+  });
   for (const s of trip.shapes) {
     if (s.walk || !s.label) continue;
     mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.bg)};color:${esc(s.text)}">${icon(s.kind)}${s.line ? esc(s.line) : esc(s.label)}</span>`, 'map-tag--line');
@@ -1219,7 +1225,6 @@ function drawTrip(trip, { fit = true } = {}) {
       : c?.kind === 'track' ? `Byte ${c.waitMin} min, samma läge` : `Byte ${c ? c.waitMin : x.minutes} min${x.walk ? ', gå' : ''}`;
     mapTag([x.point.lat, x.point.lon], `<span class="map-tag map-tag--change">${esc(text)}</span>`, 'map-tag--side');
   });
-  if (fit) fitToTrip(trip);
 }
 
 function fitToTrip(trip) {
@@ -2126,7 +2131,7 @@ async function searchName(q) {
     state.request++;
     state.trips = null;
     state.selected = null;
-    routeLayer.clearLayers();
+    clearRoute();
     state.results = { query, list: sortNear([{ name: formatDDM(pos), lat: pos.lat, lon: pos.lon, kind: 'coords' }]) };
     return renderResults();
   }
@@ -2135,7 +2140,7 @@ async function searchName(q) {
   const id = ++state.request;
   state.trips = null;
   state.selected = null;
-  routeLayer.clearLayers();
+  clearRoute();
   const cached = suggestCache.get(query.toLowerCase());
   if (cached) { state.results = { query, list: sortNear(cached) }; return renderResults(); }
   show(`<div class="status"><span class="spinner" aria-hidden="true"></span><p>Söker ${esc(query)}…</p></div>`);
@@ -2811,7 +2816,7 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'back') {
     state.selected = null;
-    routeLayer.clearLayers();
+    clearRoute();
     renderList();
     fitToTrip(null);
   }
