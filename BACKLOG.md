@@ -2,7 +2,11 @@
 
 ## Proposed runs
 
-None open. "Kör A rek" (F-068, 2026-12-10) is done.
+Prioritised for: what the owner sees on the phone (2026-12-10).
+
+- **A** – Sonnet, standard level – B-018: the walking line as thicker round dots (about 6 px) with an edge like the ride lines, in a colour of its own
+- **Q47** – Which colour for walks? Rec: the app's own teal (dark teal on the light map, light teal on the dark), with a white or black edge so it stands out against both maps' paths
+- Parked: F-040 (Q27), F-023, F-012
 
 ## Features
 
