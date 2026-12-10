@@ -125,8 +125,10 @@ try {
   // F-055: the parts in order, and when to leave.
   assert.match(first, /Gå 14:01, om 6 min/);
   await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
-  // F-037: the recommended trip (fewest changes within 5 min of the fastest) and the chips.
-  assert.equal(await page.locator('.trip').nth(1).locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
+  // F-037/F-058: the recommended trip is chosen among the next trips (the 23:50 one is
+  // too far off) and comes first.
+  assert.equal(await page.locator('.trip').nth(0).locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
+  assert.equal(await page.locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
   let tripUrl37 = '';
   const watch37 = (r) => { if (r.url().startsWith(`${WORKER}/trip`)) tripUrl37 = r.url(); };
   page.on('request', watch37);
@@ -191,10 +193,10 @@ try {
   // F-043: back in the list, one trip's route is on the map; the map button switches it.
   assert.equal(await page.locator('.trip-map[aria-pressed="true"]').count(), 1);
   const tagsBefore = await page.locator('.map-tag').allInnerTexts();
-  // The recommended trip (the second, no changes) is drawn first; switch to the first.
-  assert.equal(await page.locator('.trip-map').nth(1).getAttribute('aria-pressed'), 'true');
-  await page.locator('.trip-map').nth(0).click();
+  // The recommended trip (first) is drawn; switch to the second.
   assert.equal(await page.locator('.trip-map').nth(0).getAttribute('aria-pressed'), 'true');
+  await page.locator('.trip-map').nth(1).click();
+  assert.equal(await page.locator('.trip-map').nth(1).getAttribute('aria-pressed'), 'true');
   assert.notDeepEqual(await page.locator('.map-tag').allInnerTexts(), tagsBefore, 'the other trip drawn');
   assert.ok(await page.locator('ul.trips').isVisible(), 'the list stays open');
   // The second trip has no UL leg: no ticket button.

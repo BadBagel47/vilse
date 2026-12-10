@@ -208,6 +208,9 @@ mountGeoKitUI(kit, {
     // B-008: shown while the position is asked for, also when it is already allowed.
     requestingTitle: 'Hämtar din plats',
     requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
+    // B-011: calmer words when the position is uncertain.
+    barWeak: 'Osäker position (±{accuracy} m). Den blir bättre utomhus.',
+    waitingBody: 'Det kan ta upp till en minut. Det går fortare utomhus.',
   },
 });
 
@@ -855,16 +858,34 @@ function matchIndex(list) {
 // recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
 const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
 
+// F-058: chosen among the trips that suit the search: the next ones from now or from the
+// chosen time, or the last ones that arrive in time; trips far too early do not count.
+const REC_POOL = 4;
+const arrModePool = () => state.when?.mode === 'arr';
 function recommendedIndex(list) {
-  const rides = list.filter((t) => t.vehicles.length);
-  if (rides.length < 2) return -1;
-  const fastest = Math.min(...rides.map((t) => t.minutes ?? Infinity));
+  const idx = list.map((t, i) => i).filter((i) => list[i].vehicles.length);
+  let pool;
+  const target = state.when ? toSwedishDate(state.when.date, state.when.time) : null;
+  if (target && state.when.mode === 'arr') pool = idx.filter((i) => shownTimes(list[i]).arr <= target).slice(-REC_POOL);
+  else {
+    const from = target || new Date(Date.now() - 60000);
+    pool = idx.filter((i) => shownTimes(list[i]).dep >= from).slice(0, REC_POOL);
+  }
+  if (!pool.length) return -1;
+  // And close in time: within an hour of the first (or, arriving by a time, the last) of them.
+  const WINDOW = 3600000;
+  pool = arrModePool(list, pool) ? pool.filter((i) => shownTimes(list[pool[pool.length - 1]]).arr - shownTimes(list[i]).arr <= WINDOW)
+    : pool.filter((i) => shownTimes(list[i]).dep - shownTimes(list[pool[0]]).dep <= WINDOW);
+  const fastest = Math.min(...pool.map((i) => list[i].minutes ?? Infinity));
+  const arrMode = state.when?.mode === 'arr';
   let best = -1;
-  list.forEach((t, i) => {
-    if (!t.vehicles.length || (t.minutes ?? Infinity) > fastest + 5) return;
+  for (const i of pool) {
+    const t = list[i];
+    if ((t.minutes ?? Infinity) > fastest + 5) continue;
     const b = list[best];
-    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && t.arr < b.arr)) best = i;
-  });
+    // Fewest changes; then, arriving by a time, the latest start; else the earliest arrival.
+    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && (arrMode ? t.dep > b.dep : t.arr < b.arr))) best = i;
+  }
   return best;
 }
 
@@ -879,10 +900,14 @@ function renderList() {
   let drawnAt = state.trips.indexOf(state.drawn);
   const pickNew = drawnAt < 0;
   if (pickNew) {
-    drawnAt = match >= 0 ? match : rec >= 0 ? rec : state.trips.length ? 0 : -1;
+    drawnAt = rec >= 0 ? rec : match >= 0 ? match : state.trips.length ? 0 : -1;
     state.drawn = state.trips[drawnAt] || null;
   }
-  const items = state.trips.map((t, i) => {
+  // Q41: the recommended trip first, then the others in time order.
+  const order = state.trips.map((t, i) => i);
+  if (rec > 0) { order.splice(rec, 1); order.unshift(rec); }
+  const items = order.map((i) => {
+    const t = state.trips[i];
     const st = shownTimes(t);
     const ch = changesOf(t);
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
@@ -916,11 +941,8 @@ function renderList() {
     <ul class="trips">${items}</ul>
     ${state.next ? `<div class="more"><button class="btn" type="button" data-action="more">${state.when ? 'Visa senare' : 'Visa fler resor'}</button></div>` : ''}
     <p class="privacy">${esc(PRIVACY)}</p>`, { keep: again });
-  // A new list: the drawn trip's route on the map, and the matching card in view.
-  if (state.selected == null && (!again || pickNew) && state.drawn) {
-    drawTrip(state.drawn, { fit: false });
-    content.querySelector('.trip--match')?.scrollIntoView({ block: 'nearest' });
-  }
+  // A new list: the drawn trip's route on the map (the list starts with the recommended trip).
+  if (state.selected == null && (!again || pickNew) && state.drawn) drawTrip(state.drawn, { fit: false });
 }
 
 // A ring around a step dot that would not show against the panel.
@@ -1109,8 +1131,22 @@ function fitToTrip(trip) {
   if (pts.length < 2) return;
   // The panel has just changed height: measure the map again before fitting.
   map.invalidateSize({ pan: false });
-  map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
+  // F-057: in quarter steps and with small margins, so the route fills the map; pinch and
+  // one-finger zoom still end on whole steps.
+  map.options.zoomSnap = 0.25;
+  map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 17 });
+  map.options.zoomSnap = 1;
+  lastFit = { trip, at: Date.now() };
 }
+// The panel may still be growing when a trip is fitted: fit once more when it has settled.
+let lastFit = null;
+panel.addEventListener('transitionend', (e) => {
+  if (e.propertyName !== 'height' || !lastFit || Date.now() - lastFit.at > 1000) return;
+  const { trip } = lastFit;
+  lastFit = null;
+  if (!trip || state.trips?.includes(trip)) fitToTrip(trip);
+  lastFit = null;
+});
 
 
 
