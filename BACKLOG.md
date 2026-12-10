@@ -2,7 +2,12 @@
 
 ## Proposed runs
 
-None open. "Kör a" (B-020, B-021, 2026-12-10) is done.
+Prioritised for: what the owner sees on the phone (2026-12-10).
+
+- **A** – Sonnet, standard level – B-022: the chosen stop marked on the map while its departures show
+- **B** – Opus 5.5, strong level – B-023: platforms on the departure board (matched by end stop); F-071: each platform as a clear "A"/"B" tag at its real place on the map
+- **Q48** – Also move a trip's "Läge B" tag to the platform's real place? Rec: yes
+- Parked: F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
 
@@ -12,11 +17,15 @@ None open. "Kör a" (B-020, B-021, 2026-12-10) is done.
 | F-023 | Medium | Parked (owner, 2026-12-09: the simple way – copy the coordinates in Google Maps and paste them in Vilse's search – is enough for now) | Receive a shared destination (owner, 2026-12-09: from the Geocaching app). Investigated 2026-12-09: an installed PWA can appear in Android's share menu (Web Share Target, manifest `share_target`) and get the shared text, from which Vilse can read coordinates. It cannot appear in the Geocaching app's "navigate with" list: that list shows apps for `geo:`/navigation links, which a PWA cannot take on Android (unverified on the owner's phone). iPhone: no share target for PWAs. What the Geocaching app's share text contains (coordinates or only a GC link) must be checked on the phone. Needs Vilse to become installable (manifest + service worker; storage that is strictly necessary, no consent needed under LEK 9:28, to confirm). Builds on F-022's coordinate reading. **Owner's screenshots 2026-12-09:** the Geocaching app's "Navigate" opens Android's "Open with" chooser (Google Maps, CoMaps, Organic Maps): a geo: link with the coordinates, which a web app cannot receive on Android. Google Maps shows the point as "59,7825830, 17,6253330" (copy → paste in Vilse's search works already, F-031); its Share gives a short link (maps.app.goo.gl) without coordinates, which the Worker would have to open to read them. Asked the owner which way they want |
 | F-040 | Low | Parked (owner, 2026-12-09: "Vi avvaktar"; Q27 on storing reminders open) | Trip reminders as notifications (owner, 2026-12-09), e.g. "Gå om 5 min för Jobbet 07:30", and a timetable-based "gå av snart" with the screen off. Needs Web Push: works in Chrome on Android, on iPhone only when Vilse is installed on the home screen (iOS 16.4+), so it needs F-023 (installable app). A server must send at the right time: the Cloudflare Worker with a schedule (cron or Durable Object alarms) and a store for the phone's push address and the reminder times. That is personal data on Cloudflare (when and where you travel): GDPR decision, and the storage is INFRA's to set up. Investigate first; decisions for the owner: store reminders on Cloudflare or not; how long |
 | F-012 | Low | Parked | Real-time delays |
+| F-071 | Medium | New (owner, 2026-12-10, same screenshot: "Är det läget man ser i lila? Det är väldigt svårläst") | The platforms on the map in Vilse's own clear style. The purple band and the "B" are Thunderforest's drawing of OpenStreetMap's platform (Vilse cannot restyle it; the letter there is likely OpenStreetMap's tag, unverified); Vilse's own stop is one dot for the whole stop. Proposal: the data build keeps each platform's position and letter; when a stop's board is open, each platform shows as a small tag "A", "B" at its real place; a trip's "Läge B" tag sits at the platform's real place instead of the stop's middle (Q48) |
 | F-070 | Low | Idea (owner, 2026-12-10: "Jag räknar med att det bara är jag som ska använda detta, men lägg det i backloggen ändå") | Calls to Trafiklab if many use the app. Today: the timetable file is fetched by GitHub Mon/Wed/Fri (50 a month, same whatever the users); ResRobot is called per search (2–3 calls, filled to 10 trips), "Visa tidigare/fler", boards, "Nära dig" (2 stops, at most every 10 min), suggestions while typing, and a refresh every minute while trips show and something leaves within the hour (up to 30 per search): a trip followed for half an hour is about 35 calls, so Bronze (30 000 a month, 45 a minute) covers about 850 such trips a month; live buses are held 30 s in the Worker and shared (at most about 2 calls a minute, 30 000 a month: about 10 days of round-the-clock watching); Thunderforest tiles per phone, free plan quota. Ways if needed: refresh less often (e.g. every 2–3 min, or only for the trip shown), let the Worker keep identical answers a short while, count calls in the Worker, apply for Silver at Trafiklab (ResRobot 200 000 a month) |
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-022 | Medium | New (owner, 2026-12-10, phone screenshot of the board for Kungsgärdets vårdcentral on the dark transport map: "Man ser på kartan inte när man tryckt på en hållplats") | The stop whose departures are open is not marked on the map: it keeps the same small dot as every other stop. Proposal: while its board is open, the stop gets a larger dot in the app's teal with its name beside it, and the map moves so it shows above the panel |
+| B-023 | Medium | New (found 2026-12-10 from the same screenshot: no "Läge" on any departure) | The departure board shows no platform at UL stops although the data has them (Kungsgärdets vårdcentral: line 6 A towards Slavsta, B towards Flogsta). F-069 matches the board by sign, but UL's signs name stops on the way ("Södra Årsta Slavsta") while Trafiklab's direction names the end stop ("Uppsala Södra Slavstavägen"). Fix: the data build also stores each platform's end stops (the last stop of its trips), and the board matches the direction against them |
 
 ## Done
 
