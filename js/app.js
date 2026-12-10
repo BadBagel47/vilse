@@ -66,7 +66,13 @@ function sheetHeights() {
   // The view's own height (not the body's, which is never smaller than the panel).
   const pad = parseFloat(getComputedStyle(sheetBody).paddingBottom) || 0;
   const natural = sheetHandle.offsetHeight + (hint.hidden ? content : hint).offsetHeight + pad;
-  const peek = Math.min(132, natural);
+  // F-065 (Q44): the start view starts small: the search field and the chips, more map.
+  const homePeek = () => {
+    const quick = $('#home-quick'); // (the start view's own constant is set up further down)
+    const last = !quick.hidden && quick.offsetHeight ? quick : hint.querySelector('form.search');
+    return sheetHandle.offsetHeight + last.offsetTop + last.offsetHeight + 14;
+  };
+  const peek = !hint.hidden ? Math.min(natural, homePeek()) : Math.min(132, natural);
   const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
   const full = Math.max(half, Math.round(vh * 0.9));
   return { peek, half, full };
@@ -88,7 +94,9 @@ new ResizeObserver(() => {
 }).observe(content);
 // (the start view fits its content by itself; in 'half' it is refitted the same way)
 new ResizeObserver(() => {
-  if (sheet.mode === 'half' && !sheet.drag && !hint.hidden) panel.style.height = `${sheetHeights().half}px`;
+  if (sheet.drag || hint.hidden) return;
+  if (sheet.mode === 'half') panel.style.height = `${sheetHeights().half}px`;
+  if (sheet.mode === 'peek') panel.style.height = `${sheetHeights().peek}px`;
 }).observe(hint);
 window.addEventListener('resize', () => { if (sheet.mode && !sheet.drag) setSheet(sheet.mode, { animate: false }); });
 
@@ -146,7 +154,7 @@ sheetGrip.addEventListener('keydown', (e) => {
   if (e.key === 'ArrowUp') { e.preventDefault(); setSheet(order[Math.min(2, i + 1)], { say: true }); }
   if (e.key === 'ArrowDown') { e.preventDefault(); setSheet(order[Math.max(0, i - 1)], { say: true }); }
 });
-setSheet(null, { animate: false });
+setSheet('peek', { animate: false });
 
 // The phone's keyboard covers the bottom of the page: while it is up, the app fits above it,
 // so the search field and its suggestions stay visible (F-048).
@@ -413,7 +421,7 @@ function clearAll() {
   content.hidden = true;
   content.innerHTML = '';
   hint.hidden = false;
-  setSheet(null);
+  setSheet('peek');
   renderHome();
   disarmBack();
 }
@@ -1965,6 +1973,8 @@ function stopNear(pt) {
   return best?.st || null;
 }
 
+// Q44: fewer dots at the start: all stops show from this zoom (chosen lines from 10).
+const STOPS_FROM_ZOOM = 16;
 function drawStops() {
   stopsLayer.clearLayers();
   stopsShown = [];
@@ -1977,7 +1987,7 @@ function drawStops() {
     : filtered ? `Hållplatser på kartan: ${stopChoice.lines.length} ${stopChoice.lines.length === 1 ? 'linje' : 'linjer'} vald` : 'Hållplatser på kartan');
   if (!stopChoice.show || !transit) return;
   const z = map.getZoom();
-  if (z < (filtered ? 10 : 13)) return;
+  if (z < (filtered ? 10 : STOPS_FROM_ZOOM)) return;
   const view = map.getBounds().pad(0.15);
   const shown = filterStations(transit.stations, chosenIndexes()).filter((x) => view.contains([x.lat, x.lon]));
   const cell = z >= 16 ? 0 : z >= 15 ? 26 : 48;
@@ -2013,7 +2023,7 @@ function refreshStops() {
   clearTimeout(stopsTimer);
   stopsTimer = setTimeout(() => {
     const z = map.getZoom();
-    if (!stopChoice.show || z < (stopChoice.lines.length ? 10 : 13)) return drawStops();
+    if (!stopChoice.show || z < (stopChoice.lines.length ? 10 : STOPS_FROM_ZOOM)) return drawStops();
     loadTransit().then(drawStops);
   }, 120);
 }
@@ -2072,7 +2082,7 @@ function restore() {
   content.hidden = true;
   content.innerHTML = '';
   hint.hidden = false;
-  setSheet(null);
+  setSheet('peek');
   renderHome();
   disarmBack();
 }
@@ -2406,7 +2416,7 @@ function closeSuggest(input) {
   suggestSeq++;
   clearTimeout(suggestTimer);
   if (input) suggestBoxFor(input).innerHTML = '';
-  if (hint.classList.contains('hint--typing') && !hint.hidden) setSheet(null);
+  if (hint.classList.contains('hint--typing') && !hint.hidden) setSheet('peek');
   hint.classList.remove('hint--typing');
 }
 
