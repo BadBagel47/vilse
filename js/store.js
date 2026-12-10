@@ -208,3 +208,18 @@ export function setTipsSeen(seen) {
     return false;
   }
 }
+
+/** "Mindre gång" (F-064): at most 600 m to and from the stops; kept on the phone. */
+export function getShortWalk() {
+  try { return window.localStorage.getItem(PREFIX + 'shortwalk') === '1'; } catch { return false; }
+}
+
+export function setShortWalk(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'shortwalk', '1');
+    else window.localStorage.removeItem(PREFIX + 'shortwalk');
+    return true;
+  } catch {
+    return false;
+  }
+}

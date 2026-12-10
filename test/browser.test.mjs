@@ -140,6 +140,15 @@ try {
   assert.equal(await page.locator('select[name="changes"]').inputValue(), '0');
   await page.locator('select[name="changes"]').selectOption('');
   await page.locator('.trip').first().waitFor();
+  // F-064: "Mindre gång" asks for at most 600 m of walking, and is kept on the phone.
+  await page.locator('[data-action="short-walk"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(tripUrl37, /walk=short/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.shortwalk')), '1');
+  await page.locator('[data-action="short-walk"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.doesNotMatch(tripUrl37, /walk=short/);
+  await page.locator('.trip').first().waitFor();
   page.off('request', watch37);
 
   await page.locator('.trip').first().click();

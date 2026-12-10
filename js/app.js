@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -428,6 +428,7 @@ async function search({ notice = null } = {}) {
   state.selected = null;
   state.drawn = null;
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
+  if (!state.keepWalkAll) state.walkAll = false;
   state.notice = notice;
   clearRoute();
 
@@ -490,6 +491,7 @@ function tripUrl(context, from = state.from) {
     if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
   }
   if (state.maxChange != null) url.searchParams.set('maxChange', String(state.maxChange));
+  if (shortWalk && !state.walkAll) url.searchParams.set('walk', 'short');
   if (context) url.searchParams.set('context', context);
   return url;
 }
@@ -722,6 +724,11 @@ function renderError(err) {
     return renderMessage({ error: true, title, text, retry: true,
       extra: `<div class="actions"><button class="btn" type="button" data-action="last-search">Visa senaste sökningen (${esc(lastWhen(last.at))})</button></div>` });
   }
+  if (type === 'noTrip' && shortWalk && !state.walkAll) {
+    // F-064: no trip with at most 600 m of walking: say so, and offer all trips.
+    return renderMessage({ title, text: 'Det finns ingen resa dit med högst 600 m gång till och från hållplatserna.', retry: false,
+      extra: '<div class="actions"><button class="btn btn--primary" type="button" data-action="walk-all">Visa alla resor</button></div>' });
+  }
   if (type === 'noTrip' && state.maxChange != null) {
     // The change filter (F-037) found nothing: say so, and offer all trips.
     return renderMessage({ title, text: state.maxChange === 0 ? 'Det finns ingen resa utan byten dit just nu.' : 'Det finns ingen resa med högst ett byte dit just nu.', retry: false,
@@ -757,6 +764,7 @@ function badge(v) {
 // D-034: the times under the bar, when each ride leaves and arrives. Where two would
 // collide, the departure wins.
 let showTimes = getShowTimes();
+let shortWalk = getShortWalk();
 function ticks(parts) {
   let acc = 0;
   const cand = [];
@@ -947,6 +955,7 @@ const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 b
 // F-058: chosen among the trips that suit the search: the next ones from now or from the
 // chosen time, or the last ones that arrive in time; trips far too early do not count.
 const REC_POOL = 4;
+const walkMinutes = (t) => (t.parts || []).filter((p) => p.type === 'walk').reduce((m, p) => m + Math.max(0, (p.end - p.start) / 60000), 0);
 const arrModePool = () => state.when?.mode === 'arr';
 function recommendedIndex(list) {
   const idx = list.map((t, i) => i).filter((i) => list[i].vehicles.length);
@@ -963,15 +972,18 @@ function recommendedIndex(list) {
   const WINDOW = 3600000;
   pool = arrModePool() ? pool.filter((i) => shownTimes(list[pool[pool.length - 1]]).arr - shownTimes(list[i]).arr <= WINDOW)
     : pool.filter((i) => shownTimes(list[i]).dep - shownTimes(list[pool[0]]).dep <= WINDOW);
-  const fastest = Math.min(...pool.map((i) => list[i].minutes ?? Infinity));
+  // F-064: walking beyond five minutes counts double, so a long walk weighs against a trip.
+  const cost = (t) => (t.minutes ?? Infinity) + Math.max(0, walkMinutes(t) - 5);
+  const fastest = Math.min(...pool.map((i) => cost(list[i])));
   const arrMode = state.when?.mode === 'arr';
   let best = -1;
   for (const i of pool) {
     const t = list[i];
-    if ((t.minutes ?? Infinity) > fastest + 5) continue;
+    if (cost(t) > fastest + 5) continue;
     const b = list[best];
-    // Fewest changes; then, arriving by a time, the latest start; else the earliest arrival.
-    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && (arrMode ? t.dep > b.dep : t.arr < b.arr))) best = i;
+    // Fewest changes; then less walking; then, arriving by a time, the latest start; else the earliest arrival.
+    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && (walkMinutes(t) < walkMinutes(b) - 2
+      || (Math.abs(walkMinutes(t) - walkMinutes(b)) <= 2 && (arrMode ? t.dep > b.dep : t.arr < b.arr))))) best = i;
   }
   return best;
 }
@@ -1031,7 +1043,8 @@ function renderList() {
       <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
         ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
       </select>${downIcon}</label>
-      <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Med gångtid</button>
+      <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
+      <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
@@ -2812,6 +2825,17 @@ panel.addEventListener('click', (e) => {
     showTimes = !showTimes;
     setShowTimes(showTimes);
     renderList();
+  } else if (action === 'short-walk') {
+    // F-064: at most 600 m to and from the stops, so trips with a change come instead.
+    shortWalk = !(shortWalk && !state.walkAll);
+    state.walkAll = false;
+    setShortWalk(shortWalk);
+    search();
+  } else if (action === 'walk-all') {
+    state.walkAll = true; // this search only: all trips, however far the walk
+    state.keepWalkAll = true;
+    search();
+    state.keepWalkAll = false;
   } else if (action === 'walk') {
     walkTimes = !walkTimes;
     setWalkTimes(walkTimes);
