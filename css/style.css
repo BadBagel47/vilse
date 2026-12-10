@@ -596,7 +596,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .chg-t { display: grid; gap: 1px; }
 .chg-when { font-weight: 500; color: var(--muted); }
 .chg--risky .chg-when { color: inherit; font-weight: 700; }
-.it-row { grid-template-columns: 3.1em 20px minmax(0, 1fr); } /* the time column grows with the text (B-009) */
+.it-row { grid-template-columns: 3.25rem 20px minmax(0, 1fr); } /* grows with the text size (B-009), and in whole pixels so the line and the dots meet exactly (B-016) */
 
 /* F-059: the direction you face, a soft cone under your position dot */
 .me-cone span { display: block; width: 80px; height: 80px; border-radius: 50%;
