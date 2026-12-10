@@ -15,7 +15,9 @@ None open. "Q39 rek, Kör alla" (C, D, E, F; 2026-12-09) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-008 | Medium | New (owner, 2026-12-10: "Ofta när jag öppnar adressen står det snabbt på skärmen Svara på frågan. Vad är det? Det låter lite aggressivt") | geo-kit shows its "requesting" card ("Svara på frågan" / "Webbläsaren frågar om åtkomst. Tryck Tillåt.") while it asks for the position, also when the permission is already given, so it flashes at every start. Proposal: in Vilse, softer texts through geo-kit's text overrides ("Hämtar din plats" / "Om webbläsaren frågar om din plats, tryck Tillåt."); in geo-kit (its own repo, fix there first per the project rule): skip the card when the Permissions API already says "granted" |
 
 ## Done
 
