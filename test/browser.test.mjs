@@ -81,7 +81,7 @@ async function start(page) {
     await page.screenshot({ path: new URL('./out/1-intro.png', import.meta.url).pathname });
     await startBtn.click();
   }
-  await page.waitForFunction(() => !!document.querySelector('.leaflet-interactive, path.leaflet-interactive') || document.querySelectorAll('.leaflet-overlay-pane path').length >= 2, null, { timeout: 15000 });
+  await page.waitForFunction(() => !!document.querySelector('.leaflet-interactive, path.leaflet-interactive') || document.querySelectorAll('.leaflet-overlay-pane path, .leaflet-me-pane path').length >= 2, null, { timeout: 15000 }); // the accuracy circle and the dot (B-020: its own pane)
 }
 
 try {
@@ -169,6 +169,21 @@ try {
   // F-017: the trip has a UL bus, so the ticket button shows.
   assert.equal(await page.locator('.btn--ticket').innerText(), 'Köp biljett i UL-appen');
   assert.match(await page.locator('.btn--ticket').getAttribute('href'), /^intent:#Intent;.*package=se\.ul\.app;S\.browser_fallback_url=https%3A%2F%2Fplay\.google\.com/);
+  // B-021: each row's line runs from its dot's centre to the next row's dot centre.
+  const gaps = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.it-row')];
+    const centre = (row) => { const d = row.querySelector('.it-d').getBoundingClientRect(); return d.top + d.height / 2; };
+    return rows.slice(0, -1).map((row, k) => {
+      const r = row.querySelector('.it-r');
+      const cs = getComputedStyle(r, '::before');
+      const box = r.getBoundingClientRect();
+      return [Math.round(box.top + parseFloat(cs.top) - centre(row)), Math.round(box.bottom - parseFloat(cs.bottom) - centre(rows[k + 1]))];
+    });
+  });
+  assert.ok(gaps.length >= 3 && gaps.every(([a, b]) => Math.abs(a) <= 1 && Math.abs(b) <= 1), `line meets the dots: ${JSON.stringify(gaps)}`);
+  // B-020: the position dot lies above the route.
+  assert.equal(await page.locator('.leaflet-me-pane path').count(), 1, 'the dot in its own pane');
+  assert.ok(await page.evaluate(() => Number(getComputedStyle(document.querySelector('.leaflet-me-pane')).zIndex) > Number(getComputedStyle(document.querySelector('.leaflet-overlay-pane')).zIndex)));
   // B-018: walks as round teal dots with an edge.
   assert.ok(await page.locator('.leaflet-overlay-pane path[stroke-dasharray="0.1 13"][stroke="#0f766e"]').count() >= 1, 'walk dots');
   assert.ok(await page.locator('.leaflet-overlay-pane path[stroke-dasharray="0.1 13"][stroke="#ffffff"]').count() >= 1, 'their edge');

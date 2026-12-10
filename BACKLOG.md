@@ -2,7 +2,7 @@
 
 ## Proposed runs
 
-None open. "Kör alla rek" (B-018, B-019, F-069, 2026-12-10) is done.
+None open. "Kör a" (B-020, B-021, 2026-12-10) is done.
 
 ## Features
 
@@ -15,13 +15,14 @@ None open. "Kör alla rek" (B-018, B-019, F-069, 2026-12-10) is done.
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-021 | The coloured line in a trip's details runs from dot to dot (owner, 2026-12-10, marked on a screenshot: "Här är den gröna sträckan fel"): it started above its own dot and stopped short of the next; B-016 had fixed only the sideways offset | 2026-12-10, measured in Chromium (line ends within 1 px of the dot centres); not on the phone |
+| B-020 | The blue position dot lies above the trip's route, in a map layer of its own (owner, 2026-12-10: "Markören är under rutten"); the accuracy circle and the direction cone stay under the route, line tags and live buses above the dot | 2026-12-10, tested in Chromium; not on the phone |
 | B-019 | The live view no longer jumps down by itself (owner, 2026-12-10): a redraw gave focus back to the last tapped button ("Visa hela resan", the alarm switch) and the phone scrolled to it; now the focus comes back without scrolling, in every view | 2026-12-10, browser test reproduces the jump (188 px) before the fix and none after; not on the phone |
 | B-018 | The walking part of a trip is round teal dots with an edge (white on the light map, dark on the dark), clear of the maps' own grey and white footpaths (owner, 2026-12-10: "svårt att se de streckade linjen"; Q47 rec) | 2026-12-10, screenshots in Chromium on the light and the darkened map; not on Thunderforest's transport map |
 | F-069 | Platforms ("läge B") from UL's own timetable when Trafiklab's trip search gives none (owner, 2026-12-10: "Vi saknar läget"): the data build writes the platform each line uses at each stop, by next stop, stop before and sign; the app fills the gaps on the trip card, map, details, live view, changes and the departure board. Shown only when the data is sure (nine in ten trips agree); nothing rather than a guess | 2026-12-10, real check: Trafiklab's trip from Slottsbacken + UL's data gives bus 11 läge B, as UL's app; tested in Chromium; reviewed by a second model |
