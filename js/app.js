@@ -24,6 +24,9 @@ const content = $('#content');
 const sheetBody = $('#sheet-body');
 const homeSearch = $('#home-search');
 const locateBtn = $('#locate');
+// Zoom buttons (owner, 2026-12-10): one whole step around the middle of the map.
+$('#zoom-in').addEventListener('click', () => { if (state.live?.follow) pauseFollow(); map.zoomIn(1); });
+$('#zoom-out').addEventListener('click', () => { if (state.live?.follow) pauseFollow(); map.zoomOut(1); });
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

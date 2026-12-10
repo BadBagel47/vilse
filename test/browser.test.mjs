@@ -386,6 +386,15 @@ try {
   const z1 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
   assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
   assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
+  // Zoom buttons: one step in and out.
+  const z2 = await gz.evaluate(() => window.__vilseZoom());
+  await gz.locator('#zoom-in').click();
+  await gz.waitForTimeout(400);
+  const z3 = await gz.evaluate(() => window.__vilseZoom());
+  assert.ok(z3 > z2, `zoom button zooms in (${z2} → ${z3})`);
+  await gz.locator('#zoom-out').click();
+  await gz.waitForTimeout(400);
+  assert.ok((await gz.evaluate(() => window.__vilseZoom())) < z3, 'zoom out button');
 
   // F-061: the phone's back button steps back inside Vilse: details → trips → start.
   const pb = await newPage();
