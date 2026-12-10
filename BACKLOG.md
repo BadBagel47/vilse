@@ -21,6 +21,7 @@ None open.
 
 | ID | Description | Done |
 |---|---|---|
+| F-060 | The platform where you board shows on the trip card ("från läge B") and as a tag "Läge B" at the boarding stop on the map, when Trafiklab gives it (owner, 2026-12-10: "Lägg till lägena enligt förslag"; already in details, board, changes and the live view) | 2026-12-10, tested in Chromium |
 | B-014 | The trip list is in time order and starts at the recommended trip (or at the one that fits a chosen time, if earlier); the trips before it wait behind "Visa tidigare (N)" and come in above, marked with a short highlight and read out as "N tidigare resor visas överst" (owner, 2026-12-10: earlier trips appeared below the recommended one) | 2026-12-10, tested in Chromium |
 | B-013 | Departure board tidied: "Res hit" and the direction chips on one row that scrolls sideways, the line chips on a row of their own ("Alla riktningar", "Alla linjer"), end stops without place tags ("mot Stenhagenskolan") | 2026-12-10, tested in Chromium |
 | B-012 | Icons: a cog for Settings (was read as a sun), a list for "Sparade resor" (the star, house or briefcase stays on each saved trip) | 2026-12-10, tested in Chromium |

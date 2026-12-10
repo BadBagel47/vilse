@@ -124,6 +124,8 @@ try {
   assert.deepEqual((await page.locator('.trip').first().locator('.ticks span').allInnerTexts()), ['14:05', '14:12', '14:20', '14:30']);
   // F-055: the parts in order, and when to leave.
   assert.match(first, /Gå 14:01, om 6 min/);
+  // Where to board: the platform on the card and on the map.
+  assert.match(first, /från läge B/);
   await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
   // F-037/F-058: the recommended trip is chosen among the next trips (the 23:50 one is
   // too far off) and comes first.
@@ -147,7 +149,7 @@ try {
   assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats\n8 min att byta');
   assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01,\s+om 6 min/);
   // D-016: line names and the transfer time on the map.
-  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Byte 8 min']);
+  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Läge B', 'Byte 8 min']);
   assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);
   // F-017: the trip has a UL bus, so the ticket button shows.
   assert.equal(await page.locator('.btn--ticket').innerText(), 'Köp biljett i UL-appen');
