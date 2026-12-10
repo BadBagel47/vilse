@@ -824,6 +824,8 @@ function leaveHtml(ms0, time) {
   const k = text.indexOf(', om ');
   return k < 0 ? esc(text) : `<span class="nb">${esc(text.slice(0, k + 1))}</span> <span class="nb">${esc(text.slice(k + 2))}</span>`;
 }
+// The platform the first ride leaves from, when known ("B").
+const firstTrack = (t) => (t.parts || []).find((p) => p.type === 'ride')?.from?.track || '';
 const firstRideLabel = (t) => esc((t.parts || []).find((p) => p.type === 'ride')?.vehicle?.label || '');
 
 // ---------- Living times (F-049) ----------
@@ -1004,6 +1006,7 @@ function renderList() {
     const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
     const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
       late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
+      firstTrack(t) ? `från läge ${esc(firstTrack(t))}` : '',
       t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
     return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
@@ -1200,6 +1203,13 @@ function drawTrip(trip, { fit = true } = {}) {
     if (s.walk || !s.label) continue;
     mapTag(midpoint(s.points), `<span class="map-tag" style="background:${esc(s.bg)};color:${esc(s.text)}">${icon(s.kind)}${s.line ? esc(s.line) : esc(s.label)}</span>`, 'map-tag--line');
   }
+  // Where to board, when the stop has platforms: "Läge B" beside the first stop of each ride
+  // that does not start with a change at the same stop (the change tag says it there).
+  (trip.parts || []).forEach((p, k) => {
+    if (p.type !== 'ride' || !p.from?.track || !Number.isFinite(p.from.lat)) return;
+    if (k > 0 && trip.parts[k - 1].type === 'ride') return;
+    mapTag([p.from.lat, p.from.lon], `<span class="map-tag map-tag--change">Läge ${esc(p.from.track)}</span>`, 'map-tag--side');
+  });
   const ch = changesOf(trip);
   trip.transfers.forEach((x, k) => {
     if (x.minutes == null) return;
