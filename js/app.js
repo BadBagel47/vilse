@@ -423,6 +423,7 @@ async function search({ notice = null } = {}) {
   state.trips = null;
   state.selected = null;
   state.drawn = null;
+  state.startAt = undefined; // the list's first trip is chosen again (B-014)
   state.notice = notice;
   routeLayer.clearLayers();
 
@@ -531,16 +532,40 @@ function shiftTime(date, time, minutes) {
 }
 
 // "Visa tidigare": one page of earlier trips, put first.
+// New trips above the list: marked for a moment, the list shows them from the top, and
+// screen readers hear how many came.
+function showEarlier(added) {
+  state.fresh = new Set(added);
+  renderList();
+  sheetBody.scrollTop = 0;
+  announce(`${added.length} tidigare ${added.length === 1 ? 'resa visas' : 'resor visas'} överst`, { force: true });
+  setTimeout(() => { state.fresh = null; for (const el of content.querySelectorAll('.trip-item--new')) el.classList.remove('trip-item--new'); }, 2400);
+}
+
 async function loadEarlier(button) {
+  // Trips already here but before the recommended one: just show them.
+  const startIdx = state.startAt ? state.trips.indexOf(state.startAt) : -1;
+  if (startIdx > 0) {
+    const added = state.trips.slice(0, startIdx);
+    state.startAt = null;
+    return showEarlier(added);
+  }
   const id = state.request;
   button.disabled = true;
   button.textContent = 'Hämtar…';
   try {
     const more = await fetchTrips(state.earlier);
     if (id !== state.request || !listShown()) return;
-    const before = state.trips.length;
+    const before = new Set(state.trips);
     state.trips = mergeTrips(state.trips, more.trips);
-    state.earlier = state.trips.length > before ? more.prev : null;
+    const added = state.trips.filter((t) => !before.has(t));
+    state.earlier = added.length ? more.prev : null;
+    state.shown = state.trips.length;
+    if (listShown()) {
+      if (added.length) showEarlier(added);
+      else { state.notice = 'Inga tidigare resor hittades.'; renderList(); }
+    }
+    return;
   } catch (err) {
     if (id !== state.request) return;
     if (err?.type === 'noTrip') state.earlier = null;
@@ -958,9 +983,18 @@ function renderList() {
     drawnAt = rec >= 0 ? rec : match >= 0 ? match : state.trips.length ? 0 : -1;
     state.drawn = state.trips[drawnAt] || null;
   }
-  // Q41: the recommended trip first, then the others in time order.
-  const order = state.trips.map((t, i) => i);
-  if (rec > 0) { order.splice(rec, 1); order.unshift(rec); }
+  // B-014 (after Q41): time order, starting at the recommended trip; trips before it wait
+  // behind "Visa tidigare" and come in above it, marked as new.
+  // Start at the recommended trip, or at the one that fits a chosen time if that is earlier;
+  // decided once per search (state.startAt is reset by search()).
+  if (state.startAt === undefined) {
+    const first = [rec, match].filter((k) => k >= 0);
+    const k = first.length ? Math.min(...first) : -1;
+    state.startAt = k > 0 ? state.trips[k] : null;
+  }
+  const startIdx = state.startAt ? state.trips.indexOf(state.startAt) : -1;
+  const order = state.trips.map((t, i) => i).filter((i) => i >= Math.max(0, startIdx));
+  const hiddenEarlier = Math.max(0, startIdx);
   const items = order.map((i) => {
     const t = state.trips[i];
     const st = shownTimes(t);
@@ -971,7 +1005,7 @@ function renderList() {
     const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
       late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
       t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
-    return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
+    return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="legs">${t.vehicles.length ? legBadges(t) : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
@@ -992,7 +1026,7 @@ function renderList() {
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${walkIcon}Med gångtid</button>
     </div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
-    ${state.earlier ? '<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare</button></div>' : ''}
+    ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
     <ul class="trips">${items}</ul>
     ${state.next ? `<div class="more"><button class="btn" type="button" data-action="more">${state.when ? 'Visa senare' : 'Visa fler resor'}</button></div>` : ''}
     <p class="privacy">${esc(PRIVACY)}</p>`, { keep: again });
@@ -2696,6 +2730,7 @@ panel.addEventListener('click', (e) => {
       if (!destMarker) destMarker = L.marker([last.dest.lat, last.dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
       else destMarker.setLatLng([last.dest.lat, last.dest.lon]);
       state.trips = parseResponse(last.body, 100).sort((x, y) => x.dep - y.dep);
+      state.startAt = undefined;
       state.selected = null;
       state.next = null;
       state.earlier = null;
