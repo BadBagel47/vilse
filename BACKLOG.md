@@ -15,14 +15,13 @@ None open. "Q39 rek, Kör alla" (C, D, E, F; 2026-12-09) is done.
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-008 | Medium | New (owner, 2026-12-10: "Ofta när jag öppnar adressen står det snabbt på skärmen Svara på frågan. Vad är det? Det låter lite aggressivt") | geo-kit shows its "requesting" card ("Svara på frågan" / "Webbläsaren frågar om åtkomst. Tryck Tillåt.") while it asks for the position, also when the permission is already given, so it flashes at every start. Proposal: in Vilse, softer texts through geo-kit's text overrides ("Hämtar din plats" / "Om webbläsaren frågar om din plats, tryck Tillåt."); in geo-kit (its own repo, fix there first per the project rule): skip the card when the Permissions API already says "granted" |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-008 | geo-kit's "Svara på frågan" card flashed at every start: Vilse now shows "Hämtar din plats" / "Om webbläsaren frågar om din plats, tryck Tillåt." (geo-kit text override). The flash itself is geo-kit behaviour: proposal sent to the Geo Kit session 2026-12-10 (skip the card when the permission is already "granted", plus a review of its Swedish texts that talk about games) | 2026-12-10, tested in Chromium |
 | F-055 | Design pass after the approved sketches (private artifact https://claude.ai/artifact/Lx1UQC6fSiHwbbvFPPBShZ): trip list "Till <plats>" with three choice chips (time, changes, walking time; "Tider" moved to Settings), cards with flags, the parts in order and "Gå 14:01, om 3 min"; trip details as one line from top to bottom; live view with one big instruction and minutes beside it, a bar with a dot per ride, "Sedan" and real switches; departure board with realtime first and "+2 min"; start view with a search field, chips and "Nära dig" cards; suggestions with the typed part in bold; tokens (text sizes, 4 px spacing, corners) | 2026-12-09, tested in Chromium light and dark; not on a phone |
 | F-056 | Each change explained: "Stanna kvar vid läge B", "Byt från läge B till läge D", "Byt på samma hållplats", or "Gå 180 m till X, läge C (ca 3 min) · 5 min över" (distance from the stops when ResRobot gives no walk); a change that realtime makes impossible is shown in red; in trip details, on the card and on the map | 2026-12-09, unit-tested; tested in Chromium |
 | F-052 | Views fade in gently, skeleton cards while trips load; nothing moves with "reduce motion" | 2026-12-09, tested in Chromium |

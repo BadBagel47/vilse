@@ -205,6 +205,9 @@ mountGeoKitUI(kit, {
     introPrivacy: PRIVACY,
     desktopBody: '{app} fungerar bäst i en telefon med GPS. Här kan du ändå titta på kartan.',
     noGpsBody: 'Den vet bara ungefär var du är (±{accuracy} m), utifrån wifi eller internetanslutningen. Resorna utgår från den ungefärliga positionen.',
+    // B-008: shown while the position is asked for, also when it is already allowed.
+    requestingTitle: 'Hämtar din plats',
+    requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
   },
 });
 
