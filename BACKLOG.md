@@ -2,12 +2,19 @@
 
 ## Proposed runs
 
-None open. "Kör alla, Q41 Q42 rek" (2026-12-10) is done.
+Snapshot 2026-12-10:
+
+- **A** – strong model, high level – F-064 (less walking: "Mindre gång" choice through the Worker, walking counted in the recommendation)
+- **B** – standard model, medium level – F-062 (heading and choices stay at the top while lists scroll)
+- **C** – strong model, medium level – F-065 (cleaner start view with more map) – waits for answers (which ideas)
+- **D** – standard model, medium level – F-066 (switch maps on the map, calmer map styles) – terms to be checked first
 
 ## Features
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| F-065 | Medium | New, ideas only (owner, 2026-12-10: "UL har ett mer clean gränssnitt och kompakt sökgränssnitt och mer kartvy i startläge … Gör inget åt det än, men vad skulle vi kunna göra för att få något liknande?") | A cleaner start view with more map. Ideas: the panel starts small (search field and the chips for saved and recent places only, about 80 % map), "Nära dig" when the panel is pulled up; or a search field floating over the map with the panel hidden until a search or a tap; "Nära dig" as one line ("Buss 3 om 5 min från Dragarbrunn") that opens on a tap; fewer stop dots at the start (only zoomed in, or with the stops button); a calmer map style (F-066). Questions for later: which of these, and whether "Nära dig" stays visible at the start |
+| F-066 | Low | New, ideas only (owner, 2026-12-10: "Använder vi kartorna från thunder? Kan vi skifta mellan kartor?") | Map switching: today the map is chosen in Settings → Karta (OpenStreetMap by default, Thunderforest's transport map as the choice). Ideas: a map button on the map to switch at once; calmer light/dark styles closer to UL's look (e.g. CARTO, Stadia, Thunderforest's other styles); each has its own terms and some need a key: to be checked before choosing. Google's maps (used by UL's app) are not usable without an agreement and cost |
 | F-064 | High | New (owner, 2026-12-10, comparing with UL's app: "ULs app är ut att ha förslag på fler ruttar med byten som ger mindre gång?"; "Ja" to adding A and B) | Less walking. (A) a choice "Mindre gång" among the chips above the trips: the Worker passes ResRobot's walk limits for the start and end (originWalk/destWalk, e.g. at most 500 m), so trips with a change come instead of long walks; to be tried with real searches first (e.g. Luthagen → Lyssnavägen 16:00, where UL's app offers Buss 1 → Regementsvägen → Buss 11 and ResRobot did not, not even with "Högst 1 byte"). (B) the recommended trip counts long walks against a trip, not only travel time and changes. Found 2026-12-10: the 11-minute end walk in the owner's saved trip comes from its destination being a map point about 770 m from the stop Lyssnavägen |
 | F-062 | High | New (owner, 2026-12-10, screenshot of a long trip list: "Låt kontrollerna vara tillgängliga utan att man måste scrolla ända upp") | The heading row (back, title, save, close) and the choice chips (time, changes, walking time) stay at the top of the panel while the list scrolls under them; the same for the departure board's rows and the live view's heading |
 | F-015 | Medium | Built 2026-12-09; UL verified with real answers 2026-12-09 (operator \"UL\", lines 2/10 green, 115 yellow); other regions' operator names still unverified | Bus colours like the real buses: in Uppsala (UL) city buses are green and regional buses yellow (owner, 2026-12-09). ResRobot has no colour or city/regional field as far as known (`catCode` 7 / "Länstrafik - Buss" for both); likely rule: UL line number 1–99 city (green), 100+ regional (yellow), recognised via `Product.operator`/`operatorCode`. Verify the fields in a real answer first (needs agent access to vilse-api, requested from INFRA). Question: only UL, or other regions' colours too? |
