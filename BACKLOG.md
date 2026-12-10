@@ -16,7 +16,9 @@ None open. "Q39 rek, Kör alla" (C, D, E, F; 2026-12-09) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-009 | Medium | New (owner, 2026-12-10, phone screenshot of trip details: "Texten skärs i toppen (förmodligen för att koordinaterna trycker ner på två rader)") | The heading of a view is cut at the top: the heading row has a negative top margin (from before the panel got a handle and a scrolling body), which shows when the line under it wraps (here "till N 59° 46.955 E 017° 37.520"). Also seen: a destination given as coordinates is named by its coordinates in the heading and the last row ("till platsen" or the nearest address would read better), and walks of a kilometre or more read "1120 m" (should be "1,1 km") |
 
 ## Done
 
