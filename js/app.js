@@ -194,7 +194,24 @@ const state = {
 // F-059 (Q42): the compass on, to show which way you face as a cone on your dot. The map
 // itself is not turned (Leaflet cannot rotate it).
 const kit = new GeoKit({ heading: window.__vilseNoCompass ? false : 'map' }); // the browser test has no compass
-mountGeoKitUI(kit, {
+// geo-kit's screens and bars see no compass (F-059): the cone is a quiet extra, so no
+// compass cards, calibration or "hold the phone flatter" bars in a trip planner. To be
+// replaced by a quiet-compass option in geo-kit (suggested to its session).
+const quietState = new WeakMap();
+const uiKit = new Proxy(kit, {
+  get(target, key) {
+    if (key === 'getState') {
+      return () => {
+        const st = target.getState();
+        if (!quietState.has(st)) quietState.set(st, { ...st, compass: null, direction: { ...st.direction, heading: null, source: null } });
+        return quietState.get(st);
+      };
+    }
+    const v = target[key];
+    return typeof v === 'function' ? v.bind(target) : v;
+  },
+});
+mountGeoKitUI(uiKit, {
   lang: 'sv',
   noGps: 'warn',
   waitForFix: false,
@@ -220,12 +237,13 @@ mountGeoKitUI(kit, {
 });
 
 kit.subscribe(() => {
-  const { location, direction } = kit.getState();
-  showHeading(direction);
+  const { location, direction, compass } = kit.getState();
+  showHeading(direction, compass, false);
   state.locStatus = location.status;
   if (location.fix && location.fix !== state.fix) {
     state.fix = location.fix;
     showMe(location.fix);
+    showHeading(direction, compass, true);
     loadNear(); // once per opening (Q36), again when stale or far moved
     if (state.pending && state.dest) search();
     checkMissed();
@@ -253,30 +271,35 @@ function showMe(fix) {
   }
 }
 
-// The direction you face, as a soft cone under your dot (F-059); hidden without a heading.
+// The direction you face, as a soft cone under your dot (F-059); hidden without a sure
+// heading (compass working, or the direction of travel).
 let meCone = null;
-let coneDeg = null;
+let coneShown = null; // the angle drawn, not wrapped, so it turns the short way
 const coneIcon = L.divIcon({ className: 'me-cone', iconSize: [80, 80], iconAnchor: [40, 40], html: '<span></span>' });
-function showHeading(direction) {
-  const deg = direction && Number.isFinite(direction.heading) ? direction.heading : null;
+map.createPane('cone').style.zIndex = 390; // under the route and the position dot
+function showHeading(direction, compass, moved) {
+  const sure = direction?.source === 'course' || (compass && compass.status === 'ok');
+  const deg = sure && Number.isFinite(direction?.heading) ? direction.heading : null;
   if (deg === null || !state.fix) {
-    if (meCone) { meCone.remove(); meCone = null; coneDeg = null; }
+    if (meCone) { meCone.remove(); meCone = null; coneShown = null; }
     return;
   }
-  const ll = [state.fix.lat, state.fix.lon];
   if (!meCone) {
-    meCone = L.marker(ll, { icon: coneIcon, interactive: false, keyboard: false, zIndexOffset: -100 }).addTo(meLayer);
-  } else {
-    meCone.setLatLng(ll);
+    meCone = L.marker([state.fix.lat, state.fix.lon], { icon: coneIcon, interactive: false, keyboard: false, pane: 'cone' }).addTo(meLayer);
+  } else if (moved) {
+    meCone.setLatLng([state.fix.lat, state.fix.lon]);
   }
-  if (coneDeg === null || Math.abs(((deg - coneDeg + 540) % 360) - 180) >= 2) {
-    coneDeg = deg;
-    const el = meCone.getElement()?.firstElementChild;
-    if (el) el.style.transform = `rotate(${Math.round(deg)}deg)`;
-  }
+  const delta = coneShown === null ? deg : ((deg - coneShown + 540) % 360) - 180;
+  if (coneShown !== null && Math.abs(delta) < 2) return;
+  coneShown = coneShown === null ? deg : coneShown + delta;
+  const el = meCone.getElement()?.firstElementChild;
+  if (el) el.style.transform = `rotate(${Math.round(coneShown)}deg)`;
 }
 
 locateBtn.addEventListener('click', () => {
+  // Where the compass needs a tap (iPhone), the "show my position" tap starts it (F-059).
+  const c = kit.getState().compass;
+  if (c && c.needsGesture && c.status === 'off') kit.retryCompass();
   if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), 15));
 });
 
@@ -319,6 +342,7 @@ map.on('dblclick', (e) => {
 
 // ---------- One-finger zoom (F-041) ----------
 window.__vilseZoom = () => map.getZoom(); // read by the browser test
+window.__vilseKit = () => kit.getState(); // read by the browser test
 // Double tap and hold, then drag down to zoom in and up to zoom out, around the finger, as
 // in Google Maps. A double tap without dragging zooms in one step.
 {
@@ -897,13 +921,14 @@ function recommendedIndex(list) {
   const target = state.when ? toSwedishDate(state.when.date, state.when.time) : null;
   if (target && state.when.mode === 'arr') pool = idx.filter((i) => shownTimes(list[i]).arr <= target).slice(-REC_POOL);
   else {
-    const from = target || new Date(Date.now() - 60000);
-    pool = idx.filter((i) => shownTimes(list[i]).dep >= from).slice(0, REC_POOL);
+    // From now: the door-to-door start (a trip you should already have left for does not count).
+    pool = target ? idx.filter((i) => shownTimes(list[i]).dep >= target).slice(0, REC_POOL)
+      : idx.filter((i) => list[i].dep >= Date.now() - 60000).slice(0, REC_POOL);
   }
-  if (!pool.length) return -1;
+  if (pool.length < 2) return -1; // one trip alone is not a recommendation
   // And close in time: within an hour of the first (or, arriving by a time, the last) of them.
   const WINDOW = 3600000;
-  pool = arrModePool(list, pool) ? pool.filter((i) => shownTimes(list[pool[pool.length - 1]]).arr - shownTimes(list[i]).arr <= WINDOW)
+  pool = arrModePool() ? pool.filter((i) => shownTimes(list[pool[pool.length - 1]]).arr - shownTimes(list[i]).arr <= WINDOW)
     : pool.filter((i) => shownTimes(list[i]).dep - shownTimes(list[pool[0]]).dep <= WINDOW);
   const fastest = Math.min(...pool.map((i) => list[i].minutes ?? Infinity));
   const arrMode = state.when?.mode === 'arr';
@@ -1170,7 +1195,8 @@ function fitToTrip(trip) {
 // The panel may still be growing when a trip is fitted: fit once more when it has settled.
 let lastFit = null;
 panel.addEventListener('transitionend', (e) => {
-  if (e.propertyName !== 'height' || !lastFit || Date.now() - lastFit.at > 1000) return;
+  if (e.target !== panel || e.propertyName !== 'height' || !lastFit || Date.now() - lastFit.at > 1000) return;
+  if (state.live) { lastFit = null; return; } // the live view's follow mode moves the map
   const { trip } = lastFit;
   lastFit = null;
   if (!trip || state.trips?.includes(trip)) fitToTrip(trip);
@@ -1401,25 +1427,38 @@ function checkAlert() {
   alertNow(s.left === 1 ? `Nästa hållplats: ${s.alight}. Dags att gå av.` : `Kliv av här, vid ${s.alight}.`);
 }
 
-// B-010: a redraw by a timer or GPS waits while the finger is on the panel or it was just
-// scrolled, so the view does not jump under the finger.
-let panelTouch = false;
+// B-010: a redraw by a timer or GPS waits while the finger is on the panel or it is still
+// scrolling (a flick goes on after the finger lifts), so the view does not jump under it.
+let touchAt = 0;          // when a touch on the panel began (0: none now)
+let touchTarget = null;
 let panelScrolledAt = 0;
-let liveWaiting = false;
-const panelBusy = () => panelTouch || Date.now() - panelScrolledAt < 1500;
-sheetBody.addEventListener('touchstart', () => { panelTouch = true; }, { passive: true });
-const panelLetGo = () => {
-  panelTouch = false;
-  panelScrolledAt = Date.now();
-  if (liveWaiting) setTimeout(() => { if (liveWaiting && !panelBusy()) { liveWaiting = false; renderLive({ auto: true }); } }, 1600);
+let lastTouchEnd = 0;
+let liveRetry = null;
+const panelBusy = () => {
+  const touching = touchAt && touchTarget?.isConnected && Date.now() - touchAt < 10000;
+  return touching || Date.now() - panelScrolledAt < 800;
 };
+sheetBody.addEventListener('touchstart', (e) => { touchAt = Date.now(); touchTarget = e.target; }, { passive: true });
+const panelLetGo = () => { touchAt = 0; touchTarget = null; lastTouchEnd = Date.now(); panelScrolledAt = Date.now(); };
 sheetBody.addEventListener('touchend', panelLetGo, { passive: true });
 sheetBody.addEventListener('touchcancel', panelLetGo, { passive: true });
 sheetBody.addEventListener('wheel', () => { panelScrolledAt = Date.now(); }, { passive: true });
+// Scrolling that the user started (by finger, its flick, the wheel or the scrollbar).
+sheetBody.addEventListener('scroll', () => { if (touchAt || Date.now() - lastTouchEnd < 3000 || Date.now() - panelScrolledAt < 800) panelScrolledAt = Date.now(); }, { passive: true });
+sheetBody.addEventListener('pointerdown', () => { panelScrolledAt = Date.now(); });
+function retryLive() {
+  clearTimeout(liveRetry);
+  liveRetry = setTimeout(() => {
+    liveRetry = null;
+    if (!state.live || !content.querySelector('.live')) return;
+    if (panelBusy()) return retryLive();
+    renderLive({ auto: true });
+  }, 900);
+}
 
 function renderLive({ auto = false } = {}) {
-  if (auto && content.querySelector('.live') && panelBusy()) { liveWaiting = true; checkAlert(); return; }
-  liveWaiting = false;
+  if (auto && content.querySelector('.live') && panelBusy()) { checkAlert(); retryLive(); return; }
+  clearTimeout(liveRetry);
   const t = state.trips?.[state.selected];
   if (!t || !state.live) return;
   lastLiveRender = Date.now();
@@ -1454,11 +1493,13 @@ function renderLive({ auto = false } = {}) {
   // Q43: the title says what to do, the box when: stops left on board, else minutes, or
   // the clock time when more than an hour away.
   const at = (ms) => new Date(now.getTime() + ms);
-  const big = s.phase === 'ride' && Number.isFinite(s.left) && s.left > 0 ? { n: String(s.left), unit: s.left === 1 ? 'hållplats' : 'hållplatser' }
+  const knownStops = (t.parts[s.current]?.stops?.length || 0) >= 2; // else live.js guesses
+  const before = s.phase === 'before';
+  const big = s.phase === 'ride' && knownStops && Number.isFinite(s.left) && s.left > 0 ? { n: String(s.left), unit: s.left === 1 ? 'hållplats' : 'hållplatser' }
     : !Number.isFinite(s.untilMs) ? null
       : s.untilMs <= 30000 ? { n: 'nu', unit: '' }
-        : s.untilMs < 3600000 ? { n: String(Math.ceil(s.untilMs / 60000)), unit: 'min' }
-          : { n: hm(at(s.untilMs)), unit: 'klockan', clock: true };
+        : s.untilMs < 3600000 ? { n: String(Math.ceil(s.untilMs / 60000)), unit: before ? 'min tills du går' : 'min' }
+          : { n: hm(at(s.untilMs)), pre: before ? 'gå kl.' : 'kl.', clock: true };
   const later = t.parts.filter((p, k) => p.type === 'ride' && k > Math.max(0, s.current));
   const sedan = L1.full ? fullTimeline(t, s.current) : later.length ? `<h3 class="live-h">Sedan</h3><ul class="live-next">${later.map((p) => `<li>${badge(p.vehicle)}<span>till ${esc(p.to.name)}</span><span class="tn">${esc(hm(p.start))}–${esc(hm(p.end))}</span></li>`).join('')}</ul>` : '';
   const full = `${sedan}<button class="link-btn" type="button" data-action="live-full">${L1.full ? 'Visa kortare' : 'Visa hela resan'}</button>`;
@@ -1469,7 +1510,7 @@ function renderLive({ auto = false } = {}) {
       ${banner}
       <div class="live-now"><div><p class="live-title">${esc(s.action || s.title)}</p>
       ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}</div>
-      ${big ? `<p class="live-big${big.clock ? ' live-big--clock' : ''}" aria-hidden="true"><b class="tn">${esc(big.n)}</b>${big.unit ? `<span>${esc(big.unit)}</span>` : ''}</p>` : ''}</div>
+      ${big ? `<p class="live-big${big.clock ? ' live-big--clock' : ''}">${big.pre ? `<span>${esc(big.pre)}</span>` : ''}<b class="tn">${esc(big.n)}</b>${big.unit ? `<span>${esc(big.unit)}</span>` : ''}</p>` : ''}</div>
       ${alts}
       ${summary}
       ${full}
@@ -2643,7 +2684,7 @@ panel.addEventListener('click', (e) => {
     try {
       state.dest = last.dest;
       state.destLabel = last.label;
-      state.destNamed = last.named;
+      state.destNamed = last.named && !parseCoords(last.label);
       if (!destMarker) destMarker = L.marker([last.dest.lat, last.dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
       else destMarker.setLatLng([last.dest.lat, last.dest.lon]);
       state.trips = parseResponse(last.body, 100).sort((x, y) => x.dep - y.dep);

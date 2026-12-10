@@ -604,3 +604,4 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   -webkit-mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 70%); mask-image: radial-gradient(circle, #000 0, #000 30%, transparent 70%);
   transition: transform .2s linear; }
 @media (prefers-reduced-motion: reduce) { .me-cone span { transition: none; } }
+.live-big > span { display: block; }

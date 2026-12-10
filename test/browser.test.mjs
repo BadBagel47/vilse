@@ -181,7 +181,7 @@ try {
   await page.locator('.live-title').waitFor();
   // Q43: what to do in the title, the time in the box.
   assert.equal(await page.locator('.live-title').innerText(), 'Gå till Stora torget');
-  assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min');
+  assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min tills du går');
   await page.locator('[data-action="live-full"]').click();
   assert.equal(await page.locator('.vt-item').count(), 5);
   await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
