@@ -15,7 +15,9 @@ None open. "Kör A rek" (F-068, 2026-12-10) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-017 | Low | New (owner, 2026-12-10: "Notisen med gps-info har ibland bruten text som inte ser snyggt ut") | geo-kit's GPS bar at the top of the map (e.g. "Osäker position (±31 m). Den blir bättre utomhus.") wraps at random places, can split "±31" from "m", and is a fully rounded pill even on two lines. Proposal, in Vilse's own styles and text overrides (geo-kit's look is overridable): number and unit kept together, the lines balanced (two even lines, the second starting at a sentence), a smaller corner radius when it wraps; the same suggestion to the Geo Kit session for its defaults |
 
 ## Done
 
