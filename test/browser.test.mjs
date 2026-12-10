@@ -387,6 +387,22 @@ try {
   assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
   assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
 
+  // F-061: the phone's back button steps back inside Vilse: details → trips → start.
+  const pb = await newPage();
+  await start(pb);
+  const bb = await pb.locator('#map').boundingBox();
+  await pb.mouse.click(bb.x + bb.width / 2, bb.y + 80);
+  await pb.locator('.trip').first().click();
+  await pb.locator('.it').waitFor();
+  await pb.goBack();
+  await pb.locator('ul.trips').waitFor();
+  assert.equal(await pb.locator('.it').count(), 0, 'back to the trips');
+  await pb.goBack();
+  await pb.locator('#hint').waitFor();
+  assert.ok(await pb.locator('#hint').isVisible(), 'back to the start view');
+  assert.equal(await pb.locator('.dest-pin').count(), 0);
+  assert.match(pb.url(), /^http:\/\/localhost/, 'still in the app');
+
   // F-054: three tips the first time, then never again.
   const pt = await newPage();
   await pt.addInitScript(() => { window.__vilseNoTips = false; });
