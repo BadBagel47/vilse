@@ -40,7 +40,7 @@ async function newPage() {
     timezoneId: 'Europe/Stockholm',
   });
   const page = await context.newPage();
-  await page.addInitScript(() => { window.__vilseNoRefresh = true; window.__vilseNoTips = !window.__vilseTips; }); // the clock jumps in these tests; tips tested on their own
+  await page.addInitScript(() => { window.__vilseNoRefresh = true; window.__vilseNoTips = !window.__vilseTips; window.__vilseNoCompass = true; }); // the clock jumps in these tests; tips tested on their own
   // The sample trips leave at 14:05 on 8 Dec 2026: start the page's clock before that.
   await page.clock.install({ time: new Date('2026-12-08T13:55:00+01:00') });
   page.on('pageerror', (e) => errors.push(e.message));
@@ -125,8 +125,10 @@ try {
   // F-055: the parts in order, and when to leave.
   assert.match(first, /Gå 14:01, om 6 min/);
   await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
-  // F-037: the recommended trip (fewest changes within 5 min of the fastest) and the chips.
-  assert.equal(await page.locator('.trip').nth(1).locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
+  // F-037/F-058: the recommended trip is chosen among the next trips (the 23:50 one is
+  // too far off) and comes first.
+  assert.equal(await page.locator('.trip').nth(0).locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
+  assert.equal(await page.locator('.flag', { hasText: 'Rekommenderad' }).count(), 1);
   let tripUrl37 = '';
   const watch37 = (r) => { if (r.url().startsWith(`${WORKER}/trip`)) tripUrl37 = r.url(); };
   page.on('request', watch37);
@@ -142,8 +144,8 @@ try {
   await page.locator('.it').waitFor();
   // F-055: one line from top to bottom; F-056: the change says where.
   assert.deepEqual(await page.locator('.it-n').allInnerTexts(), ['Din position', 'Stora torget, läge B', 'Uppsala Centralstation', 'Uppsala Centralstation', 'Gamla Uppsala station', 'Framme']);
-  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats · 8 min att byta');
-  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01, om 6 min/);
+  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats\n8 min att byta');
+  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01,\s+om 6 min/);
   // D-016: line names and the transfer time on the map.
   assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Byte 8 min']);
   assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);
@@ -177,7 +179,9 @@ try {
   // D-035: live trip view.
   await page.locator('[data-action="live"]').click();
   await page.locator('.live-title').waitFor();
-  assert.equal(await page.locator('.live-title').innerText(), 'Gå om 6 min');
+  // Q43: what to do in the title, the time in the box.
+  assert.equal(await page.locator('.live-title').innerText(), 'Gå till Stora torget');
+  assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min tills du går');
   await page.locator('[data-action="live-full"]').click();
   assert.equal(await page.locator('.vt-item').count(), 5);
   await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
@@ -189,10 +193,10 @@ try {
   // F-043: back in the list, one trip's route is on the map; the map button switches it.
   assert.equal(await page.locator('.trip-map[aria-pressed="true"]').count(), 1);
   const tagsBefore = await page.locator('.map-tag').allInnerTexts();
-  // The recommended trip (the second, no changes) is drawn first; switch to the first.
-  assert.equal(await page.locator('.trip-map').nth(1).getAttribute('aria-pressed'), 'true');
-  await page.locator('.trip-map').nth(0).click();
+  // The recommended trip (first) is drawn; switch to the second.
   assert.equal(await page.locator('.trip-map').nth(0).getAttribute('aria-pressed'), 'true');
+  await page.locator('.trip-map').nth(1).click();
+  assert.equal(await page.locator('.trip-map').nth(1).getAttribute('aria-pressed'), 'true');
   assert.notDeepEqual(await page.locator('.map-tag').allInnerTexts(), tagsBefore, 'the other trip drawn');
   assert.ok(await page.locator('ul.trips').isVisible(), 'the list stays open');
   // The second trip has no UL leg: no ticket button.

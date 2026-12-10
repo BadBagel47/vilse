@@ -409,21 +409,23 @@ export function changeInfo(parts) {
     let kind;
     let text;
     let short;
+    let what;
     if (sameStop) {
       if (from?.track && to?.track && from.track === to.track) {
         kind = 'track';
-        text = `Stanna kvar vid läge ${to.track} · ${wait}`;
+        what = `Stanna kvar vid läge ${to.track}`;
         short = 'byte vid samma läge';
       } else if (from?.track && to?.track) {
         kind = 'stop';
-        text = `Byt från läge ${from.track} till läge ${to.track} · ${wait}`;
+        what = `Byt från läge ${from.track} till läge ${to.track}`;
         short = `byte: läge ${from.track} → ${to.track}`;
       } else {
         kind = 'stop';
-        text = `Byt på samma hållplats${to?.track ? `, till läge ${to.track}` : ''} · ${wait}`;
+        what = `Byt på samma hållplats${to?.track ? `, till läge ${to.track}` : ''}`;
         short = 'byte på samma hållplats';
       }
-      out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, text, short, risky: waitMin < 0 });
+      text = `${what} · ${wait}`;
+      out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, what, when: wait, text, short, risky: waitMin < 0 });
       return;
     }
     const walkNeed = walkMin || (meters ? Math.ceil(meters / 75) : 0);
@@ -431,9 +433,10 @@ export function changeInfo(parts) {
     const where = `${to?.name || 'nästa hållplats'}${to?.track ? `, läge ${to.track}` : ''}`;
     const dist = meters ? `${fmtMeters(meters)} ` : '';
     const spare = spareMin < 0 ? 'bytet hinns troligen inte' : `${spareMin} min över`;
-    text = `Gå ${dist}till ${where}${walkNeed ? ` (ca ${walkNeed} min)` : ''} · ${spare}`;
+    what = `Gå ${dist}till ${where}${walkNeed ? ` (ca ${walkNeed} min)` : ''}`;
+    text = `${what} · ${spare}`;
     short = meters ? `byte: gå ${fmtMeters(meters)}` : 'byte: annan hållplats';
-    out.push({ after: i, kind: 'walk', from, to, meters, walkMin: walkNeed, waitMin, spareMin, text, short, risky: spareMin < 0 });
+    out.push({ after: i, kind: 'walk', from, to, meters, walkMin: walkNeed, waitMin, spareMin, what, when: spare, text, short, risky: spareMin < 0 });
   });
   return out;
 }

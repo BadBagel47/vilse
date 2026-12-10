@@ -51,12 +51,12 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
   const destination = last?.to;
   const nearDest = p && destination && distanceMeters(p, destination) - p.acc <= AT_STOP_M;
   if (nearDest || (arr && now - arr > (p ? ARRIVED_LATE_MS : ARRIVED_MS))) {
-    return { ...base, progress: 1, remaining: '', phase: 'arrived', title: 'Framme', sub: destination?.name ? `Vid ${destination.name}` : '', tone: '', current: parts.length };
+    return { ...base, progress: 1, remaining: '', phase: 'arrived', title: 'Framme', action: 'Framme', sub: destination?.name ? `Vid ${destination.name}` : '', tone: '', current: parts.length };
   }
   // Once missed, it stays missed until the traveller switches or ends (the app passes `missed`).
   if (missed || missedStatus(trip, fix, now) === 'missed') {
     const r = trip.rides[0];
-    return { ...base, phase: 'missed', title: `Du hann inte med ${r.label} kl. ${r.time}`, sub: 'Här är nya förslag från där du står.', tone: 'bad', current: 0 };
+    return { ...base, phase: 'missed', title: `Du hann inte med ${r.label} kl. ${r.time}`, action: `Du hann inte med ${r.label} kl. ${r.time}`, sub: 'Här är nya förslag från där du står.', tone: 'bad', current: 0 };
   }
 
   // The part the clock says we are in; the first ride is not over until it has left.
@@ -74,17 +74,17 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
     // The clock says the vehicle has left, but the position says otherwise: still waiting
     // at the stop (it is late), or not yet there (hurry, within the grace minute).
     if (p && near(part.from)) {
-      return { ...base, phase: ridesEarlier ? 'change' : 'atstop', title: `${ridesEarlier ? 'Byte: ' : ''}${v.label} går nu`, sub: `Du är vid ${part.from.name}${part.from.track ? `, läge ${part.from.track}` : ''}`, tone: '', current: i };
+      return { ...base, phase: ridesEarlier ? 'change' : 'atstop', title: `${ridesEarlier ? 'Byte: ' : ''}${v.label} går nu`, action: `${ridesEarlier ? 'Byt till' : 'Ta'} ${v.label}`, untilMs: 0, sub: `Du är vid ${part.from.name}${part.from.track ? `, läge ${part.from.track}` : ''}`, tone: '', current: i };
     }
     if (p && distanceToPath(p, line) - p.acc > ON_RIDE_M && !ridesEarlier) {
-      return { ...base, phase: 'hurry', title: `Skynda: ${v.label} går nu`, sub: `${fmtM(distanceMeters(p, part.from) * DETOUR)} kvar till ${part.from.name}`, tone: 'warn', current: i };
+      return { ...base, phase: 'hurry', title: `Skynda: ${v.label} går nu`, action: `Skynda till ${part.from.name}`, untilMs: 0, sub: `${fmtM(distanceMeters(p, part.from) * DETOUR)} kvar till ${part.from.name}`, tone: 'warn', current: i };
     }
     const sub = `${v.label}${part.direction ? ` mot ${part.direction}` : ''} · ${part.to.name} kl. ${hhmm(part.end)}`;
     if (part.stops.length < 2) {
       // No stop list: name the stop instead of counting.
       // Without stops, "next stop" is only known in the last couple of minutes.
       const soon = part.end - now < 120000;
-      return { ...base, phase: 'ride', title: `Kliv av vid ${part.to.name}`, sub, tone: '', current: i, left: soon ? 1 : 2, alight: part.to.name };
+      return { ...base, phase: 'ride', title: `Kliv av vid ${part.to.name}`, action: `Kliv av vid ${part.to.name}`, untilMs: part.end - now, sub, tone: '', current: i, left: soon ? 1 : 2, alight: part.to.name };
     }
     // On board: count from the last stop passed (by position), else by the clock.
     const stops = part.stops;
@@ -101,13 +101,13 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
     }
     const left = Math.max(0, stops.length - 1 - passed);
     const title = left > 1 ? `Kliv av om ${left} hållplatser` : left === 1 ? 'Kliv av vid nästa hållplats' : 'Kliv av här';
-    return { ...base, phase: 'ride', title, sub, tone: '', current: i, left, alight: part.to.name };
+    return { ...base, phase: 'ride', title, action: title, sub, tone: '', current: i, left, alight: part.to.name };
   }
 
   if (!nextRide) {
     // The last walk to the destination.
     const d = p && destination ? distanceMeters(p, destination) * DETOUR : last.meters;
-    return { ...base, phase: 'final', title: `Gå ${fmtM(d)} till målet`, sub: `Framme cirka ${hhmm(arr)}`, tone: '', current: i };
+    return { ...base, phase: 'final', title: `Gå ${fmtM(d)} till målet`, action: `Gå ${fmtM(d)} till målet`, sub: `Framme cirka ${hhmm(arr)}`, tone: '', current: i };
   }
 
   const label = nextRide.vehicle.label;
@@ -115,28 +115,30 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
   const stop = nextRide.from;
   const track = stop.track ? `, läge ${stop.track}` : '';
   if (ridesBefore) {
-    return { ...base, phase: 'change', title: `Byte: ${goesIn(label, untilDep)}`, sub: `${stop.name}${track}`, tone: '', current: i };
+    return { ...base, phase: 'change', title: `Byte: ${goesIn(label, untilDep)}`, action: `Byt till ${label}`, untilMs: untilDep, sub: `${stop.name}${track}`, tone: '', current: i };
   }
   if (p && distanceMeters(p, stop) - p.acc <= AT_STOP_M) {
-    return { ...base, phase: 'atstop', title: goesIn(label, untilDep), sub: `Du är vid ${stop.name}${track}`, tone: '', current: i };
+    return { ...base, phase: 'atstop', title: goesIn(label, untilDep), action: `Ta ${label}`, untilMs: untilDep, sub: `Du är vid ${stop.name}${track}`, tone: '', current: i };
   }
   if (now < dep) {
-    return { ...base, phase: 'before', title: `Gå om ${inText(dep - now)}`, sub: `till ${stop.name}${p ? `, ${fmtM(distanceMeters(p, stop) * DETOUR)}` : ''}`, tone: '', current: -1 };
+    return { ...base, phase: 'before', title: `Gå om ${inText(dep - now)}`, action: `Gå till ${stop.name}`, untilMs: dep - now, sub: `${label} går ${hhmm(nextRide.start)}${track}${p ? ` · ${fmtM(distanceMeters(p, stop) * DETOUR)}` : ''}`, tone: '', current: -1 };
   }
   if (!p) {
-    return { ...base, phase: 'walk', title: goesIn(label, untilDep), sub: `från ${stop.name}${track}`, tone: '', current: i };
+    return { ...base, phase: 'walk', title: goesIn(label, untilDep), action: `Gå till ${stop.name}`, untilMs: untilDep, sub: `${label} från ${stop.name}${track}`, tone: '', current: i };
   }
   // Walking to the stop: will the walk make it?
   const meters = distanceMeters(p, stop) * DETOUR;
   const margin = untilDep / 1000 - meters / WALK_MS;
   if (margin >= HURRY_S) {
-    return { ...base, phase: 'walk', title: goesIn(label, untilDep), sub: `${fmtM(meters)} kvar till ${stop.name} · du hinner`, tone: '', current: i };
+    return { ...base, phase: 'walk', title: goesIn(label, untilDep), action: `Gå till ${stop.name}`, untilMs: untilDep, sub: `${label} · ${fmtM(meters)} kvar · du hinner`, tone: '', current: i };
   }
   return {
     ...base,
     phase: 'hurry',
     title: `Skynda: ${goesIn(label, untilDep)}`,
-    sub: `${fmtM(meters)} kvar till ${stop.name} · ${margin >= 0 ? 'liten marginal' : 'det blir knappt'}`,
+    action: `Skynda till ${stop.name}`,
+    untilMs: untilDep,
+    sub: `${label} · ${fmtM(meters)} kvar · ${margin >= 0 ? 'liten marginal' : 'det blir knappt'}`,
     tone: 'warn',
     current: i,
   };

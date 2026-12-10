@@ -191,8 +191,27 @@ const state = {
 };
 
 // ---------- GPS via geo-kit ----------
-const kit = new GeoKit({ heading: false });
-mountGeoKitUI(kit, {
+// F-059 (Q42): the compass on, to show which way you face as a cone on your dot. The map
+// itself is not turned (Leaflet cannot rotate it).
+const kit = new GeoKit({ heading: window.__vilseNoCompass ? false : 'map' }); // the browser test has no compass
+// geo-kit's screens and bars see no compass (F-059): the cone is a quiet extra, so no
+// compass cards, calibration or "hold the phone flatter" bars in a trip planner. To be
+// replaced by a quiet-compass option in geo-kit (suggested to its session).
+const quietState = new WeakMap();
+const uiKit = new Proxy(kit, {
+  get(target, key) {
+    if (key === 'getState') {
+      return () => {
+        const st = target.getState();
+        if (!quietState.has(st)) quietState.set(st, { ...st, compass: null, direction: { ...st.direction, heading: null, source: null } });
+        return quietState.get(st);
+      };
+    }
+    const v = target[key];
+    return typeof v === 'function' ? v.bind(target) : v;
+  },
+});
+mountGeoKitUI(uiKit, {
   lang: 'sv',
   noGps: 'warn',
   waitForFix: false,
@@ -208,20 +227,28 @@ mountGeoKitUI(kit, {
     // B-008: shown while the position is asked for, also when it is already allowed.
     requestingTitle: 'Hämtar din plats',
     requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
+    // B-011: calmer words when the position is uncertain.
+    barWeak: 'Osäker position (±{accuracy} m). Den blir bättre utomhus.',
+    introCompassMap: 'Kompass, för att visa åt vilket håll du tittar.',
+    continueWithoutCompass: 'Fortsätt utan kompass',
+    barNoCompass: 'Utan kompass.',
+    waitingBody: 'Det kan ta upp till en minut. Det går fortare utomhus.',
   },
 });
 
 kit.subscribe(() => {
-  const { location } = kit.getState();
+  const { location, direction, compass } = kit.getState();
+  showHeading(direction, compass, false);
   state.locStatus = location.status;
   if (location.fix && location.fix !== state.fix) {
     state.fix = location.fix;
     showMe(location.fix);
+    showHeading(direction, compass, true);
     loadNear(); // once per opening (Q36), again when stale or far moved
     if (state.pending && state.dest) search();
     checkMissed();
     if (state.live) checkAlert();
-    if (state.live && Date.now() - lastLiveRender > 3000 && content.querySelector('.live')) renderLive();
+    if (state.live && Date.now() - lastLiveRender > 3000 && content.querySelector('.live')) renderLive({ auto: true });
   }
   if (!location.fix && (location.status === 'denied' || location.status === 'blocked' || location.status === 'unsupported' || location.status === 'insecure') && state.pending) {
     renderNoGps();
@@ -244,7 +271,35 @@ function showMe(fix) {
   }
 }
 
+// The direction you face, as a soft cone under your dot (F-059); hidden without a sure
+// heading (compass working, or the direction of travel).
+let meCone = null;
+let coneShown = null; // the angle drawn, not wrapped, so it turns the short way
+const coneIcon = L.divIcon({ className: 'me-cone', iconSize: [80, 80], iconAnchor: [40, 40], html: '<span></span>' });
+map.createPane('cone').style.zIndex = 390; // under the route and the position dot
+function showHeading(direction, compass, moved) {
+  const sure = direction?.source === 'course' || (compass && compass.status === 'ok');
+  const deg = sure && Number.isFinite(direction?.heading) ? direction.heading : null;
+  if (deg === null || !state.fix) {
+    if (meCone) { meCone.remove(); meCone = null; coneShown = null; }
+    return;
+  }
+  if (!meCone) {
+    meCone = L.marker([state.fix.lat, state.fix.lon], { icon: coneIcon, interactive: false, keyboard: false, pane: 'cone' }).addTo(meLayer);
+  } else if (moved) {
+    meCone.setLatLng([state.fix.lat, state.fix.lon]);
+  }
+  const delta = coneShown === null ? deg : ((deg - coneShown + 540) % 360) - 180;
+  if (coneShown !== null && Math.abs(delta) < 2) return;
+  coneShown = coneShown === null ? deg : coneShown + delta;
+  const el = meCone.getElement()?.firstElementChild;
+  if (el) el.style.transform = `rotate(${Math.round(coneShown)}deg)`;
+}
+
 locateBtn.addEventListener('click', () => {
+  // Where the compass needs a tap (iPhone), the "show my position" tap starts it (F-059).
+  const c = kit.getState().compass;
+  if (c && c.needsGesture && c.status === 'off') kit.retryCompass();
   if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), 15));
 });
 
@@ -256,7 +311,7 @@ function setDest(dest, label = '', notice = null) {
   if (label) { addRecent({ name: label, lat: dest.lat, lon: dest.lon }); renderHome(); }
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
-  state.destNamed = !!label;
+  state.destNamed = !!label && !parseCoords(label); // coordinates read badly as a name (B-009)
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
   search({ notice });
@@ -287,6 +342,7 @@ map.on('dblclick', (e) => {
 
 // ---------- One-finger zoom (F-041) ----------
 window.__vilseZoom = () => map.getZoom(); // read by the browser test
+window.__vilseKit = () => kit.getState(); // read by the browser test
 // Double tap and hold, then drag down to zoom in and up to zoom out, around the finger, as
 // in Google Maps. A double tap without dragging zooms in one step.
 {
@@ -737,6 +793,12 @@ function leaveAt(ms0, time) {
   if (ms <= 0) return ms > -60000 ? 'Gå nu' : `Skulle gå ${time}`;
   return `Gå ${time}, om ${inText(ms)}`;
 }
+// The same in two pieces that break between them, never inside ("Gå 16:22," / "om 6 h 19 min").
+function leaveHtml(ms0, time) {
+  const text = leaveAt(ms0, time);
+  const k = text.indexOf(', om ');
+  return k < 0 ? esc(text) : `<span class="nb">${esc(text.slice(0, k + 1))}</span> <span class="nb">${esc(text.slice(k + 2))}</span>`;
+}
 const firstRideLabel = (t) => esc((t.parts || []).find((p) => p.type === 'ride')?.vehicle?.label || '');
 
 // ---------- Living times (F-049) ----------
@@ -747,7 +809,7 @@ const LIVE_REFRESH_MS = 60000;
 const LIVE_REFRESHES = 30;
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  for (const el of content.querySelectorAll('.leave[data-leave]')) el.textContent = leaveAt(Number(el.dataset.leave), el.dataset.time);
+  for (const el of content.querySelectorAll('.leave[data-leave]')) el.innerHTML = leaveHtml(Number(el.dataset.leave), el.dataset.time);
 }, 15000);
 
 let refreshCount = 0;
@@ -785,7 +847,7 @@ async function refreshTrips() {
   const lt = state.trips[state.selected];
   if (L1 && lt && L1.missedFor === lt && lt.rides?.[0]?.dep > Date.now() + 60000) { L1.missedFor = null; L1.altsFor = null; L1.alts = null; }
   if (state.drawn && listShown()) drawTrip(state.drawn, { fit: false });
-  if (content.querySelector('.live')) renderLive();
+  if (content.querySelector('.live')) renderLive({ auto: true });
   else if (content.querySelector('.it') && state.selected != null) renderDetail(state.selected, { keep: true });
   else if (listShown()) renderList();
 }
@@ -849,16 +911,35 @@ function matchIndex(list) {
 // recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
 const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
 
+// F-058: chosen among the trips that suit the search: the next ones from now or from the
+// chosen time, or the last ones that arrive in time; trips far too early do not count.
+const REC_POOL = 4;
+const arrModePool = () => state.when?.mode === 'arr';
 function recommendedIndex(list) {
-  const rides = list.filter((t) => t.vehicles.length);
-  if (rides.length < 2) return -1;
-  const fastest = Math.min(...rides.map((t) => t.minutes ?? Infinity));
+  const idx = list.map((t, i) => i).filter((i) => list[i].vehicles.length);
+  let pool;
+  const target = state.when ? toSwedishDate(state.when.date, state.when.time) : null;
+  if (target && state.when.mode === 'arr') pool = idx.filter((i) => shownTimes(list[i]).arr <= target).slice(-REC_POOL);
+  else {
+    // From now: the door-to-door start (a trip you should already have left for does not count).
+    pool = target ? idx.filter((i) => shownTimes(list[i]).dep >= target).slice(0, REC_POOL)
+      : idx.filter((i) => list[i].dep >= Date.now() - 60000).slice(0, REC_POOL);
+  }
+  if (pool.length < 2) return -1; // one trip alone is not a recommendation
+  // And close in time: within an hour of the first (or, arriving by a time, the last) of them.
+  const WINDOW = 3600000;
+  pool = arrModePool() ? pool.filter((i) => shownTimes(list[pool[pool.length - 1]]).arr - shownTimes(list[i]).arr <= WINDOW)
+    : pool.filter((i) => shownTimes(list[i]).dep - shownTimes(list[pool[0]]).dep <= WINDOW);
+  const fastest = Math.min(...pool.map((i) => list[i].minutes ?? Infinity));
+  const arrMode = state.when?.mode === 'arr';
   let best = -1;
-  list.forEach((t, i) => {
-    if (!t.vehicles.length || (t.minutes ?? Infinity) > fastest + 5) return;
+  for (const i of pool) {
+    const t = list[i];
+    if ((t.minutes ?? Infinity) > fastest + 5) continue;
     const b = list[best];
-    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && t.arr < b.arr)) best = i;
-  });
+    // Fewest changes; then, arriving by a time, the latest start; else the earliest arrival.
+    if (best < 0 || t.changes < b.changes || (t.changes === b.changes && (arrMode ? t.dep > b.dep : t.arr < b.arr))) best = i;
+  }
   return best;
 }
 
@@ -873,16 +954,20 @@ function renderList() {
   let drawnAt = state.trips.indexOf(state.drawn);
   const pickNew = drawnAt < 0;
   if (pickNew) {
-    drawnAt = match >= 0 ? match : rec >= 0 ? rec : state.trips.length ? 0 : -1;
+    drawnAt = rec >= 0 ? rec : match >= 0 ? match : state.trips.length ? 0 : -1;
     state.drawn = state.trips[drawnAt] || null;
   }
-  const items = state.trips.map((t, i) => {
+  // Q41: the recommended trip first, then the others in time order.
+  const order = state.trips.map((t, i) => i);
+  if (rec > 0) { order.splice(rec, 1); order.unshift(rec); }
+  const items = order.map((i) => {
+    const t = state.trips[i];
     const st = shownTimes(t);
     const ch = changesOf(t);
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
     const flags = [i === rec ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
     const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
-    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leaveText(t))}</span>` : '',
+    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
       late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
       t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
     return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
@@ -893,7 +978,7 @@ function renderList() {
       <span class="trip-foot"><span>${foot}</span></span>
     </button>${mapBtn}</li>`;
   }).join('');
-  const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Resor dit';
+  const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Till platsen på kartan';
   show(`<div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
       <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -910,11 +995,8 @@ function renderList() {
     <ul class="trips">${items}</ul>
     ${state.next ? `<div class="more"><button class="btn" type="button" data-action="more">${state.when ? 'Visa senare' : 'Visa fler resor'}</button></div>` : ''}
     <p class="privacy">${esc(PRIVACY)}</p>`, { keep: again });
-  // A new list: the drawn trip's route on the map, and the matching card in view.
-  if (state.selected == null && (!again || pickNew) && state.drawn) {
-    drawTrip(state.drawn, { fit: false });
-    content.querySelector('.trip--match')?.scrollIntoView({ block: 'nearest' });
-  }
+  // A new list: the drawn trip's route on the map (the list starts with the recommended trip).
+  if (state.selected == null && (!again || pickNew) && state.drawn) drawTrip(state.drawn, { fit: false });
 }
 
 // A ring around a step dot that would not show against the panel.
@@ -931,13 +1013,15 @@ function renderDetail(i, { keep = false } = {}) {
   const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
   const leave = leaveText(t);
   show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
-    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leave)}</span></p>` : ''}</div>` : ''}
+    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span></p>` : ''}</div>` : ''}
     ${itinerary(t)}${ticketButton(t)}`, { keep });
   drawTrip(t, { fit: !keep });
 }
 
 const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
-const walkLine = (p) => `Gå ${Math.max(10, Math.round((p.meters || 0) / 10) * 10)} m, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
+// "340 m", "1,1 km" (B-009)
+const fmtDist = (m) => (m < 1000 ? `${Math.max(10, Math.round((m || 0) / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+const walkLine = (p) => `Gå ${fmtDist(p.meters || 0)}, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
 
 // F-055: the trip as one line from top to bottom: a time per place, the line in the
 // vehicle's colour (dotted where you walk), and each change explained (F-056).
@@ -972,7 +1056,8 @@ function itinerary(t) {
     const change = changes.find((c) => c.after === k);
     const last = !parts.slice(k + 1).some((q) => q.type === 'ride');
     let sub = '';
-    if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}${esc(change.text)}</span>`;
+    // B-009: what to do on the first line, the minutes on their own line.
+    if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}<span class="chg-t"><span class="chg-what">${esc(change.what)}</span><span class="chg-when">${esc(change.when)}</span></span></span>`;
     else if (last && next?.type === 'walk') sub = esc(walkLine(next));
     row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true });
     if (change) {
@@ -1100,8 +1185,23 @@ function fitToTrip(trip) {
   if (pts.length < 2) return;
   // The panel has just changed height: measure the map again before fitting.
   map.invalidateSize({ pan: false });
-  map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 17 });
+  // F-057: in quarter steps and with small margins, so the route fills the map; pinch and
+  // one-finger zoom still end on whole steps.
+  map.options.zoomSnap = 0.25;
+  map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 17 });
+  map.options.zoomSnap = 1;
+  lastFit = { trip, at: Date.now() };
 }
+// The panel may still be growing when a trip is fitted: fit once more when it has settled.
+let lastFit = null;
+panel.addEventListener('transitionend', (e) => {
+  if (e.target !== panel || e.propertyName !== 'height' || !lastFit || Date.now() - lastFit.at > 1000) return;
+  if (state.live) { lastFit = null; return; } // the live view's follow mode moves the map
+  const { trip } = lastFit;
+  lastFit = null;
+  if (!trip || state.trips?.includes(trip)) fitToTrip(trip);
+  lastFit = null;
+});
 
 
 
@@ -1278,7 +1378,7 @@ function startLive() {
   liveTimer = setInterval(() => {
     if (!state.live) return;
     checkAlert();
-    if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive();
+    if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive({ auto: true });
   }, 15000);
   renderLive();
 }
@@ -1327,7 +1427,38 @@ function checkAlert() {
   alertNow(s.left === 1 ? `Nästa hållplats: ${s.alight}. Dags att gå av.` : `Kliv av här, vid ${s.alight}.`);
 }
 
-function renderLive() {
+// B-010: a redraw by a timer or GPS waits while the finger is on the panel or it is still
+// scrolling (a flick goes on after the finger lifts), so the view does not jump under it.
+let touchAt = 0;          // when a touch on the panel began (0: none now)
+let touchTarget = null;
+let panelScrolledAt = 0;
+let lastTouchEnd = 0;
+let liveRetry = null;
+const panelBusy = () => {
+  const touching = touchAt && touchTarget?.isConnected && Date.now() - touchAt < 10000;
+  return touching || Date.now() - panelScrolledAt < 800;
+};
+sheetBody.addEventListener('touchstart', (e) => { touchAt = Date.now(); touchTarget = e.target; }, { passive: true });
+const panelLetGo = () => { touchAt = 0; touchTarget = null; lastTouchEnd = Date.now(); panelScrolledAt = Date.now(); };
+sheetBody.addEventListener('touchend', panelLetGo, { passive: true });
+sheetBody.addEventListener('touchcancel', panelLetGo, { passive: true });
+sheetBody.addEventListener('wheel', () => { panelScrolledAt = Date.now(); }, { passive: true });
+// Scrolling that the user started (by finger, its flick, the wheel or the scrollbar).
+sheetBody.addEventListener('scroll', () => { if (touchAt || Date.now() - lastTouchEnd < 3000 || Date.now() - panelScrolledAt < 800) panelScrolledAt = Date.now(); }, { passive: true });
+sheetBody.addEventListener('pointerdown', () => { panelScrolledAt = Date.now(); });
+function retryLive() {
+  clearTimeout(liveRetry);
+  liveRetry = setTimeout(() => {
+    liveRetry = null;
+    if (!state.live || !content.querySelector('.live')) return;
+    if (panelBusy()) return retryLive();
+    renderLive({ auto: true });
+  }, 900);
+}
+
+function renderLive({ auto = false } = {}) {
+  if (auto && content.querySelector('.live') && panelBusy()) { checkAlert(); retryLive(); return; }
+  clearTimeout(liveRetry);
   const t = state.trips?.[state.selected];
   if (!t || !state.live) return;
   lastLiveRender = Date.now();
@@ -1359,21 +1490,27 @@ function renderLive() {
   const now = new Date();
   const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--dots" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i>${dots}</div>
     <p class="prog-meta"><span>Nu ${esc(hm(now))}</span><span>${s.remaining ? `${esc(s.remaining)} kvar` : ''}</span></p>`;
-  // The minutes until the next ride leaves, or the stops left on board, as a big figure.
-  const nextRide = t.parts.find((p, k) => p.type === 'ride' && k >= Math.max(0, s.current) && p.start > now);
-  const big = s.phase === 'ride' && Number.isFinite(s.left) ? { n: s.left, unit: 'hpl' }
-    : nextRide && ['before', 'walk', 'hurry', 'atstop', 'change'].includes(s.phase) ? { n: Math.max(0, Math.ceil((nextRide.start - now) / 60000)), unit: 'min' } : null;
+  // Q43: the title says what to do, the box when: stops left on board, else minutes, or
+  // the clock time when more than an hour away.
+  const at = (ms) => new Date(now.getTime() + ms);
+  const knownStops = (t.parts[s.current]?.stops?.length || 0) >= 2; // else live.js guesses
+  const before = s.phase === 'before';
+  const big = s.phase === 'ride' && knownStops && Number.isFinite(s.left) && s.left > 0 ? { n: String(s.left), unit: s.left === 1 ? 'hållplats' : 'hållplatser' }
+    : !Number.isFinite(s.untilMs) ? null
+      : s.untilMs <= 30000 ? { n: 'nu', unit: '' }
+        : s.untilMs < 3600000 ? { n: String(Math.ceil(s.untilMs / 60000)), unit: before ? 'min tills du går' : 'min' }
+          : { n: hm(at(s.untilMs)), pre: before ? 'gå kl.' : 'kl.', clock: true };
   const later = t.parts.filter((p, k) => p.type === 'ride' && k > Math.max(0, s.current));
   const sedan = L1.full ? fullTimeline(t, s.current) : later.length ? `<h3 class="live-h">Sedan</h3><ul class="live-next">${later.map((p) => `<li>${badge(p.vehicle)}<span>till ${esc(p.to.name)}</span><span class="tn">${esc(hm(p.start))}–${esc(hm(p.end))}</span></li>`).join('')}</ul>` : '';
   const full = `${sedan}<button class="link-btn" type="button" data-action="live-full">${L1.full ? 'Visa kortare' : 'Visa hela resan'}</button>`;
   const keep = !!content.querySelector('.live');
   show(`<div class="live">
-      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · ` : ''}framme ${esc(s.arrTime)}</h2>
+      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · framme` : 'Framme'} ${esc(s.arrTime)}</h2>
         <button class="btn btn--small" type="button" data-action="live-end">Avsluta</button></div>
       ${banner}
-      <div class="live-now"><div><p class="live-title">${esc(s.title)}</p>
+      <div class="live-now"><div><p class="live-title">${esc(s.action || s.title)}</p>
       ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}</div>
-      ${big ? `<p class="live-big" aria-hidden="true"><b class="tn">${big.n}</b><span>${big.unit}</span></p>` : ''}</div>
+      ${big ? `<p class="live-big${big.clock ? ' live-big--clock' : ''}">${big.pre ? `<span>${esc(big.pre)}</span>` : ''}<b class="tn">${esc(big.n)}</b>${big.unit ? `<span>${esc(big.unit)}</span>` : ''}</p>` : ''}</div>
       ${alts}
       ${summary}
       ${full}
@@ -1447,7 +1584,7 @@ function fullTimeline(t, current) {
   const items = t.parts.map((p, i) => {
     const state2 = i < current ? 'done' : i === current ? 'now' : '';
     const title = p.type === 'walk'
-      ? `Gå ${Math.max(10, Math.round(p.meters / 10) * 10)} m till ${i === t.parts.length - 1 ? 'målet' : p.to.name}`
+      ? `Gå ${fmtDist(p.meters)} till ${i === t.parts.length - 1 ? 'målet' : p.to.name}`
       : `${p.vehicle.label}${p.direction ? ` mot ${p.direction}` : ''}`;
     const sub = p.type === 'ride' ? `${p.from.name} → ${p.to.name}` : '';
     const chip = p.type === 'ride' ? `<span class="step-dot" style="background:${esc(p.vehicle.bg)};color:${esc(p.vehicle.text)}">${icon(p.vehicle.kind)}</span>` : `<span class="step-dot">${icon('walk')}</span>`;
@@ -2547,7 +2684,7 @@ panel.addEventListener('click', (e) => {
     try {
       state.dest = last.dest;
       state.destLabel = last.label;
-      state.destNamed = last.named;
+      state.destNamed = last.named && !parseCoords(last.label);
       if (!destMarker) destMarker = L.marker([last.dest.lat, last.dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
       else destMarker.setLatLng([last.dest.lat, last.dest.lon]);
       state.trips = parseResponse(last.body, 100).sort((x, y) => x.dep - y.dep);
