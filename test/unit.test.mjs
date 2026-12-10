@@ -450,7 +450,10 @@ test('live trip view: what to do now (D-035)', () => {
   s = live(origin, '14:02:00');
   assert.equal(s.phase, 'walk');
   assert.equal(s.title, 'Buss 3 går om 3 min');
-  assert.match(s.sub, /kvar till Stora torget · du hinner$/);
+  assert.match(s.sub, /^Buss 3 · \d+ m kvar · du hinner$/);
+  // Q43: what to do in the title, the time on its own.
+  assert.equal(s.action, 'Gå till Stora torget');
+  assert.ok(s.untilMs > 150000 && s.untilMs <= 180000);
   s = live(origin, '14:04:30');
   assert.equal(s.phase, 'hurry');
   assert.equal(s.tone, 'warn');
@@ -465,6 +468,7 @@ test('live trip view: what to do now (D-035)', () => {
   s = live({ lat: 59.8580, lon: 17.6466, accuracy: 10 }, '14:15:00');
   assert.equal(s.phase, 'change');
   assert.equal(s.title, 'Byte: Tåg 40 går om 5 min');
+  assert.equal(s.action, 'Byt till Tåg 40');
   s = live(null, '14:33:00');
   assert.equal(s.phase, 'final');
   assert.equal(live(null, '14:45:00').phase, 'arrived');

@@ -221,7 +221,7 @@ kit.subscribe(() => {
     if (state.pending && state.dest) search();
     checkMissed();
     if (state.live) checkAlert();
-    if (state.live && Date.now() - lastLiveRender > 3000 && content.querySelector('.live')) renderLive();
+    if (state.live && Date.now() - lastLiveRender > 3000 && content.querySelector('.live')) renderLive({ auto: true });
   }
   if (!location.fix && (location.status === 'denied' || location.status === 'blocked' || location.status === 'unsupported' || location.status === 'insecure') && state.pending) {
     renderNoGps();
@@ -256,7 +256,7 @@ function setDest(dest, label = '', notice = null) {
   if (label) { addRecent({ name: label, lat: dest.lat, lon: dest.lon }); renderHome(); }
   state.dest = dest;
   state.destLabel = label || formatDDM(dest);
-  state.destNamed = !!label;
+  state.destNamed = !!label && !parseCoords(label); // coordinates read badly as a name (B-009)
   if (!destMarker) destMarker = L.marker([dest.lat, dest.lon], { icon: destIcon, keyboard: false, interactive: false }).addTo(map);
   else destMarker.setLatLng([dest.lat, dest.lon]);
   search({ notice });
@@ -737,6 +737,12 @@ function leaveAt(ms0, time) {
   if (ms <= 0) return ms > -60000 ? 'Gå nu' : `Skulle gå ${time}`;
   return `Gå ${time}, om ${inText(ms)}`;
 }
+// The same in two pieces that break between them, never inside ("Gå 16:22," / "om 6 h 19 min").
+function leaveHtml(ms0, time) {
+  const text = leaveAt(ms0, time);
+  const k = text.indexOf(', om ');
+  return k < 0 ? esc(text) : `<span class="nb">${esc(text.slice(0, k + 1))}</span> <span class="nb">${esc(text.slice(k + 2))}</span>`;
+}
 const firstRideLabel = (t) => esc((t.parts || []).find((p) => p.type === 'ride')?.vehicle?.label || '');
 
 // ---------- Living times (F-049) ----------
@@ -747,7 +753,7 @@ const LIVE_REFRESH_MS = 60000;
 const LIVE_REFRESHES = 30;
 setInterval(() => {
   if (document.visibilityState !== 'visible') return;
-  for (const el of content.querySelectorAll('.leave[data-leave]')) el.textContent = leaveAt(Number(el.dataset.leave), el.dataset.time);
+  for (const el of content.querySelectorAll('.leave[data-leave]')) el.innerHTML = leaveHtml(Number(el.dataset.leave), el.dataset.time);
 }, 15000);
 
 let refreshCount = 0;
@@ -785,7 +791,7 @@ async function refreshTrips() {
   const lt = state.trips[state.selected];
   if (L1 && lt && L1.missedFor === lt && lt.rides?.[0]?.dep > Date.now() + 60000) { L1.missedFor = null; L1.altsFor = null; L1.alts = null; }
   if (state.drawn && listShown()) drawTrip(state.drawn, { fit: false });
-  if (content.querySelector('.live')) renderLive();
+  if (content.querySelector('.live')) renderLive({ auto: true });
   else if (content.querySelector('.it') && state.selected != null) renderDetail(state.selected, { keep: true });
   else if (listShown()) renderList();
 }
@@ -882,7 +888,7 @@ function renderList() {
     const mapBtn = `<button class="icon-btn trip-map" type="button" data-show-trip="${i}" aria-pressed="${i === drawnAt}" aria-label="Visa på kartan: ${esc(st.depTime)} till ${esc(st.arrTime)}">${mapIcon}</button>`;
     const flags = [i === rec ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
     const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
-    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leaveText(t))}</span>` : '',
+    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
       late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
       t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
     return `<li class="trip-item"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
@@ -893,7 +899,7 @@ function renderList() {
       <span class="trip-foot"><span>${foot}</span></span>
     </button>${mapBtn}</li>`;
   }).join('');
-  const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Resor dit';
+  const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Till platsen på kartan';
   show(`<div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
       <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -931,13 +937,15 @@ function renderDetail(i, { keep = false } = {}) {
   const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
   const leave = leaveText(t);
   show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
-    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${esc(leave)}</span></p>` : ''}</div>` : ''}
+    ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span></p>` : ''}</div>` : ''}
     ${itinerary(t)}${ticketButton(t)}`, { keep });
   drawTrip(t, { fit: !keep });
 }
 
 const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
-const walkLine = (p) => `Gå ${Math.max(10, Math.round((p.meters || 0) / 10) * 10)} m, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
+// "340 m", "1,1 km" (B-009)
+const fmtDist = (m) => (m < 1000 ? `${Math.max(10, Math.round((m || 0) / 10) * 10)} m` : `${(m / 1000).toFixed(1).replace('.', ',')} km`);
+const walkLine = (p) => `Gå ${fmtDist(p.meters || 0)}, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
 
 // F-055: the trip as one line from top to bottom: a time per place, the line in the
 // vehicle's colour (dotted where you walk), and each change explained (F-056).
@@ -972,7 +980,8 @@ function itinerary(t) {
     const change = changes.find((c) => c.after === k);
     const last = !parts.slice(k + 1).some((q) => q.type === 'ride');
     let sub = '';
-    if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}${esc(change.text)}</span>`;
+    // B-009: what to do on the first line, the minutes on their own line.
+    if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}<span class="chg-t"><span class="chg-what">${esc(change.what)}</span><span class="chg-when">${esc(change.when)}</span></span></span>`;
     else if (last && next?.type === 'walk') sub = esc(walkLine(next));
     row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true });
     if (change) {
@@ -1278,7 +1287,7 @@ function startLive() {
   liveTimer = setInterval(() => {
     if (!state.live) return;
     checkAlert();
-    if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive();
+    if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive({ auto: true });
   }, 15000);
   renderLive();
 }
@@ -1327,7 +1336,25 @@ function checkAlert() {
   alertNow(s.left === 1 ? `Nästa hållplats: ${s.alight}. Dags att gå av.` : `Kliv av här, vid ${s.alight}.`);
 }
 
-function renderLive() {
+// B-010: a redraw by a timer or GPS waits while the finger is on the panel or it was just
+// scrolled, so the view does not jump under the finger.
+let panelTouch = false;
+let panelScrolledAt = 0;
+let liveWaiting = false;
+const panelBusy = () => panelTouch || Date.now() - panelScrolledAt < 1500;
+sheetBody.addEventListener('touchstart', () => { panelTouch = true; }, { passive: true });
+const panelLetGo = () => {
+  panelTouch = false;
+  panelScrolledAt = Date.now();
+  if (liveWaiting) setTimeout(() => { if (liveWaiting && !panelBusy()) { liveWaiting = false; renderLive({ auto: true }); } }, 1600);
+};
+sheetBody.addEventListener('touchend', panelLetGo, { passive: true });
+sheetBody.addEventListener('touchcancel', panelLetGo, { passive: true });
+sheetBody.addEventListener('wheel', () => { panelScrolledAt = Date.now(); }, { passive: true });
+
+function renderLive({ auto = false } = {}) {
+  if (auto && content.querySelector('.live') && panelBusy()) { liveWaiting = true; checkAlert(); return; }
+  liveWaiting = false;
   const t = state.trips?.[state.selected];
   if (!t || !state.live) return;
   lastLiveRender = Date.now();
@@ -1359,21 +1386,25 @@ function renderLive() {
   const now = new Date();
   const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--dots" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i>${dots}</div>
     <p class="prog-meta"><span>Nu ${esc(hm(now))}</span><span>${s.remaining ? `${esc(s.remaining)} kvar` : ''}</span></p>`;
-  // The minutes until the next ride leaves, or the stops left on board, as a big figure.
-  const nextRide = t.parts.find((p, k) => p.type === 'ride' && k >= Math.max(0, s.current) && p.start > now);
-  const big = s.phase === 'ride' && Number.isFinite(s.left) ? { n: s.left, unit: 'hpl' }
-    : nextRide && ['before', 'walk', 'hurry', 'atstop', 'change'].includes(s.phase) ? { n: Math.max(0, Math.ceil((nextRide.start - now) / 60000)), unit: 'min' } : null;
+  // Q43: the title says what to do, the box when: stops left on board, else minutes, or
+  // the clock time when more than an hour away.
+  const at = (ms) => new Date(now.getTime() + ms);
+  const big = s.phase === 'ride' && Number.isFinite(s.left) && s.left > 0 ? { n: String(s.left), unit: s.left === 1 ? 'hållplats' : 'hållplatser' }
+    : !Number.isFinite(s.untilMs) ? null
+      : s.untilMs <= 30000 ? { n: 'nu', unit: '' }
+        : s.untilMs < 3600000 ? { n: String(Math.ceil(s.untilMs / 60000)), unit: 'min' }
+          : { n: hm(at(s.untilMs)), unit: 'klockan', clock: true };
   const later = t.parts.filter((p, k) => p.type === 'ride' && k > Math.max(0, s.current));
   const sedan = L1.full ? fullTimeline(t, s.current) : later.length ? `<h3 class="live-h">Sedan</h3><ul class="live-next">${later.map((p) => `<li>${badge(p.vehicle)}<span>till ${esc(p.to.name)}</span><span class="tn">${esc(hm(p.start))}–${esc(hm(p.end))}</span></li>`).join('')}</ul>` : '';
   const full = `${sedan}<button class="link-btn" type="button" data-action="live-full">${L1.full ? 'Visa kortare' : 'Visa hela resan'}</button>`;
   const keep = !!content.querySelector('.live');
   show(`<div class="live">
-      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · ` : ''}framme ${esc(s.arrTime)}</h2>
+      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · framme` : 'Framme'} ${esc(s.arrTime)}</h2>
         <button class="btn btn--small" type="button" data-action="live-end">Avsluta</button></div>
       ${banner}
-      <div class="live-now"><div><p class="live-title">${esc(s.title)}</p>
+      <div class="live-now"><div><p class="live-title">${esc(s.action || s.title)}</p>
       ${s.sub ? `<p class="live-sub">${esc(s.sub)}</p>` : ''}</div>
-      ${big ? `<p class="live-big" aria-hidden="true"><b class="tn">${big.n}</b><span>${big.unit}</span></p>` : ''}</div>
+      ${big ? `<p class="live-big${big.clock ? ' live-big--clock' : ''}" aria-hidden="true"><b class="tn">${esc(big.n)}</b>${big.unit ? `<span>${esc(big.unit)}</span>` : ''}</p>` : ''}</div>
       ${alts}
       ${summary}
       ${full}
@@ -1447,7 +1478,7 @@ function fullTimeline(t, current) {
   const items = t.parts.map((p, i) => {
     const state2 = i < current ? 'done' : i === current ? 'now' : '';
     const title = p.type === 'walk'
-      ? `Gå ${Math.max(10, Math.round(p.meters / 10) * 10)} m till ${i === t.parts.length - 1 ? 'målet' : p.to.name}`
+      ? `Gå ${fmtDist(p.meters)} till ${i === t.parts.length - 1 ? 'målet' : p.to.name}`
       : `${p.vehicle.label}${p.direction ? ` mot ${p.direction}` : ''}`;
     const sub = p.type === 'ride' ? `${p.from.name} → ${p.to.name}` : '';
     const chip = p.type === 'ride' ? `<span class="step-dot" style="background:${esc(p.vehicle.bg)};color:${esc(p.vehicle.text)}">${icon(p.vehicle.kind)}</span>` : `<span class="step-dot">${icon('walk')}</span>`;

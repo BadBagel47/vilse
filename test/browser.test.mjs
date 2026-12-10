@@ -142,8 +142,8 @@ try {
   await page.locator('.it').waitFor();
   // F-055: one line from top to bottom; F-056: the change says where.
   assert.deepEqual(await page.locator('.it-n').allInnerTexts(), ['Din position', 'Stora torget, läge B', 'Uppsala Centralstation', 'Uppsala Centralstation', 'Gamla Uppsala station', 'Framme']);
-  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats · 8 min att byta');
-  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01, om 6 min/);
+  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats\n8 min att byta');
+  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01,\s+om 6 min/);
   // D-016: line names and the transfer time on the map.
   assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Byte 8 min']);
   assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);
@@ -177,7 +177,9 @@ try {
   // D-035: live trip view.
   await page.locator('[data-action="live"]').click();
   await page.locator('.live-title').waitFor();
-  assert.equal(await page.locator('.live-title').innerText(), 'Gå om 6 min');
+  // Q43: what to do in the title, the time in the box.
+  assert.equal(await page.locator('.live-title').innerText(), 'Gå till Stora torget');
+  assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min');
   await page.locator('[data-action="live-full"]').click();
   assert.equal(await page.locator('.vt-item').count(), 5);
   await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
