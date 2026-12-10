@@ -680,3 +680,7 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .flag--plan { background: var(--accent); color: #fff; }
 .flag--plan .btn-icon { color: #fff; }
 .quick-plan { font-weight: 500; color: var(--muted); }
+
+/* B-017: geo-kit's status bar: even lines, and a softer shape when it wraps */
+html .gk-root .gk-bar { border-radius: 18px; max-width: min(calc(100% - 24px), 24rem); }
+html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
