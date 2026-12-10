@@ -1034,7 +1034,7 @@ function renderList() {
     </button>${mapBtn}</li>`;
   }).join('');
   const title = state.destNamed ? `Till ${cleanStopName(state.destLabel)}` : 'Till platsen på kartan';
-  show(`<div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
+  show(`<div class="sticky-top"><div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">Från din position</p></div>
       <button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       ${closeButton}</div>
@@ -1045,7 +1045,7 @@ function renderList() {
       </select>${downIcon}</label>
       <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
-    </div>
+    </div></div>
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
     <ul class="trips">${items}</ul>
@@ -1410,10 +1410,10 @@ function renderBoard() {
   }).join('');
   const keep = !!content.querySelector('.board');
   show(`<div class="board">
-      <div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
+      <div class="sticky-top"><div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
       ${dirChips}
-      ${chips}
+      ${chips}</div>
       ${b.list.length ? `<ul class="deps">${rows}</ul>` : b.loading ? '' : `<p class="trip-meta">${b.error ? 'Kunde inte hämta avgångarna just nu.' : 'Inga avgångar de närmaste två timmarna.'}</p>`}
       ${b.loading ? '<div class="status"><span class="spinner" aria-hidden="true"></span><p>Hämtar avgångar…</p></div>' : ''}
       ${b.error && b.list.length ? '<p class="trip-meta">Kunde inte hämta fler just nu.</p>' : ''}

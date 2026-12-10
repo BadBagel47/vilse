@@ -630,3 +630,10 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .theme-dark .zoom-btn { color: #5eead4; }
 .sheet-full .zoom-btns { display: none; }
 #panel { touch-action: pan-x pan-y; }
+
+/* F-062: the heading and the choices stay at the top while the list scrolls under them */
+.sticky-top, #content > .head, .live > .head { position: sticky; top: 0; z-index: 3; background: var(--surface); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+#content > .head, .live > .head { padding-right: 8px; }
+.sticky-top .head { margin-right: -8px; }
+.sticky-top { padding-bottom: 2px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18); }
+.theme-dark .sticky-top { box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .6); }
