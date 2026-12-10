@@ -15,14 +15,13 @@ None open. "Kör A rek" (F-068, 2026-12-10) is done.
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-017 | Low | New (owner, 2026-12-10: "Notisen med gps-info har ibland bruten text som inte ser snyggt ut") | geo-kit's GPS bar at the top of the map (e.g. "Osäker position (±31 m). Den blir bättre utomhus.") wraps at random places, can split "±31" from "m", and is a fully rounded pill even on two lines. Proposal, in Vilse's own styles and text overrides (geo-kit's look is overridable): number and unit kept together, the lines balanced (two even lines, the second starting at a sentence), a smaller corner radius when it wraps; the same suggestion to the Geo Kit session for its defaults |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-017 | GPS bar at the top of the map: "Osäker position (±31 m)." kept on one line and "Den blir bättre utomhus." on the next, lines balanced, softer corners when it wraps (Vilse's own styles and text override); suggested to the Geo Kit session for its defaults (owner, 2026-12-10: "Notisen med gps-info har ibland bruten text") | 2026-12-10, checked in Chromium at 360 and 412 px |
 | B-016 | The line in a trip's details sat a little off the dots on the phone (owner, 2026-12-10: "Det gröna strecket ligger något förskjutet"): the time column now has a width in whole pixels (it grows with the text size), so the line and the dots meet exactly | 2026-12-10, measured in Chromium; not on the phone |
 | F-068 | Save a specific trip: "Spara den här resan" in a trip's details keeps its buses (line, stop, planned time), once or on weekdays (Q46); opening it starts where it was saved, or where you stand if more than 1 km away (Q45), finds the same bus again with realtime and starts the list there ("Din sparade resa"); missed (the first bus left less than 3 h ago) → trips from now with "Nästa Buss N"; not found at its time → a notice that it may be cancelled or changed and the next on the line marked; the start chip shows "Jobbet · Buss 3 07:31" | 2026-12-10, tested in Chromium (saved, found again, missed); reviewed by a second model |
 | F-067 | In a trip's details each ride has a row "26 min, 17 hållplatser" that opens to the stops passed, each with its time (realtime where given), and closes again (owner, 2026-12-10, after UL's app) | 2026-12-10, tested in Chromium with a real UL trip |

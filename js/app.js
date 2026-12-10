@@ -240,7 +240,8 @@ mountGeoKitUI(uiKit, {
     requestingTitle: 'Hämtar din plats',
     requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
     // B-011: calmer words when the position is uncertain.
-    barWeak: 'Osäker position (±{accuracy} m). Den blir bättre utomhus.',
+    // B-017: the first sentence kept on one line (no-break spaces), the second may wrap.
+    barWeak: 'Osäker\u00a0position\u00a0(±{accuracy}\u00a0m). Den blir bättre utomhus.',
     introCompassMap: 'Kompass, för att visa åt vilket håll du tittar.',
     continueWithoutCompass: 'Fortsätt utan kompass',
     barNoCompass: 'Utan kompass.',
