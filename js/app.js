@@ -882,6 +882,7 @@ const bellIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><
 const homeIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 const workIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 7V5h6v2M3 13h18" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const historyIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const listIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
 // ---------- Walking time switch (F-042) ----------
@@ -2158,7 +2159,8 @@ function renderHome() {
   const chips = [
     ...trips.slice(0, 4).map((t) => `<button class="cp quick-chip" type="button" data-saved="${esc(t.id)}">${savedIcon(t.name)}${esc(t.name)}</button>`),
     ...recent.slice(0, 4).map((r, i) => `<button class="cp quick-chip" type="button" data-recent="${i}">${historyIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
-    trips.length ? `<button class="cp quick-chip" type="button" data-action="saved">${starIcon}Sparade resor</button>` : '',
+    // B-012: a list for "all saved trips", the star (or house, briefcase) for each trip.
+    trips.length ? `<button class="cp quick-chip" type="button" data-action="saved">${listIcon}Sparade resor</button>` : '',
   ].filter(Boolean);
   homeQuick.hidden = !chips.length;
   homeQuick.innerHTML = chips.length ? `<div class="quick-row" role="group" aria-label="Sparade och senaste resmål">${chips.join('')}</div>` : '';
