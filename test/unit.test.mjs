@@ -8,7 +8,7 @@ import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
 import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
-import { readPlatforms, stationAt, platformAt } from '../js/platforms.js';
+import { readPlatforms, stationAt, platformAt, platformPos } from '../js/platforms.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures, readVehicles } from '../worker/src/index.js';
 
@@ -714,6 +714,14 @@ test('platforms from the timetable (F-069)', () => {
   assert.equal(platformAt(pl.get('S50'), { next: 'OTHER', head: 'Uppsala Stenhagen' }), '', 'no guess for the other way');
   assert.equal(platformAt(pl.get('S50'), {}), '', 'a single row is not "the only platform" unless built so');
   assert.equal(platformAt(pl.get('S70'), { head: 'Uppsala Gränby centrum' }), '', '"centrum" alone is no match');
+  // B-023: the board by the end stop (Kungsgärdets vårdcentral, line 6); F-071: positions.
+  const k = readPlatforms({ s: { K: [['A', ['n'], ['p'], ['Södra Årsta Slavsta'], 0, [59.8559, 17.6207], ['Södra Slavstavägen']],
+    ['B', ['p'], ['n'], ['Flogsta Centrum'], 0, [59.8561, 17.621], ['Säves väg']]] } }).get('K');
+  assert.equal(platformAt(k, { dir: 'Uppsala Södra Slavstavägen' }), 'A');
+  assert.equal(platformAt(k, { dir: 'Säves väg (Uppsala) (Uppsala kn)' }), 'B');
+  assert.equal(platformAt(k, { dir: 'Uppsala Stenhagen' }), '');
+  assert.deepEqual(platformPos(k, 'B'), { lat: 59.8561, lon: 17.621 });
+  assert.equal(platformPos(rows, 'A'), null, 'old files without positions');
   assert.equal(platformAt(rows, { head: 'Uppsala Centralstationen' }), 'A');
   assert.equal(platformAt(rows, { head: 'Uppsala Stenhagen' }), '', 'no match: nothing rather than a guess');
   assert.equal(platformAt(rows, {}), '', 'two platforms and nothing to tell them apart');

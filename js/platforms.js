@@ -12,7 +12,10 @@ function dist(a, b) {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/** A platforms file → Map(station id → [{ code, next: Set, prev: Set, head: [normalised] }]). */
+/**
+ * A platforms file → Map(station id → [{ code, next: Set, prev: Set, head: [normalised],
+ * all, pos: { lat, lon } | null, end: [normalised end stops] }]).
+ */
 export function readPlatforms(json) {
   const out = new Map();
   const s = json && typeof json.s === 'object' && !Array.isArray(json.s) ? json.s : {};
@@ -24,6 +27,9 @@ export function readPlatforms(json) {
       prev: new Set(Array.isArray(r[2]) ? r[2].map(String) : []),
       head: (Array.isArray(r[3]) ? r[3] : []).map(normHead).filter(Boolean),
       all: r[4] === 1, // the line uses it at nearly all its calls here, whichever way
+      pos: Array.isArray(r[5]) && Number.isFinite(r[5][0]) && Number.isFinite(r[5][1]) && Math.abs(r[5][0]) <= 90 && Math.abs(r[5][1]) <= 180
+        ? { lat: r[5][0], lon: r[5][1] } : null, // where the platform is (F-071)
+      end: (Array.isArray(r[6]) ? r[6] : []).map(normHead).filter(Boolean), // its trips' end stops (B-023)
     }));
     if (list.length) out.set(id, list);
   }
@@ -65,24 +71,39 @@ export function stationAt(stations, pt, lineIndex, maxM = 80) {
   return best;
 }
 
+// Trafiklab's direction names the end stop, often with the town first ("Uppsala Södra
+// Slavstavägen", "Jenny Linds väg (Uppsala)"); the timetable's end stop is "Södra Slavstavägen".
+const sameEnd = (end, dir) => !!end && !!dir && (end === dir || dir.endsWith(` ${end}`));
+
 /**
  * The platform at a station from its rows, or '' (nothing is better than a wrong guess).
- * By the next station, else the station before, else the headsign: the first of these that
- * is known decides – one platform, or '' when it names none or several (that way has no
- * platform to trust). Only when none is known: the platform the line uses at all its calls.
+ * By the next station, else the station before: the first of these that is known decides –
+ * one platform, or '' when it names none or several (that way has no platform to trust).
+ * Then by the direction (`dir`, Trafiklab's end stop) against the trips' end stops, then
+ * against the signs. Only when nothing matches: the platform the line uses at all its calls.
  */
-export function platformAt(rows, { next = '', prev = '', head = '' } = {}) {
+export function platformAt(rows, { next = '', prev = '', head = '', dir = '' } = {}) {
   if (!Array.isArray(rows) || !rows.length) return '';
-  const h = normHead(head);
+  const h = normHead(head || dir);
+  const d = normHead(dir);
   const one = (test) => {
     const codes = new Set(rows.filter(test).map((r) => r.code));
     return codes.size === 1 ? [...codes][0] : '';
   };
   if (next) return one((r) => r.next.has(String(next)));
   if (prev) return one((r) => r.prev.has(String(prev)));
+  if (d) {
+    const byEnd = (r) => r.end.some((x) => sameEnd(x, d));
+    if (rows.some(byEnd)) return one(byEnd);
+  }
   if (h) {
     const byHead = one((r) => r.head.some((x) => sameHead(x, h)));
     if (byHead || rows.some((r) => r.head.some((x) => sameHead(x, h)))) return byHead;
   }
   return one((r) => r.all);
+}
+
+/** Where a platform of a station is, from any row with that code, or null (F-071). */
+export function platformPos(rows, code) {
+  return (rows || []).find((r) => r.code === code && r.pos)?.pos || null;
 }

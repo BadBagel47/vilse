@@ -686,3 +686,14 @@ html .gk-root .gk-bar { border-radius: 18px; max-width: min(calc(100% - 24px), 1
   /* centred without left: 50%, which would give it only half the screen to wrap in */
   left: 0; right: 0; margin-inline: auto; transform: none; width: fit-content; }
 html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
+
+/* B-022: the stop whose departures show; F-071: its platforms where they are. */
+.stop-pin--on span { width: 22px; height: 22px; background: var(--accent); border: 3px solid #fff; box-shadow: 0 0 0 2px var(--accent), 0 2px 6px rgba(0, 0, 0, .4); }
+.theme-dark .stop-pin--on span { background: #2dd4bf; border-color: #0b1215; box-shadow: 0 0 0 2px #2dd4bf, 0 2px 6px rgba(0, 0, 0, .5); }
+.map-tag--side .map-tag--stop { transform: translate(18px, -50%); }
+.map-tag--stop { background: var(--surface); color: var(--text); border-color: var(--accent); }
+.map-tag--plat {
+  min-width: 26px; height: 26px; justify-content: center; padding: 0 6px; border-radius: 13px;
+  font-size: .95rem; background: #fff; color: #0b1215; border: 3px solid var(--accent);
+}
+.theme-dark .map-tag--plat { background: #0b1215; color: #fff; border-color: #2dd4bf; }

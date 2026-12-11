@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from './live.js';
 import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chime, vibrate, speak } from './alert.js';
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
-import { readPlatforms, stationAt, platformAt } from './platforms.js';
+import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -175,6 +175,11 @@ if (window.visualViewport) {
 const meLayer = L.layerGroup().addTo(map);
 const linesLayer = L.layerGroup().addTo(map);
 const stopsLayer = L.layerGroup().addTo(map);
+const boardLayer = L.layerGroup().addTo(map); // the chosen stop and its platforms (B-022, F-071)
+let boardMarked = null;
+let boardMarkToken = 0;
+let boardView = null; // { before, set } while zoomed in to a board's platforms
+const BOARD_ZOOM = 18;
 const routeLayer = L.layerGroup().addTo(map);
 const vehiclesLayer = L.layerGroup().addTo(map);
 let meDot = null;
@@ -562,8 +567,10 @@ function dataLine(data, op, name) {
 const loadAllPlatforms = (dls) => Promise.all([...new Map(dls.filter(Boolean).map((d) => [`${d.line.op}/${d.line.file}`, d])).values()]
   .map((d) => loadPlatforms(d.line.op, d.line.file)));
 async function addTracks(trips) {
+  // Every ride of the data's operators: the platform where it is missing, and where each
+  // known platform is (Q48: the map's "Läge B" at the platform, not the stop's middle).
   const rides = trips.flatMap((t) => (t.parts || []).filter((p) => p.type === 'ride' && p.vehicle?.line
-    && OPERATORS.includes(rideOp(p)) && (!p.from?.track || !p.to?.track)));
+    && OPERATORS.includes(rideOp(p))));
   if (!rides.length) return;
   const data = await loadTransit();
   if (!data) return;
@@ -583,6 +590,9 @@ async function addTracks(trips) {
       const here = at(p.to);
       if (here) p.to.track = platformAt(pl.get(here), { prev: at(stops[stops.length - 2]) });
     }
+    for (const end of [p.from, p.to]) {
+      if (end?.track && !end.trackPos) end.trackPos = platformPos(pl.get(at(end)), end.track);
+    }
   }
   for (const t of trips) t._changes = null; // the change texts say "samma läge" or not
 }
@@ -597,8 +607,13 @@ function keepTracks(old, fresh) {
   (fresh.parts || []).forEach((p, k) => {
     const o = old.parts?.[k];
     if (!o || o.type !== p.type || p.type !== 'ride') return;
-    if (p.from && !p.from.track && o.from?.track && o.from.name === p.from.name) p.from.track = o.from.track;
-    if (p.to && !p.to.track && o.to?.track && o.to.name === p.to.name) p.to.track = o.to.track;
+    for (const k2 of ['from', 'to']) {
+      const a = p[k2];
+      const b = o[k2];
+      if (!a || !b?.track || b.name !== a.name) continue;
+      if (!a.track) a.track = b.track;
+      if (a.track === b.track && !a.trackPos && b.trackPos) a.trackPos = b.trackPos;
+    }
   });
 }
 // The same for a departure board: by the line's direction, at the board's stop.
@@ -613,8 +628,23 @@ async function addBoardTracks(stop, list) {
     if (!dl) continue;
     const pl = await loadPlatforms(dl.line.op, dl.line.file);
     const here = pl && stationAt(data.stations, stop, dl.index, 150)?.id;
-    if (here) d.track = platformAt(pl.get(here), { head: d.direction }) || '';
+    if (here) d.track = platformAt(pl.get(here), { dir: d.direction }) || '';
   }
+}
+// The platforms of a stop with where they are (F-071), from the files of the lines that stop
+// there: [{ code, lat, lon }], sorted by letter.
+async function stopPlatforms(stop) {
+  if (!Number.isFinite(stop?.lat)) return [];
+  const data = await loadTransit();
+  const st = data && stationAt(data.stations, stop, null, 150);
+  if (!st) return [];
+  const dls = st.lines.map((i) => data.lines[i]).filter((l) => l?.file && OPERATORS.includes(l.op)).map((line) => ({ line }));
+  const files = await loadAllPlatforms(dls);
+  const seen = new Map();
+  for (const pl of files) {
+    for (const r of pl?.get(st.id) || []) if (r.pos && !seen.has(r.code)) seen.set(r.code, { code: r.code, ...r.pos });
+  }
+  return [...seen.values()].sort((a, b) => a.code.localeCompare(b.code, 'sv', { numeric: true }));
 }
 
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
@@ -775,6 +805,7 @@ function show(html, { keep = false } = {}) {
   // otherwise pull the panel down to the button you last tapped.
   if (focusKey) content.querySelector(focusKey)?.focus({ preventScroll: true });
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
+  if (!content.querySelector('.board')) markBoardStop(null); // B-022: only while a board shows
   armBack();
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
   for (const row of content.querySelectorAll('.toolbar, .chips--changes, .chips--row')) {
@@ -1249,7 +1280,7 @@ function itinerary(t) {
       row({
         time: p.start,
         name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${passing(p, rideMin)}${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${passing(p, rideMin)}${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}"${Number.isFinite(p.from.lat) ? ` data-board-lat="${p.from.lat}" data-board-lon="${p.from.lon}"` : ''}>${clockIcon}Avgångar härifrån</button>` : ''}`,
         line: v.color, dot: v.color,
       });
     }
@@ -1267,7 +1298,7 @@ function itinerary(t) {
       row({
         time: n.start,
         name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${passing(n, nm)}${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}">${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${passing(n, nm)}${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}"${Number.isFinite(n.from.lat) ? ` data-board-lat="${n.from.lat}" data-board-lon="${n.from.lon}"` : ''}>${clockIcon}Avgångar härifrån</button>` : ''}`,
         line: nv.color, dot: nv.color, board: true,
       });
     }
@@ -1377,7 +1408,8 @@ function paintTrip(trip, routes) {
   (trip.parts || []).forEach((p, k) => {
     if (p.type !== 'ride' || !p.from?.track || !Number.isFinite(p.from.lat)) return;
     if (k > 0 && trip.parts[k - 1].type === 'ride') return;
-    mapTag([p.from.lat, p.from.lon], `<span class="map-tag map-tag--change">Läge ${esc(p.from.track)}</span>`, 'map-tag--side');
+    const at = p.from.trackPos || p.from; // Q48: at the platform itself when known
+    mapTag([at.lat, at.lon], `<span class="map-tag map-tag--change">Läge ${esc(p.from.track)}</span>`, 'map-tag--side');
   });
   const ch = changesOf(trip);
   trip.transfers.forEach((x, k) => {
@@ -1570,6 +1602,47 @@ function renderBoard() {
       ${!b.loading && (b.more || b.error) && b.list.length ? '<div class="more"><button class="btn" type="button" data-action="board-more">Visa fler avgångar</button></div>' : ''}
       ${b.error && !b.list.length ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="board-more">Försök igen</button></div>' : ''}
     </div>`, { keep });
+  markBoardStop(b.stop);
+}
+
+// ---------- The chosen stop on the map (B-022, F-071) ----------
+// While a stop's departures show: a larger teal dot with its name, the map moved to show it,
+// and each platform as a tag "A", "B" where it is. Gone when the view changes.
+function markBoardStop(stop) {
+  const key = stop && Number.isFinite(stop.lat) && Number.isFinite(stop.lon) ? `${stop.lat},${stop.lon}|${stop.name || ''}` : null;
+  if (key === boardMarked) return;
+  boardMarked = key;
+  const token = ++boardMarkToken;
+  boardLayer.clearLayers();
+  // Zoomed in for the platforms: back to the view before, unless the map was moved since.
+  if (boardView) {
+    const { before, set } = boardView;
+    boardView = null;
+    if (map.getZoom() === set.zoom && map.getCenter().distanceTo(set.center) < 5) map.setView(before.center, before.zoom, { animate: !reduceMotion() });
+  }
+  if (!key) return;
+  const ll = [stop.lat, stop.lon];
+  L.marker(ll, { icon: L.divIcon({ className: 'stop-pin stop-pin--on', iconSize: [44, 44], iconAnchor: [22, 22], html: '<span></span>' }),
+    interactive: false, keyboard: false, zIndexOffset: 900 }).addTo(boardLayer);
+  const label = L.marker(ll, { icon: L.divIcon({ className: 'map-tag-anchor map-tag--side', iconSize: [0, 0],
+    html: `<span class="map-tag map-tag--stop">${esc(cleanStopName(stop.name))}</span>` }), interactive: false, keyboard: false, zIndexOffset: 800 }).addTo(boardLayer);
+  map.invalidateSize({ pan: false });
+  if (!map.getBounds().pad(-0.12).contains(ll)) map.panTo(ll, { animate: !reduceMotion() });
+  stopPlatforms(stop).then((list) => {
+    if (token !== boardMarkToken || list.length < 2) return; // one platform: nothing to tell apart
+    label.remove(); // the platforms' tags say where; the name is in the panel
+    // Close enough that the tags stand apart (platforms are often 20–40 m from each other).
+    if (map.getZoom() < BOARD_ZOOM) {
+      const before = { center: map.getCenter(), zoom: map.getZoom() };
+      lastFit = null; // no late refit of a trip over it
+      map.setView(ll, BOARD_ZOOM, { animate: false });
+      boardView = { before, set: { center: map.getCenter(), zoom: map.getZoom() } };
+    }
+    for (const p of list) {
+      L.marker([p.lat, p.lon], { icon: L.divIcon({ className: 'map-tag-anchor', iconSize: [0, 0],
+        html: `<span class="map-tag map-tag--plat" aria-hidden="true">${esc(p.code)}</span>` }), interactive: false, keyboard: false, zIndexOffset: 1000 }).addTo(boardLayer);
+    }
+  }).catch(() => {});
 }
 
 // A Swedish date and time ("2026-12-09", "14:05") as a Date.
@@ -2910,11 +2983,16 @@ panel.addEventListener('click', (e) => {
   const tripBtn = e.target.closest('[data-trip]');
   if (tripBtn) return renderDetail(Number(tripBtn.dataset.trip));
   const boardStop = e.target.closest('[data-board-id]');
-  if (boardStop) return openBoard({ id: boardStop.dataset.boardId, name: boardStop.dataset.boardName });
+  if (boardStop) {
+    const lat = Number(boardStop.dataset.boardLat);
+    const lon = Number(boardStop.dataset.boardLon);
+    const at = boardStop.dataset.boardLat && Number.isFinite(lat) && Number.isFinite(lon) ? { lat, lon } : {};
+    return openBoard({ id: boardStop.dataset.boardId, name: boardStop.dataset.boardName, ...at });
+  }
   const boardRes = e.target.closest('[data-board-result]');
   if (boardRes) {
     const r = state.results.list[Number(boardRes.dataset.boardResult)];
-    return openBoard({ id: r.id, name: r.name });
+    return openBoard({ id: r.id, name: r.name, lat: r.lat, lon: r.lon });
   }
   const lineChip = e.target.closest('[data-board-line]');
   if (lineChip) {

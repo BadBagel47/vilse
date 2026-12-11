@@ -197,14 +197,15 @@ try {
   await page.locator('.dep').first().waitFor();
   assert.equal(await page.locator('.dep').count(), 3);
   assert.match(await page.locator('.dep').first().innerText(), /14:07[\s\S]*14:05[\s\S]*\+2 min/);
-  // F-044: "mot" before the end stop, a chip per direction; B-007: no "Res hit" without a position.
+  // F-044: "mot" before the end stop, a chip per direction.
   assert.match(await page.locator('.dep').first().innerText(), /mot Gottsunda/);
   assert.equal(await page.locator('[data-board-dir]').count(), 2);
   await page.locator('[data-board-dir="Tierp"]').click();
   assert.equal(await page.locator('.dep').count(), 1, 'only towards Tierp');
   await page.locator('[data-board-dirs-all]').click();
   assert.equal(await page.locator('.dep').count(), 3);
-  assert.equal(await page.locator('[data-action="board-go"]').count(), 0);
+  // Q33: "Res hit" when the stop has a position; from a trip it now has (B-022).
+  assert.equal(await page.locator('[data-action="board-go"]').count(), 1);
   await page.locator('[data-board-line="Buss 3"]').click();
   assert.equal(await page.locator('.dep').count(), 2, 'only line 3');
   await page.screenshot({ path: new URL('./out/12-board.png', import.meta.url).pathname });
@@ -557,7 +558,8 @@ try {
   await pf.route('**/data/transit/ul/platforms/*.json', (r) => {
     platformAsks++;
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ v: 1, line: '11', s: {
-      '9021003700065000': [['A', ['9021003700064000'], ['9021003700066000'], ['Boländerna', 'Centralstationen', 'Fyrislund']], ['B', ['9021003700066000'], ['9021003700064000'], ['Rosendal Vårdsätra Gottsunda']]],
+      '9021003700065000': [['A', ['9021003700064000'], ['9021003700066000'], ['Boländerna', 'Centralstationen', 'Fyrislund'], 0, [59.85548, 17.63205], ['Fyrislund']],
+        ['B', ['9021003700066000'], ['9021003700064000'], ['Rosendal Vårdsätra Gottsunda'], 0, [59.85522, 17.63139], ['Gottsunda torg']]],
     } }) });
   });
   await start(pf);
@@ -566,6 +568,20 @@ try {
   await pf.locator('.trip').first().waitFor();
   assert.ok(platformAsks >= 1, 'the platforms file was asked for');
   assert.match(await pf.locator('.trip').first().innerText(), /från läge B/);
+  // B-022 / F-071: the stop of an open board is marked, with its platforms where they are.
+  await pf.locator('.trip').first().click();
+  await pf.locator('.it').waitFor();
+  await pf.locator('[data-board-id]').first().click();
+  await pf.locator('.board').waitFor();
+  assert.equal(await pf.locator('.stop-pin--on').count(), 1, 'the chosen stop marked');
+  await pf.locator('.map-tag--plat').nth(1).waitFor();
+  assert.deepEqual(await pf.locator('.map-tag--plat').allInnerTexts(), ['A', 'B']);
+  await pf.waitForTimeout(600);
+  await pf.screenshot({ path: new URL('./out/16-board-platforms.png', import.meta.url).pathname });
+  await pf.locator('.board [data-action="restore"]').click();
+  await pf.locator('.it').waitFor();
+  assert.equal(await pf.locator('.stop-pin--on').count(), 0, 'gone with the board');
+  assert.equal(await pf.locator('.map-tag--plat').count(), 0);
 
   assert.deepEqual(errors, []);
   console.log('browser checks passed');
