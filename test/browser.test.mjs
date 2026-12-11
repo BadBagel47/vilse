@@ -732,6 +732,21 @@ try {
     assert.ok(gap > 4, `notice after .sticky-top has a gap above it (${gap})`);
   }
 
+  // F-075: a destination by link (Pocket Brain's "Res dit med Vilse").
+  const pd = await newPage();
+  const destAsks = [];
+  pd.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) destAsks.push(new URL(r.url()).searchParams); });
+  await pd.goto(`${base}/#till=59.896000,17.635000&namn=Cachens%20namn&framme=2026-12-08T15:00`);
+  await pd.locator('.trip').first().waitFor({ timeout: 15000 });
+  assert.equal(await pd.url(), `${base}/`, 'the address is cleaned');
+  assert.equal(await pd.locator('.head h2').first().innerText(), 'Till Cachens namn');
+  assert.equal(destAsks.at(-1).get('searchForArrival'), '1', 'arrive by the time in the link');
+  assert.equal(destAsks.at(-1).get('destCoordLat'), '59.896000');
+  const pd2 = await newPage();
+  await pd2.goto(`${base}/#till=999,17.6`);
+  await pd2.locator('.message h2').waitFor({ timeout: 15000 });
+  assert.equal(await pd2.locator('.message h2').innerText(), 'Länken gick inte att läsa');
+
   assert.deepEqual(errors, []);
   console.log('browser checks passed');
 } finally {

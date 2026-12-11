@@ -1,6 +1,6 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
-import { parseResponse, parseTrip, vehicle as legVehicle, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
+import { parseResponse, parseTrip, vehicle as legVehicle, toDate, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
@@ -2981,6 +2981,7 @@ async function copyShare(form) {
 // Opening a link: the shared trip is read, the address cleaned (it stays in the app until
 // you leave or save it).
 function readShareHash() {
+  if (location.hash.startsWith('#till=')) return readDestHash();
   const m = /^#dela=([A-Za-z0-9_-]+)$/.exec(location.hash);
   if (!m) return;
   history.replaceState(history.state, '', location.pathname + location.search);
@@ -2989,6 +2990,27 @@ function readShareHash() {
   state.shared = s;
   state.sharedSaved = false;
   renderShared();
+}
+
+// F-075: a destination from another app (Pocket Brain's "Res dit med Vilse"):
+// #till=lat,lon&namn=Name&framme=YYYY-MM-DDTHH:MM (name and arrival optional). Planned from
+// where you are; an arrival time still ahead is searched as "arrive by". The address is
+// cleaned, as for a shared trip.
+function readDestHash() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  history.replaceState(history.state, '', location.pathname + location.search);
+  const m = /^\s*(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)\s*$/.exec(q.get('till') || '');
+  const lat = m ? Number(m[1]) : NaN;
+  const lon = m ? Number(m[2]) : NaN;
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) {
+    return renderMessage({ title: 'Länken gick inte att läsa', text: 'Målet i länken saknar giltiga koordinater.', retry: false });
+  }
+  const name = (q.get('namn') || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
+  const at = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/.exec(q.get('framme') || '');
+  const arrive = at ? toDate(at[1], `${at[2]}:${at[3]}:00`) : null;
+  state.when = arrive && arrive.getTime() > Date.now() + 5 * 60000 ? { mode: 'arr', date: at[1], time: `${at[2]}:${at[3]}` } : null;
+  const notice = at && !state.when ? 'Ankomsttiden i länken har redan passerat. Här är resor från nu.' : null;
+  setDest({ lat, lon }, name, notice);
 }
 
 const sharedDest = (s) => {
