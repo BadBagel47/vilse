@@ -456,6 +456,8 @@ function clearAll() {
 async function search({ notice = null } = {}) {
   lastNameSearch = ''; // "Försök igen" now repeats this trip search
   state.offline = false;
+  // A new search ends a running trip (it was the old search's): say so (F-074).
+  if (state.live) notice = [notice, 'Din pågående resa avslutades.'].filter(Boolean).join(' ');
   endLive();
   const id = ++state.request;
   state.trips = null;
@@ -464,7 +466,6 @@ async function search({ notice = null } = {}) {
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
   state.planNoted = false;
   state.planOpened = false;
-  state.searchAt = Date.now();
   // F-068: only the search made when the saved trip is opened can say it was not found.
   state.planSearch = !!state.planFresh;
   state.planFresh = false;
@@ -497,7 +498,7 @@ async function search({ notice = null } = {}) {
     state.earlier = state.when ? first.prev : null;
     state.shown = state.trips.length;
     renderList();
-    fitToTrip(null);
+    if (listShown()) fitToTrip(null); // Q53 may have opened the saved trip's details instead
     // ResRobot gives at most six per call: fetch the next page in the background to show about ten (F-029).
     if (state.trips.length < PAGE && state.next) fillUp(id);
   } catch (err) {
@@ -661,12 +662,12 @@ async function stopPlatforms(stop) {
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
 async function fillUp(id) {
   const more = await fetchTrips(state.next).catch((err) => (err?.type === 'noTrip' ? { trips: [], next: null } : null));
-  if (id !== state.request || !more || !listShown()) return;
+  if (id !== state.request || !more || !state.trips) return;
   const before = state.trips.length;
   state.trips = mergeTrips(state.trips, more.trips);
   state.next = state.trips.length > before ? more.next : null;
   state.shown = state.trips.length;
-  renderList();
+  if (listShown()) renderList(); // behind a saved trip's details (Q53) the list is ready for "Fler resor"
 }
 
 const listShown = () => !!content.querySelector('ul.trips') && state.selected == null;
@@ -1186,9 +1187,9 @@ function renderList() {
   }
   // Start at the recommended trip, or at the one that fits a chosen time if that is earlier;
   // decided once per search (state.startAt is reset by search()).
-  // Q53: a saved specific trip that is found opens straight in its details (once, right
-  // after the search; the list is one tap back).
-  if (planAt >= 0 && state.planSearch && !state.planOpened && Date.now() - (state.searchAt || 0) < 4000) {
+  // Q53: a saved specific trip that is found opens straight in its details (once, when the
+  // list is first shown – never over a list already being read; the list is one tap back).
+  if (planAt >= 0 && state.planSearch && !state.planOpened && !again) {
     state.planOpened = true;
     state.drawn = state.trips[planAt];
     return renderDetail(planAt);
@@ -1480,7 +1481,7 @@ function fitToTrip(trip) {
 let lastFit = null;
 panel.addEventListener('transitionend', (e) => {
   if (e.target !== panel || e.propertyName !== 'height' || !lastFit || Date.now() - lastFit.at > 1000) return;
-  if (state.live) { lastFit = null; return; } // the live view's follow mode moves the map
+  if (state.live && content.querySelector('.live')) { lastFit = null; return; } // the live view's follow mode moves the map
   const { trip } = lastFit;
   lastFit = null;
   if (!trip || state.trips?.includes(trip)) fitToTrip(trip);
@@ -1717,6 +1718,9 @@ function startLive() {
     if (!state.live) return;
     checkAlert();
     if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive({ auto: true });
+    // The list's "Resa pågår" bar says what to do now too (Q52).
+    const bar = content.querySelector('.live-bar');
+    if (bar && document.visibilityState === 'visible') bar.outerHTML = liveBar();
   }, 15000);
   renderLive();
 }
@@ -1885,7 +1889,7 @@ followBtn.addEventListener('click', () => {
 });
 // The user's own gestures pause following: a drag, a pinch (two fingers) or the wheel.
 function pauseFollow() {
-  if (state.live?.follow) { state.live.follow = false; followBtn.hidden = false; }
+  if (state.live?.follow) { state.live.follow = false; followBtn.hidden = !content.querySelector('.live'); }
 }
 map.on('dragstart', pauseFollow);
 map.on('zoomstart', () => { if (!followMoving) pauseFollow(); });
@@ -2369,8 +2373,7 @@ function saveStopChoice() {
 // ---------- Going back from a side view ----------
 // Settings, saved trips and forms open over what was shown; "back" restores it.
 function restore() {
-  if (state.live && state.trips && state.selected != null) return renderLive();
-  if (state.trips && state.selected != null) return renderDetail(state.selected);
+  if (state.trips && state.selected != null) return renderDetail(state.selected); // live when it is the running trip (F-074)
   if (state.trips) return renderList();
   if (state.results) return renderResults();
   content.hidden = true;
@@ -3535,6 +3538,9 @@ function disarmBack() {
 function inAppBack() {
   if (hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); return; }
   if (content.hidden) return;
+  // Q52: from the list while a trip runs, back returns to the trip (not out of the search).
+  const liveOpen = content.querySelector('[data-action="live-open"]');
+  if (liveOpen) return liveOpen.click();
   const step = content.querySelector('[data-action="back"], [data-action="restore"], [data-action="tips-done"], [data-action="live-end"]')
     || content.querySelector('[data-action="close"]');
   if (step) step.click();

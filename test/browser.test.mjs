@@ -249,6 +249,21 @@ try {
   await page.locator('.live [data-action="back"]').click();
   await page.locator('.live-bar').waitFor();
   assert.match(await page.locator('.live-bar').innerText(), /Resa pågår[\s\S]*Gå till Stora torget/);
+  // The phone's back button from the list returns to the running trip.
+  await page.goBack();
+  await page.locator('.live-title').waitFor();
+  await page.locator('.live [data-action="back"]').click();
+  await page.locator('.live-bar').waitFor();
+  // Another trip's details while the trip runs: a side view and back work (restore).
+  await page.locator('.trip').nth(1).click();
+  await page.locator('.it').waitFor();
+  assert.equal(await page.locator('.live-title').count(), 0, 'another trip: plain details');
+  await page.locator('[data-action="share"]').click();
+  await page.locator('form.shareform').waitFor();
+  await page.locator('[data-action="restore"]').first().click();
+  await page.locator('.it').waitFor();
+  assert.equal(await page.locator('form.shareform').count(), 0, 'back from the side view');
+  await page.locator('[data-action="back"]').first().click();
   await page.locator('.live-bar').click();
   await page.locator('.live-title').waitFor();
   await page.locator('[data-action="live-end"]').first().click();
