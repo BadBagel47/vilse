@@ -4,7 +4,7 @@
 // pieces Trafiklab gives (to the first shared stop in time, the shared buses, on to their
 // own destination) and joined into one ResRobot-shaped trip. No DOM here.
 
-import { toArray, toDate, hhmm, vehicle, distanceMeters } from './trips.js';
+import { toArray, toDate, hhmm, vehicle, distanceMeters, departure, cleanStop } from './trips.js';
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -56,7 +56,7 @@ export function shareFromTrip(trip, { locked, to = null, dateOf, hmOf }) {
   const s = {
     v: 1,
     r: rides.map((p, i) => {
-      const planned = p.start - (p.late || 0) * 60000;
+      const planned = p.planned ? p.planned.getTime() : p.start - (p.late || 0) * 60000; // the timetable's, also when early
       const r = { l: p.vehicle.label, n: p.vehicle.line || '', d: dateOf(planned), t: hmOf(planned), at: hmOf(p.end), f: at(p.from), e: at(p.to), k: locked.has(i) ? 1 : 0 };
       if (p.from.track) r.f.t = String(p.from.track).slice(0, 6);
       if (p.direction) r.dir = String(p.direction).slice(0, 80);
@@ -82,9 +82,9 @@ export function blocksOf(rides) {
 
 // ---------- Raw ResRobot legs ----------
 const isRide = (leg) => leg && leg.type !== 'WALK' && leg.type !== 'TRSF';
-const realtime = (o) => toDate(o?.rtDate || o?.date, o?.rtTime || o?.time);
-export const legDep = (leg) => realtime(leg?.Origin);
-export const legArr = (leg) => realtime(leg?.Destination);
+// Realtime when given, with the rollover past midnight (as trips.js reads it).
+export const legDep = (leg) => departure(leg?.Origin);
+export const legArr = (leg) => departure(leg?.Destination);
 const legsOf = (trip) => toArray(trip?.legs || trip?.LegList?.Leg);
 const firstRide = (trip) => legsOf(trip).find(isRide);
 const lastLeg = (trip) => legsOf(trip).at(-1);
@@ -154,3 +154,27 @@ export function trimWalks(trip, { start = false, end = false, maxM = 120 } = {})
 export const NEAR_M = 150;
 export const near = (a, b) => !!a && !!b && distanceMeters(a, b) <= NEAR_M;
 export { firstRide };
+
+/** When a shared ride leaves and arrives, by the timetable: [dep, arr] in ms (arrival past midnight). */
+export function sharedTimes(r) {
+  const dep = toDate(r.d, `${r.t}:00`);
+  let arr = toDate(r.d, `${r.at}:00`);
+  if (!dep || !arr) return [0, 0];
+  if (arr < dep) arr = new Date(arr.getTime() + 86400000);
+  return [dep.getTime(), arr.getTime()];
+}
+
+/**
+ * The shared bus taken from further back on its route (F-073): in a search from your place,
+ * a ride on the same line that passes the shared stop at the shared time is the same vehicle.
+ * → the trip's legs up to and with that ride, or null.
+ */
+export function sameVehicleFrom(trips, r) {
+  for (const t of trips || []) {
+    const legs = legsOf(t);
+    const k = legs.findIndex((l) => isRide(l) && vehicle(l).label === r.l
+      && toArray(l.Stops?.Stop).some((st) => cleanStop(st.name) === r.f.n && hhmm(st.depTime || st.arrTime) === r.t && (!st.depDate || st.depDate === r.d)));
+    if (k >= 0) return legs.slice(0, k + 1);
+  }
+  return null;
+}

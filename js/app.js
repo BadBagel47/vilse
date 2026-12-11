@@ -1,6 +1,6 @@
 import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
 import { WORKER_URL } from './config.js';
-import { parseResponse, parseTrip, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
+import { parseResponse, parseTrip, vehicle as legVehicle, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
 import { parseCoords, formatDDM } from './coords.js';
 import { walkRoute } from './walk.js';
@@ -10,7 +10,7 @@ import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chim
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
-import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace } from './share.js';
+import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, sameVehicleFrom } from './share.js';
 import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -333,7 +333,7 @@ function setDest(dest, label = '', notice = null, { plan = null, origin = null, 
   state.plan = plan;
   state.originOverride = origin;
   // F-073: riding together: given, or chosen in a shared trip before picking your own place.
-  state.together = together || state.togetherArmed || null;
+  state.together = together || (plan ? null : state.togetherArmed) || null; // a saved specific trip is its own plan
   state.togetherArmed = null;
   hint.querySelector('.together-hint')?.remove();
   state.maxChange = null; // a new place starts with all trips
@@ -1631,7 +1631,8 @@ function markBoardStop(stop) {
   if (boardView) {
     const { before, set } = boardView;
     boardView = null;
-    if (map.getZoom() === set.zoom && map.getCenter().distanceTo(set.center) < 5) map.setView(before.center, before.zoom, { animate: !reduceMotion() });
+    // At once: a next board's platforms read the zoom right after (no animation in between).
+    if (map.getZoom() === set.zoom && map.getCenter().distanceTo(set.center) < 5) map.setView(before.center, before.zoom, { animate: false });
   }
   if (!key) return;
   const ll = [stop.lat, stop.lon];
@@ -2867,7 +2868,7 @@ function usePlan(trip) {
   setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, notice, { plan: { ...plan, missed: !!missed }, origin });
 }
 // The trip in a list that is the saved one: same first ride, stop and planned time.
-const plannedStart = (p) => hm(new Date(p.start - (p.late || 0) * 60000));
+const plannedStart = (p) => hm(p.planned || new Date(p.start - (p.late || 0) * 60000)); // the timetable's time, also when early
 const searchDate = () => state.when?.date || swedishNow().date;
 function planIndex(list, plan) {
   if (!plan) return -1;
@@ -2891,7 +2892,8 @@ function planNextIndex(list, plan) {
 }
 
 function useSaved(trip) {
-  if (trip.shared && validShared(trip.shared)) { state.shared = trip.shared; return renderShared(); }
+  // A copy: ticking "Åk tillsammans" changes this time, not the saved trip.
+  if (trip.shared && validShared(trip.shared)) { state.shared = structuredClone(trip.shared); state.sharedSaved = true; return renderShared(); }
   if (trip.plan) return usePlan(trip);
   const next = nextOccurrence(trip.when);
   state.when = next && !next.past ? { mode: next.mode, date: next.date, time: next.time } : null;
@@ -2967,6 +2969,7 @@ function readShareHash() {
   const s = decodeShare(m[1]);
   if (!s) { state.shared = null; return renderMessage({ title: 'Länken gick inte att läsa', text: 'Den delade resan kan vara avklippt. Be om länken igen.', retry: false }); }
   state.shared = s;
+  state.sharedSaved = false;
   renderShared();
 }
 
@@ -2976,13 +2979,8 @@ const sharedDest = (s) => {
   const last = (locked.length ? locked : s.r).at(-1);
   return { lat: last.e.a, lon: last.e.o, label: last.e.n };
 };
-// When a shared ride arrives (past midnight when its arrival reads earlier than its departure).
-function sharedEnd(r) {
-  const dep = toSwedishDate(r.d, r.t);
-  const arr = toSwedishDate(r.d, r.at);
-  if (!dep || !arr) return 0;
-  return arr < dep ? arr.getTime() + 86400000 : arr.getTime();
-}
+// When a shared ride arrives, on its own date (not moved to today).
+const sharedEnd = (r) => sharedTimes(r)[1];
 
 function renderShared({ keep = false } = {}) {
   const s = state.shared;
@@ -3002,7 +3000,7 @@ function renderShared({ keep = false } = {}) {
     <div class="actions actions--col">
       <button class="btn btn--primary" type="button" data-action="shared-go">${anyLocked ? 'Planera min resa' : 'Visa resor'} till ${esc(cleanStopName(dest.label))}</button>
       <button class="btn" type="button" data-action="shared-own">Välj ett eget mål</button>
-      <button class="link-btn" type="button" data-action="shared-save">${starIcon}Spara den delade resan</button>
+      <button class="link-btn" type="button" data-action="shared-save"${state.sharedSaved ? ' disabled' : ''}>${starIcon}${state.sharedSaved ? 'Sparad bland dina resor' : 'Spara den delade resan'}</button>
     </div>
     <p class="privacy">Planeras från där du är. Den delade resan finns bara på din telefon.</p>
   </div>`, { keep });
@@ -3050,10 +3048,10 @@ async function togetherSearch(id, from) {
       const r0 = rides[0];
       const stop = { lat: r0.f.a, lon: r0.f.o };
       const end = { lat: rides.at(-1).e.a, lon: rides.at(-1).e.o };
-      const planned = toSwedishDate(r0.d, r0.t)?.getTime() || 0;
+      const planned = sharedTimes(r0)[0];
       // To the shared stop: arriving in time for the planned bus, if that can be done.
       let reach = ready;
-      let toStop = [];
+      let toStop = []; // let: replaced when the shared bus is taken from further back
       if (!nearPlace(at, stop)) {
         let t = null;
         if (planned - CHANGE_MARGIN_MS > ready) {
@@ -3076,7 +3074,19 @@ async function togetherSearch(id, from) {
         if (m) notes.push(`${gone ? 'Du hinner inte' : 'Hittade inte'} ${r0.l} kl. ${r0.t}${gone ? '' : ' (den kan vara inställd)'}. Nästa ${r0.l} går ${hmOf(m.dep)} – säg till den du åker med.`);
       }
       if (!m) throw Object.assign(new Error('no shared bus'), { type: 'noTrip' });
-      legs.push(...toStop, ...m.legs.map((l) => ({ ...l, vilseTogether: true })));
+      // On the same line before the shared stop: take the shared bus itself from further
+      // back, not an earlier one and a wait (when it passes your side of the route).
+      let shared = m.legs;
+      const sameLine = toStop.find((l) => l.type !== 'WALK' && l.type !== 'TRSF' && legDep(l) && legVehicle(l).label === r0.l);
+      if (sameLine && m.exact) {
+        const up = sameVehicleFrom(await fetchLeg(at, { lat: r0.e.a, lon: r0.e.o }, legDep(sameLine).getTime() + 60000), r0);
+        if (id !== state.request) return;
+        if (up) {
+          toStop = up.slice(0, -1);
+          shared = [up.at(-1), ...m.legs.slice(1)];
+        }
+      }
+      legs.push(...toStop, ...shared.map((l) => ({ ...l, vilseTogether: true })));
       at = end;
       ready = m.arr?.getTime() || reach;
     }
@@ -3265,6 +3275,7 @@ panel.addEventListener('click', (e) => {
   if (altBtn) {
     const a = state.live?.alts?.[Number(altBtn.dataset.alt)];
     if (!a) return;
+    state.together = null; // an ordinary trip now (F-073)
     state.trips = [a.trip];
     state.selected = 0;
     state.next = null;
@@ -3328,6 +3339,7 @@ panel.addEventListener('click', (e) => {
   else if (action === 'last-search') {
     const last = getLastSearch();
     if (!last) return;
+    state.together = null; // the last ordinary search, not a joint trip (F-073)
     try {
       state.dest = last.dest;
       state.destLabel = last.label;
@@ -3388,17 +3400,16 @@ panel.addEventListener('click', (e) => {
     clearAll();
     state.togetherArmed = s.r.some((r) => r.k) ? s : null;
     hint.querySelector('.together-hint')?.remove();
-    hint.insertAdjacentHTML('afterbegin', '<p class="notice together-hint" role="status">Välj ditt mål: tryck på kartan eller sök. Resan planeras runt de delade bussarna.</p>');
+    if (state.togetherArmed) hint.insertAdjacentHTML('afterbegin', '<p class="notice together-hint" role="status">Välj ditt mål: tryck på kartan eller sök. Resan planeras runt de delade bussarna.</p>');
   }
   else if (action === 'shared-save') {
     const s = state.shared;
     const dest = sharedDest(s);
     const r0 = s.r.find((r) => r.k) || s.r[0];
-    trips.push({ id: newId(), name: `Delad: ${r0.l} ${r0.t}`.slice(0, 60), dest, when: { mode: 'dep', time: r0.t, date: r0.d }, shared: s });
+    trips.push({ id: newId(), name: `Delad: ${r0.l} ${r0.t}`.slice(0, 60), dest, when: { mode: 'dep', time: r0.t, date: r0.d }, shared: structuredClone(s) });
     saveTrips();
-    const b = e.target.closest('[data-action]');
-    b.textContent = 'Sparad bland dina resor';
-    b.disabled = true;
+    state.sharedSaved = true;
+    renderShared({ keep: true });
     announce('Den delade resan är sparad', { force: true });
   }
   else if (action === 'save-plan') {

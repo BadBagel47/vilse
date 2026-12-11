@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
 import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from '../js/platforms.js';
-import { validShared, encodeShare, decodeShare, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks } from '../js/share.js';
+import { validShared, encodeShare, decodeShare, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, shareFromTrip, sharedTimes, sameVehicleFrom, legDep } from '../js/share.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures, readVehicles } from '../worker/src/index.js';
 
@@ -775,4 +775,20 @@ test('shared trips and riding together (F-072, F-073)', () => {
   assert.equal(pickFirstAfter(trips, late).legs[1].Origin.time, '17:06:00');
   assert.equal(trimWalks({ legs: [walk('16:40', '16:41', 50), trips[0].legs[1]] }, { start: true }).length, 1, 'a short walk to the stop dropped');
   assert.equal(trimWalks(trips[0], { start: true }).length, 2, 'a real walk stays');
+  // Review fixes: a ride on its own date (not moved to today); arrival past midnight.
+  const [d0, a0] = sharedTimes({ d: '2026-12-10', t: '23:50', at: '00:10' });
+  assert.equal(new Date(d0).toISOString(), '2026-12-10T22:50:00.000Z');
+  assert.equal(a0 - d0, 20 * 60000);
+  // Realtime past midnight without a date of its own.
+  assert.equal(legDep({ Origin: { date: '2026-12-10', time: '23:58:00', rtTime: '00:03:00' } }).toISOString(), '2026-12-10T23:03:00.000Z');
+  // A bus running early is shared with the timetable's time.
+  const early = shareFromTrip({ parts: [{ type: 'ride', start: new Date('2026-12-11T15:50:00Z'), planned: new Date('2026-12-11T15:51:00Z'), end: new Date('2026-12-11T16:18:00Z'), late: 0,
+    vehicle: { label: 'Buss 11', line: '11' }, from: { name: 'A', lat: 59.8, lon: 17.6 }, to: { name: 'B', lat: 59.7, lon: 17.6 } }] },
+  { locked: new Set([0]), dateOf: () => '2026-12-11', hmOf: (ms) => new Date(ms).toISOString().slice(11, 16) });
+  assert.equal(early.r[0].t, '15:51');
+  // The shared bus itself from further back on its route.
+  const upTrip = { legs: [walk('16:30', '16:35', 200), { ...leg('JNY', 'Länstrafik - Buss 11', '11', '16:44', '17:18'),
+    Stops: { Stop: [{ name: 'Råby (Uppsala)', depTime: '16:44:00' }, { name: 'Trädgårdsgatan (Uppsala) (Uppsala kn)', depTime: '16:51:00', depDate: '2026-12-11' }] } }] };
+  assert.equal(sameVehicleFrom([upTrip], s.r[0]).length, 2, 'walk and the same bus');
+  assert.equal(sameVehicleFrom([upTrip], { ...s.r[0], t: '17:06' }), null, 'another departure');
 });
