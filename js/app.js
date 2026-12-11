@@ -323,7 +323,7 @@ locateBtn.addEventListener('click', () => {
   // Where the compass needs a tap (iPhone), the "show my position" tap starts it (F-059).
   const c = kit.getState().compass;
   if (c && c.needsGesture && c.status === 'off') kit.retryCompass();
-  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), STOPS_FROM_ZOOM));
+  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), LOCATE_ZOOM));
 });
 
 // ---------- Destination ----------
@@ -2322,7 +2322,10 @@ function stopNear(pt) {
 }
 
 // Q44: fewer dots at the start: all stops show from this zoom (chosen lines from 10).
-const STOPS_FROM_ZOOM = 16;
+const STOPS_FROM_ZOOM = 15; // F-079 (Q57): small plain dots from 15, rings from 16, labels from 17
+const LOCATE_ZOOM = 16;      // "Visa min position" zooms in this far
+const RING_FROM_ZOOM = 16;
+const stopIconSmall = L.divIcon({ className: 'stop-pin stop-pin--small', iconSize: [44, 44], iconAnchor: [22, 22], html: '<span></span>' });
 function drawStops() {
   stopsLayer.clearLayers();
   stopsShown = [];
@@ -2338,7 +2341,7 @@ function drawStops() {
   if (z < (filtered ? 10 : STOPS_FROM_ZOOM)) return;
   const view = map.getBounds().pad(0.15);
   const shown = filterStations(transit.stations, chosenIndexes()).filter((x) => view.contains([x.lat, x.lon]));
-  const cell = z >= 16 ? 0 : z >= 15 ? 26 : 48;
+  const cell = z >= 16 ? 0 : z >= 15 ? 16 : 48; // at 15 only stops nearly on top of each other merge
   const groups = cell ? cluster(shown, (x) => map.latLngToLayerPoint([x.lat, x.lon]), cell) : shown.map((x) => ({ items: [x] }));
   const chosenSet = filtered ? new Set(chosenIndexes()) : null;
   const labels = stopLines ? stopLabels(groups.filter((g) => g.items.length === 1).map((g) => g.items[0]), z, chosenSet) : new Map();
@@ -2348,7 +2351,8 @@ function drawStops() {
       stopsShown.push(st);
       // Not tab stops (hundreds of them would come before the panel); keyboard users reach
       // a stop's departures through the search.
-      L.marker([st.lat, st.lon], { icon: stopLines ? stopIconFor(st, chosenSet, labels.get(st)) : stopIcon, title: st.name, alt: st.name, riseOnHover: true, keyboard: false })
+      const icon = z < RING_FROM_ZOOM ? stopIconSmall : stopLines ? stopIconFor(st, chosenSet, labels.get(st)) : stopIcon;
+      L.marker([st.lat, st.lon], { icon, title: st.name, alt: st.name, riseOnHover: true, keyboard: false })
         .on('click', (e) => {
           // The same wait as a map tap (a double tap zooms), and the nearest dot: tap areas overlap.
           clearTimeout(tapTimer);
