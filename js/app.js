@@ -51,10 +51,13 @@ const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
 }).addTo(map);
 
-new ResizeObserver(() => {
+// The map buttons sit above the panel, and the map is fitted to what shows above it. Not while
+// the panel slides (B-044): then once, when it has settled.
+function panelResized() {
   document.documentElement.style.setProperty('--panel-height', `${panel.offsetHeight}px`);
   map.invalidateSize({ pan: false });
-}).observe(panel);
+}
+new ResizeObserver(() => { if (!sheet.tall) panelResized(); }).observe(panel);
 
 // ---------- The panel as a sheet (F-046) ----------
 // Three heights: 'peek' (a strip), 'half' (half the screen, or less when the view is short)
@@ -74,7 +77,9 @@ function safeTop() {
   return safeProbe.offsetHeight || 0;
 }
 function sheetHeights() {
-  const vh = window.innerHeight;
+  // B-045: the page's own height (100dvh), rounded up: in a browser tab it can be a fraction
+  // of a pixel more than the window's inner height, which left a hairline of map at the top.
+  const vh = Math.ceil($('#app').getBoundingClientRect().height) || window.innerHeight;
   // The view's own height (not the body's, which is never smaller than the panel).
   const pad = parseFloat(getComputedStyle(sheetBody).paddingBottom) || 0;
   const natural = sheetHandle.offsetHeight + (hint.hidden ? content : hint).offsetHeight + pad;
@@ -94,6 +99,47 @@ function sheetHeights() {
   const full = Math.max(half, top);
   return { peek, half, full };
 }
+// B-044: the panel moves by sliding (a transform: no new layout of the page or the map while it
+// moves). It is laid out at the taller of the two heights, reaching over the map by the
+// difference (a negative top margin, so the map keeps its size), and slid down to show the
+// height wanted; the real height is set once, at the end.
+const SLIDE_MS = 220;
+const visual = () => (sheet.tall ? sheet.vis : panel.offsetHeight);
+function layTall(tall, from) {
+  panel.style.marginTop = '';
+  const base = parseFloat(getComputedStyle(panel).marginTop) || 0; // B-046: the corners' overlap
+  sheet.tall = tall;
+  sheet.vis = from;
+  document.documentElement.classList.add('sheet-moving');
+  panel.style.height = `${tall}px`;
+  panel.style.marginTop = `${base - (tall - from)}px`;
+  panel.style.transform = `translateY(${tall - from}px)`;
+}
+function showHeight(h) {
+  sheet.vis = h;
+  panel.style.transform = `translateY(${sheet.tall - h}px)`;
+}
+function settle(h) {
+  clearTimeout(sheet.slideTimer);
+  const was = sheet.tall;
+  sheet.tall = 0;
+  panel.classList.remove('sheet--slide');
+  panel.style.transform = '';
+  panel.style.marginTop = '';
+  panel.style.height = h == null ? '' : `${h}px`;
+  document.documentElement.classList.remove('sheet-moving');
+  if (was) panelResized();
+}
+function slideTo(h) {
+  clearTimeout(sheet.slideTimer);
+  const from = visual();
+  if (h == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !panel.offsetHeight || Math.abs(from - h) < 2) { settle(h); return; }
+  if (!sheet.tall || sheet.tall < Math.max(from, h)) { settle(from); layTall(Math.max(from, h), from); }
+  void panel.offsetHeight; // the start position is drawn before the slide begins
+  panel.classList.add('sheet--slide');
+  showHeight(h);
+  sheet.slideTimer = setTimeout(() => settle(h), SLIDE_MS + 30);
+}
 function setSheet(mode, { animate = true, say = false } = {}) {
   const wasFull = sheet.mode === 'full';
   sheet.mode = mode;
@@ -102,20 +148,20 @@ function setSheet(mode, { animate = true, say = false } = {}) {
   document.documentElement.classList.toggle('sheet-full', mode === 'full');
   if (mode === 'full' && typeof closeMapMenu === 'function' && !$('#map-menu').hidden) closeMapMenu();
   if (say && mode) announce(`Panelen: ${SHEET_LABEL[mode]} höjd`, { force: true });
-  panel.classList.toggle('sheet--anim', animate);
   panel.classList.toggle('sheet--set', !!mode);
-  panel.style.height = mode ? `${sheetHeights()[mode]}px` : '';
+  const h = mode ? sheetHeights()[mode] : null;
+  if (animate && !sheet.drag) slideTo(h); else settle(h);
   const now = mode ? SHEET_LABEL[mode] : 'efter innehållet';
   const next = mode === 'half' || !mode ? 'hel' : 'halv';
   sheetGrip.setAttribute('aria-label', `Panelens höjd: ${now}. Tryck för ${next} höjd.`);
 }
 // The view's own height can change (more trips, a message): keep 'half' fitted to it.
 new ResizeObserver(() => {
-  if (sheet.mode === 'half' && !sheet.drag) panel.style.height = `${sheetHeights().half}px`;
+  if (sheet.mode === 'half' && !sheet.drag && !sheet.tall) panel.style.height = `${sheetHeights().half}px`;
 }).observe(content);
 // (the start view fits its content by itself; in 'half' it is refitted the same way)
 new ResizeObserver(() => {
-  if (sheet.drag || hint.hidden) return;
+  if (sheet.drag || sheet.tall || hint.hidden) return;
   if (sheet.mode === 'half') panel.style.height = `${sheetHeights().half}px`;
   if (sheet.mode === 'peek') panel.style.height = `${sheetHeights().peek}px`;
 }).observe(hint);
@@ -123,31 +169,39 @@ window.addEventListener('resize', () => { if (sheet.mode && !sheet.drag) setShee
 
 sheetHandle.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || sheet.drag) return; // a second finger does not take over
-  sheet.drag = { y: e.clientY, h: panel.offsetHeight, t: performance.now(), moved: false, lastY: e.clientY, lastT: performance.now(), v: 0 };
-  panel.classList.remove('sheet--anim');
+  const from = visual();
+  sheet.drag = { y: e.clientY, h: from, t: performance.now(), moved: false, lastY: e.clientY, lastT: performance.now(), v: 0, frame: 0 };
   sheetHandle.setPointerCapture(e.pointerId);
 });
 sheetHandle.addEventListener('pointermove', (e) => {
   const d = sheet.drag;
   if (!d) return;
   const dy = e.clientY - d.y;
-  if (Math.abs(dy) > 6) d.moved = true;
-  if (!d.moved) return;
+  if (!d.moved && Math.abs(dy) <= 6) return;
+  if (!d.moved) {
+    // B-044: laid out once at the top height, then only slid while the finger moves.
+    d.moved = true;
+    d.full = sheetHeights().full;
+    settle(d.h);
+    panel.classList.add('sheet--set');
+    layTall(Math.max(d.full, d.h), d.h);
+  }
   const now = performance.now();
   d.v = (e.clientY - d.lastY) / Math.max(1, now - d.lastT); // px per ms, down is positive
   d.lastY = e.clientY;
   d.lastT = now;
-  const { full } = sheetHeights();
-  panel.classList.add('sheet--set');
-  panel.style.height = `${Math.max(64, Math.min(full, d.h - dy))}px`;
+  d.want = Math.max(64, Math.min(d.full, d.h - dy));
+  if (!d.frame) d.frame = requestAnimationFrame(() => { d.frame = 0; if (sheet.drag === d) showHeight(d.want); }); // at most once a frame
 });
 function endDrag(e) {
   const d = sheet.drag;
   if (!d) return;
   sheet.drag = null;
+  if (d.frame) cancelAnimationFrame(d.frame);
   if (!d.moved) return; // a tap: the click handler below
   e.preventDefault();
-  const h = panel.offsetHeight;
+  const h = d.want ?? d.h;
+  sheet.vis = h;
   const hs = sheetHeights();
   const order = ['peek', 'half', 'full'];
   let mode;

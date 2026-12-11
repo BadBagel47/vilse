@@ -49,8 +49,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; }
   z-index: 1000;
 }
 #panel.sheet--set { max-height: none; }
-#panel.sheet--anim { transition: height .22s cubic-bezier(.2, .8, .2, 1); }
-@media (prefers-reduced-motion: reduce) { #panel.sheet--anim { transition: none; } }
+/* B-044: the panel slides (transform) instead of changing its height while it moves */
+#panel.sheet--slide { transition: transform .22s cubic-bezier(.2, .8, .2, 1); }
+@media (prefers-reduced-motion: reduce) { #panel.sheet--slide { transition: none; } }
 .sheet-handle { flex: none; display: grid; place-items: center; height: 28px; touch-action: none; cursor: grab; }
 .sheet-grip { appearance: none; border: 0; background: transparent; width: 88px; height: 28px; padding: 0; border-radius: 999px; display: grid; place-items: center; touch-action: none; cursor: grab; }
 .sheet-grip:active { background: var(--pressed); }
@@ -885,3 +886,10 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 .opts-pair { display: inline-flex; gap: var(--s1); flex-wrap: wrap; }
 .opts .cp select:not([multiple]):not([size]) { min-width: 0; }
 .toolbar [aria-expanded="true"] .cp-down { transform: rotate(180deg); }
+
+/* B-046: the panel reaches over the map by its corners' rounding, so the map shows in the
+   rounded corners (not the page's grey) */
+#panel { margin-top: calc(-1 * var(--r-xl)); }
+/* B-044: the map buttons step aside while the panel slides, and come back where it stops */
+.fab, .zoom-btns { transition: opacity .12s; }
+.sheet-moving .fab, .sheet-moving .zoom-btns, .sheet-moving .map-menu { opacity: 0; pointer-events: none; }

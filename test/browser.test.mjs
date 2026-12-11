@@ -490,6 +490,35 @@ try {
   assert.equal(await page.evaluate(() => document.documentElement.classList.contains('theme-dark')), true, 'kept after reload');
   await page.evaluate(() => localStorage.removeItem('vilse.theme'));
 
+  // B-044: dragging the panel slides it: the map and the panel's laid-out height stay the
+  // same while the finger moves; it settles at a step when let go. B-046: the panel reaches
+  // over the map by its corners' rounding.
+  {
+    await page.waitForTimeout(400);
+    const at = () => page.evaluate(() => ({ map: document.querySelector('#map').getBoundingClientRect().height, h: document.querySelector('#panel').offsetHeight, top: document.querySelector('#panel').getBoundingClientRect().top }));
+    const before = await at();
+    assert.ok(await page.evaluate(() => document.querySelector('#map').getBoundingClientRect().bottom - document.querySelector('#panel').getBoundingClientRect().top) >= 20, 'the map under the rounded corners');
+    const hb = await page.locator('#sheet-handle').boundingBox();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y - 40, { steps: 4 });
+    const mid1 = await at();
+    await page.mouse.move(hb.x + hb.width / 2, hb.y - 160, { steps: 6 });
+    const mid2 = await at();
+    assert.equal(mid1.map, mid2.map, 'the map is not resized while dragging');
+    assert.equal(mid1.h, mid2.h, 'the panel is not laid out again while dragging');
+    assert.ok(mid2.top < mid1.top - 60, `it follows the finger (${mid1.top} → ${mid2.top})`);
+    await page.mouse.move(hb.x + hb.width / 2, 20, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForFunction(() => !document.documentElement.classList.contains('sheet-moving') && document.querySelector('#panel').getBoundingClientRect().top < 2, null, { timeout: 3000 });
+    // Back down by the handle, sliding too (a tap right after a drag is ignored).
+    await page.waitForTimeout(350);
+    await page.locator('#sheet-handle').click();
+    await page.waitForFunction(() => !document.documentElement.classList.contains('sheet-moving') && document.querySelector('#panel').getBoundingClientRect().top > 300, null, { timeout: 3000 });
+    const back = await at();
+    assert.equal(Math.round(back.map), Math.round(915 - back.h + 24), 'the map fills the rest, under the corners');
+  }
+
   // F-029: about ten trips at once, more with "Visa fler resor".
   paging = true;
   await page.mouse.click(box.x + box.width / 2, box.y + 80);
