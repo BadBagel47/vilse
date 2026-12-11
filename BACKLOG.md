@@ -9,6 +9,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 - **B** – Opus 5.5, strong level – F-093 + F-092: one "Val" panel for the list's choices, with a new choice for longer changes – waits for answers
 - **Q65** – Longer changes on from the start (+5 min) or off until chosen? Rec: off until chosen, 5 min preselected when turned on (the timetable's own times are usually enough, and most trips stay in the list)
 - **Q66** – The choices row: the time chip and a "Val" chip that opens a panel with all the other choices? Rec: yes
+- **C** – Opus 5.5, strong level – B-044: a smooth panel drag
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -27,7 +28,9 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-044 | Medium | New (owner, 2026-12-11: "Det är lite trögt när man dra panelen upp och ner. Hackar lite") | Dragging the panel stutters. Found in the code (not measured on the phone): every finger movement sets the panel's height, so the whole page is laid out again, the map shrinks or grows with it, and a resize watcher then sets a page-wide size variable and asks the map to recalculate itself (map.invalidateSize) – all on each movement, not once per screen frame; the snap afterwards animates the height the same way. Fix: while the finger moves, slide the panel with a transform (no new layout, the map stays put underneath), at most once per frame; set the real height and let the map recalculate once when it is let go; the snap animated as a slide too |
 
 ## Done
 
