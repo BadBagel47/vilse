@@ -968,8 +968,7 @@ function ulTicketLink() {
 function ticketButton(t) {
   if (!t.vehicles.some((v) => /^UL$/i.test(v.operator))) return '';
   const { href, newTab } = ulTicketLink();
-  return `<div class="ticket"><a class="btn btn--ticket" href="${esc(href)}"${newTab ? ' target="_blank" rel="noopener"' : ''}>Köp biljett i UL-appen</a>
-    <p class="trip-meta">I appen: Biljett → Köp biljett.</p></div>`;
+  return `<div class="ticket"><a class="btn btn--ticket" href="${esc(href)}"${newTab ? ' target="_blank" rel="noopener"' : ''}>Köp biljett i UL-appen</a></div>`;
 }
 
 function transfersText(n) {
@@ -1673,10 +1672,11 @@ function markBoardStop(stop) {
     if (token !== boardMarkToken || list.length < 2) return; // one platform: nothing to tell apart
     label.remove(); // the platforms' tags say where; the name is in the panel
     // Close enough that the tags stand apart (platforms are often 20–40 m from each other).
-    if (map.getZoom() < BOARD_ZOOM) {
+    const fitBounds = L.latLngBounds([ll, ...list.map((p) => [p.lat, p.lon])]);
+    if (map.getZoom() < BOARD_ZOOM || !map.getBounds().pad(-0.1).contains(fitBounds)) {
       const before = { center: map.getCenter(), zoom: map.getZoom() };
       lastFit = null; // no late refit of a trip over it
-      map.setView(ll, BOARD_ZOOM, { animate: false });
+      map.fitBounds(fitBounds, { padding: [48, 48], maxZoom: BOARD_ZOOM, animate: false });
       boardView = { before, set: { center: map.getCenter(), zoom: map.getZoom() } };
     }
     for (const p of list) {

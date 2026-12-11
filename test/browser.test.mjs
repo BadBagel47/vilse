@@ -611,6 +611,13 @@ try {
   assert.equal(await pf.locator('.stop-pin--on').count(), 1, 'the chosen stop marked');
   await pf.locator('.map-tag--plat').nth(1).waitFor();
   assert.deepEqual(await pf.locator('.map-tag--plat').allInnerTexts(), ['A', 'B']);
+  {
+    const mb = await pf.locator('#map').boundingBox();
+    for (const i of [0, 1]) {
+      const tb = await pf.locator('.map-tag--plat').nth(i).boundingBox();
+      assert.ok(tb.x >= mb.x && tb.y >= mb.y && tb.x + tb.width <= mb.x + mb.width && tb.y + tb.height <= mb.y + mb.height, `platform tag ${i} inside the map`);
+    }
+  }
   await pf.waitForTimeout(600);
   await pf.screenshot({ path: new URL('./out/16-board-platforms.png', import.meta.url).pathname });
   await pf.locator('.board [data-action="restore"]').click();
@@ -746,6 +753,27 @@ try {
   await pd2.goto(`${base}/#till=999,17.6`);
   await pd2.locator('.message h2').waitFor({ timeout: 15000 });
   assert.equal(await pd2.locator('.message h2').innerText(), 'Länken gick inte att läsa');
+  // B-027 / B-028 / F-076
+  {
+    const pl = await newPage();
+    await start(pl);
+    const bl = await pl.locator('#map').boundingBox();
+    await pl.mouse.click(bl.x + bl.width / 2, bl.y + 80);
+    await pl.locator('.trip').first().waitFor();
+    await pl.locator('.trip').first().click();
+    await pl.locator('[data-action="live"]').click();
+    await pl.locator('.sw').first().waitFor();
+    assert.equal(await pl.getByText('I appen: Biljett').count(), 0, 'no ticket help line');
+    const pad = await pl.evaluate(() => {
+      const sw = getComputedStyle(document.querySelector('.sw'));
+      const now = document.querySelector('.it-row--now .it-c');
+      const n = now ? getComputedStyle(now) : null;
+      return { sw: parseFloat(sw.paddingTop), swb: parseFloat(sw.paddingBottom), now: n && [n.paddingTop, n.paddingRight, n.paddingBottom, n.paddingLeft].map(parseFloat) };
+    });
+    assert.ok(pad.sw >= 8 && pad.swb >= 8, `.sw has vertical padding (${pad.sw})`);
+    if (pad.now) assert.ok(pad.now.every((v) => v >= 8), `now-box padding ${pad.now}`);
+    await pl.close();
+  }
 
   assert.deepEqual(errors, []);
   console.log('browser checks passed');

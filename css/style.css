@@ -738,3 +738,8 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .head h2, .live-to, .head-text { min-width: 0; overflow-wrap: anywhere; } /* long words wrap instead of widening the panel */
 .live > .head, .live .trip-top > .head { padding-right: 16px; } /* the "Avsluta" button is not at the very edge */
 .sticky-top + .notice, .sticky-top + .live-banner, .head + .notice, .head + .live-banner { margin-top: 10px; }
+
+/* B-027 / B-028: room around the switch rows and the "now" box in the live view */
+.sw { padding-top: 12px; padding-bottom: 12px; }
+.live .trip-body { margin-top: 20px; }
+.it-row--now .it-c { padding: 8px; margin: -2px 0 -2px -8px; }
