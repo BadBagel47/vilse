@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **A** – Sonnet, standard level – B-041: forms open tall enough to show their buttons
+- **A** – Sonnet, standard level – B-041: forms open tall enough to show their buttons; B-042: the position notice on one line, its box fitted to the text
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -22,6 +22,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-042 | Low | New (owner, 2026-12-11, phone screenshot of the map notice "Osäker position (±39 m). Den blir bättre utomhus." in a wide box with empty space at the right: "Det räcker med första raden i notisen. Gör så att den anpassas efter innehållets storlek så att den inte finns massor av döyta. Då blir också innehållet centrerat") | Vilse's own text for geo-kit's weak-position bar (barWeak in js/app.js) becomes only "Osäker position (±39 m)"; one line, so the box (Vilse's B-017 override: width fit-content) fits it and the content sits centred. A wrapped text still makes the box as wide as its widest allowed line – the general fix for that belongs in geo-kit (geo-kit F-026), not here |
 | B-041 | Medium | New (owner, 2026-12-11, phone screenshot of "Ändra resa" at half height with the buttons cut off at the bottom: "Denna vy måste scrollas för att man ska se botten") | Forms open at half height (at most half the screen), so a taller form – "Ändra resa", and likely "När vill du åka?", "Dela resan" and Inställningar – hides its buttons below the edge. Proposed fix: a view with a form opens tall enough for the whole form (up to the panel's highest step), other views at half as now (Q63) |
 
 ## Done
