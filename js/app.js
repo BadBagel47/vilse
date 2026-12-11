@@ -63,6 +63,16 @@ const sheetGrip = $('#sheet-grip');
 const sheetHandle = $('#sheet-handle');
 const SHEET_LABEL = { peek: 'liten', half: 'halv', full: 'hel' };
 const sheet = { mode: null };
+// The top safe area (a notch or a status bar drawn over the page), from a probe element.
+let safeProbe = null;
+function safeTop() {
+  if (!safeProbe) {
+    safeProbe = document.createElement('div');
+    safeProbe.style.cssText = 'position:fixed;top:0;left:0;width:0;visibility:hidden;pointer-events:none;height:env(safe-area-inset-top, 0px)';
+    document.body.append(safeProbe);
+  }
+  return safeProbe.offsetHeight || 0;
+}
 function sheetHeights() {
   const vh = window.innerHeight;
   // The view's own height (not the body's, which is never smaller than the panel).
@@ -76,7 +86,8 @@ function sheetHeights() {
   };
   const peek = !hint.hidden ? Math.min(natural, homePeek()) : Math.min(132, natural);
   const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
-  const full = Math.max(half, Math.round(vh * 0.9));
+  // F-090 (Q63): the highest step goes all the way up, below the phone's status bar.
+  const full = Math.max(half, vh - safeTop());
   return { peek, half, full };
 }
 function setSheet(mode, { animate = true, say = false } = {}) {
@@ -142,6 +153,7 @@ function endDrag(e) {
     mode = order.reduce((a, m) => (Math.abs(hs[m] - h) < Math.abs(hs[a] - h) ? m : a), 'half');
   }
   setSheet(mode, { say: true });
+  sheet.liveFull = false; // a height chosen by hand stays
   sheet.justDragged = Date.now();
 }
 sheetHandle.addEventListener('pointerup', endDrag);
@@ -832,6 +844,8 @@ function show(html, { keep = false } = {}) {
   if (!keep) { content.classList.remove('view-in'); void content.offsetWidth; content.classList.add('view-in'); }
   sheetBody.scrollTop = keep ? top : 0;
   // A new view opens the panel at half height (Q37), unless it was pulled up to full.
+  // F-090: the live view's whole screen is its own; the next view starts at half again.
+  if (!keep && sheet.liveFull && !sheet.drag) { sheet.liveFull = false; setSheet('half'); }
   if (!keep && sheet.mode !== 'full' && !sheet.drag) setSheet('half');
   // Leaving the start view: its half-typed search and late suggestions go (F-048).
   if (homeSearch.value || hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); }
@@ -1001,19 +1015,6 @@ function changeNote(ch) {
   const min = Math.min(...ch.map((c) => c.spareMin));
   return min < 0 ? '<span class="late">ett byte hinns troligen inte</span>' : `<span${min <= 2 ? ' class="late"' : ''}>kortast byte ${min} min</span>`;
 }
-// B-036: the change time on a folded card, short: "byte 12 min", "byte 4 min över" (a walk
-// between stops), "kortast byte 4 min" (more changes); tight or missed marked.
-function foldNote(ch) {
-  if (!ch.length) return '';
-  if (ch.length === 1) {
-    const c = ch[0];
-    const text = c.kind === 'walk' ? (c.spareMin < 0 ? 'byte hinns troligen inte' : `byte ${c.spareMin} min över`)
-      : (c.waitMin < 0 ? 'byte hinns inte' : `byte ${c.waitMin} min`);
-    return `<span${c.risky || c.spareMin <= 2 ? ' class="late"' : ''}>${esc(text)}</span>`;
-  }
-  const min = Math.min(...ch.map((c) => c.spareMin));
-  return min < 0 ? '<span class="late">ett byte hinns troligen inte</span>' : `<span${min <= 2 ? ' class="late"' : ''}>kortast byte ${min} min</span>`;
-}
 function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
@@ -1101,13 +1102,33 @@ const rideKey = (t) => (t.parts || []).filter((p) => p.type === 'ride').map((p) 
 setInterval(refreshTrips, LIVE_REFRESH_MS);
 
 // The trip's parts in order as small badges: walks as minutes, rides as line badges (F-055).
+// F-089: the time to change between the vehicles, in the row like the walks: "9 › ⇅ 6 › 3";
+// with a walk between stops, the minutes left over after the walk; tight or missed marked.
+function changeChip(c) {
+  const min = c.kind === 'walk' ? c.spareMin : c.waitMin;
+  const tight = c.risky || min <= 2;
+  const text = min < 0 ? '!' : String(min);
+  const say = min < 0 ? (c.kind === 'walk' ? 'bytet hinns troligen inte' : 'bytet hinns inte')
+    : c.kind === 'walk' ? `${min} min över vid bytet` : `${min} min att byta`;
+  return `<span class="badge badge--chg${tight ? ' badge--tight' : ''}">${swapIcon}<span aria-hidden="true">${text}</span><span class="sr-only">${esc(say)}</span></span>`;
+}
 function legBadges(t) {
   const sep = '<svg class="leg-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  return (t.parts || []).map((p) => {
-    if (p.type === 'ride') return badge(p.vehicle);
+  const parts = t.parts || [];
+  const ch = changesOf(t);
+  // Each change goes right before the ride it changes to (after any walk to its stop).
+  const before = new Map(ch.map((c) => [parts.findIndex((q, k) => k > c.after && q.type === 'ride'), c]));
+  const out = [];
+  parts.forEach((p, k) => {
+    if (p.type === 'ride') {
+      if (before.has(k)) out.push(changeChip(before.get(k)));
+      out.push(badge(p.vehicle));
+      return;
+    }
     const min = Math.max(1, Math.round((p.end - p.start) / 60000));
-    return `<span class="badge badge--walk">${icon('walk')}<span class="sr-only">Gå </span>${min}<span class="sr-only"> min</span></span>`;
-  }).join(sep);
+    out.push(`<span class="badge badge--walk">${icon('walk')}<span class="sr-only">Gå </span>${min}<span class="sr-only"> min</span></span>`);
+  });
+  return out.join(sep);
 }
 
 // " i morgon" or " 15 dec" after the times when the trip is not today (Swedish dates).
@@ -1268,7 +1289,7 @@ function renderList() {
       t.vehicles.length ? esc(transfersText(t.changes)) : '', changeNote(ch)].filter(Boolean);
     const leaveSpan = t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '';
     const foot = open ? [leaveSpan, ...more].filter(Boolean).join(' · ')
-      : [leaveSpan, late ? `<span class="late">+${late} min</span>` : '', foldNote(ch)].filter(Boolean).join(' · ');
+      : [leaveSpan, late ? `<span class="late">+${late} min</span>` : ''].filter(Boolean).join(' · '); // Q62: the change time is in the row
     return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}${open ? '' : ' trip--folded'}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
@@ -1785,6 +1806,8 @@ function startLive() {
     if (bar && document.visibilityState === 'visible') bar.outerHTML = liveBar();
   }, 15000);
   renderLive();
+  setSheet('full'); // F-090 (Q63): the live view over the whole screen; drag down for the map
+  sheet.liveFull = true;
 }
 
 function endLive() {
@@ -3658,9 +3681,9 @@ panel.addEventListener('click', (e) => {
   else if (action === 'live') startLive();
   else if (action === 'live-open') {
     const k = state.trips?.indexOf(state.live?.trip);
-    if (k >= 0) { state.selected = k; drawTrip(state.trips[k]); renderLive(); }
+    if (k >= 0) { state.selected = k; drawTrip(state.trips[k]); renderLive(); setSheet('full'); sheet.liveFull = true; }
   }
-  else if (action === 'live-end') { endLive(); renderDetail(state.selected); }
+  else if (action === 'live-end') { endLive(); renderDetail(state.selected); sheet.liveFull = false; setSheet('half'); }
   else if (action === 'lines-retry') { transitError = false; renderLines(); loadTransit().then(() => { if (content.querySelector('.lines-view')) renderLines(); drawStops(); }); }
   else if (action === 'alert-test') {
     unlock();

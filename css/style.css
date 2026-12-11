@@ -862,3 +862,15 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 .drag { flex: none; touch-action: none; cursor: grab; color: var(--muted); }
 .saved-item--drag { position: relative; z-index: 2; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
 .saved-item--drag .drag { cursor: grabbing; color: var(--accent-ink); }
+
+/* F-089: the time to change between the vehicles, in the row like the walks */
+.legs .badge--chg { background: transparent; color: var(--muted); border: 0; padding: 0 2px; gap: 2px; font-size: .875rem; font-weight: 600; }
+.legs .badge--chg .btn-icon { width: 15px; height: 15px; margin: 0; color: inherit; }
+.legs .badge--tight { color: var(--late); font-weight: 700; }
+
+/* B-040: the "you are here" ring centred on the text's middle (between the small and the
+   capital letters), at any text size */
+.it-n .you { vertical-align: calc(.32em - 6px); }
+
+/* F-090: at the highest step the panel covers the whole screen: square top corners */
+.sheet-full #panel { border-top-left-radius: 0; border-top-right-radius: 0; }

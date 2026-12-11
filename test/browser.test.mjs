@@ -243,6 +243,12 @@ try {
   assert.equal(await page.locator('.live-title').innerText(), 'Gå till Stora torget');
   await page.waitForTimeout(1200);
   await page.screenshot({ path: new URL('./out/13a-live-start.png', import.meta.url).pathname });
+  // F-090 (Q63): the live view over the whole screen; the handle brings the map back.
+  await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top < 2, null, { timeout: 3000 }); // the panel reaches the top
+  await page.locator('#sheet-handle').click();
+  await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top > 200, null, { timeout: 3000 }); // half height: the map shows
+  await page.locator('#sheet-handle').click();
+  await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top < 2, null, { timeout: 3000 });
   assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min tills du går');
   // F-074: the same screen as the details: the whole trip below, the part you are in marked.
   assert.equal(await page.locator('.live .it-row').count(), await page.locator('.it-row').count());
@@ -456,8 +462,16 @@ try {
   await page.locator('[data-action="more"]').click();
   await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
   paging = false;
-  // B-036: a folded card with a change shows the time to change, short.
-  assert.match(await page.locator('.trip--folded').filter({ hasText: /Buss\s*3/ }).first().innerText(), /byte \d+ min/);
+  // F-089: the time to change sits between the vehicles in the row (Q62: not in the foot too).
+  {
+    const card = page.locator('.trip--folded').filter({ hasText: /Buss\s*3/ }).first();
+    assert.equal(await card.locator('.legs .badge--chg').count(), 1);
+    assert.match(await card.locator('.legs .badge--chg [aria-hidden="true"]').last().innerText(), /^\d+$/);
+    assert.match(await card.locator('.legs .badge--chg .sr-only').textContent(), /^\d+ min att byta$/);
+    assert.doesNotMatch(await card.locator('.trip-foot').innerText(), /byte/);
+    // In order: bus 3, the change, train 40.
+    assert.deepEqual(await card.locator('.legs .badge').evaluateAll((els) => els.map((e) => (e.classList.contains('badge--chg') ? 'chg' : e.classList.contains('badge--walk') ? 'walk' : 'ride'))), ['walk', 'ride', 'chg', 'ride', 'walk']);
+  }
   // B-034: the duration at the right edge of a folded card, as on the open ones.
   {
     const f = await page.locator('.trip--folded').first().evaluate((b) => [b.getBoundingClientRect().right, b.querySelector('.trip-times > span').getBoundingClientRect().right]);
