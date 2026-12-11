@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **A** – Sonnet, standard level – B-027: space above and below the text in the switch rows; B-028: room in and around the "now" box in the live view; F-076: no help line under the ticket button
+- **A** – Sonnet, standard level – B-029: the map fits all of a stop's platforms; B-027: space above and below the text in the switch rows; B-028: room in and around the "now" box in the live view; F-076: no help line under the ticket button
 - **B** – Opus 5.5, strong level – F-075: receive a destination by link (for Pocket Brain's "Res dit med Vilse")
 - **C** – Opus 5.5, strong level – F-077: general layout review of every view, with before and after images (builds on A)
 - **Q54** – The layout review: fix what is clearly off directly and show before/after images, or list the findings first for your approval? Rec: fix directly and show before/after; anything that is a matter of taste is listed as a question
@@ -27,6 +27,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-029 | Medium | New (owner, 2026-12-11, phone screenshot of the board for Auroragatan zoomed in, only platform A in sight: "Inzoomningen blir inte centrerad på ytan") | When a board opens, the map zooms to 18 centred on the stop's middle (F-071), so platforms further apart (here on both sides of the street) fall outside the map. Fix: fit the map to the stop and all its platforms (with margins, at most zoom 18), so every platform tag shows |
 | B-028 | Low | New (owner, 2026-12-11, phone screenshot of the live view: "Layouten saknar luft där fältet med position saknas") | The grey box marking the part you are in (F-074) sits tight: only 6 px inside on the left next to the line, and right under the "Nu 13:35 · 49 min kvar" row. Fix: more room inside and around the box, matching the other spacing |
 | B-027 | Low | New (owner, 2026-12-11, phone screenshot of the live view: "Luft saknas ovan i påminnelserutan") | The switch rows ("Säg till när jag ska gå av", "Håll skärmen tänd") have no padding: they are only at least 60 px high and centred, so when the text wraps to three lines it sits right under the dividing line. Fix: space above and below the text in each row |
 
