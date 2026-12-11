@@ -749,6 +749,8 @@ try {
   await pl.waitForTimeout(1200);
   const lab = await pl.evaluate(() => [...document.querySelectorAll('.stop-lines')].map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
   assert.ok(lab.length >= 1, 'labels at zoom 17');
+  // B-030: every stop stays where it is (markers are placed absolutely, not stacked).
+  assert.ok(await pl.evaluate(() => [...document.querySelectorAll('.stop-pin')].every((el) => getComputedStyle(el).position === 'absolute')));
   assert.ok(lab.every((a, i) => lab.every((b, j) => i === j || a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])), 'no labels overlap');
   await pl.locator('#lines').click();
   await pl.locator('input[name="stop-lines"]').uncheck();
