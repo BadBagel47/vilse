@@ -632,13 +632,13 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #panel { touch-action: pan-x pan-y; }
 
 /* F-062: the heading and the choices stay at the top while the list scrolls under them */
-.sticky-top, #content > .head, .live > .head { background: var(--surface); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+.sticky-top, #content > .head, .live > .head, .trip-top > .head { background: var(--surface); margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
 /* Only where there is room for the list under it (not in landscape or a short screen). */
 @media (min-height: 560px) {
-  .sticky-top, #content > .head, .live > .head { position: sticky; top: 0; z-index: 3; }
+  .sticky-top, #content > .head, .live > .head, .trip-top > .head { position: sticky; top: 0; z-index: 3; }
   #sheet-body { scroll-padding-top: 150px; } /* a focused card is not hidden under the block */
 }
-#content > .head, .live > .head { padding-right: 8px; }
+#content > .head, .live > .head, .trip-top > .head { padding-right: 8px; }
 .sticky-top .head { margin-right: -8px; }
 @media (min-height: 560px) {
   .sticky-top { padding-bottom: 2px; box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18); }
@@ -711,3 +711,25 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .shared-stops { margin: 4px 0 2px; }
 .actions--col { display: grid; gap: 10px; }
 .together-hint { margin: 0 0 8px; }
+
+/* F-074: details and the live view are one screen. The top block has no box of its own, so
+   its heading stays at the top over the whole trip; when it turns live (or back) its parts
+   come in softly while the trip below stays put. */
+.trip-top { display: contents; }
+@keyframes top-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.trip-top--in > :not(.head) { animation: top-in .28s ease-out; }
+.trip-top--in > .head h2 { animation: top-in .28s ease-out; }
+@media (prefers-reduced-motion: reduce) { .trip-top--in > *, .trip-top--in > .head h2 { animation: none; } }
+.live .trip-body { margin-top: 12px; }
+.it-row--now .it-c { background: var(--pressed); border-radius: 10px; margin-left: -6px; padding-left: 6px; padding-right: 6px; }
+.live-head h2 { flex: 1 1 auto; min-width: 0; }
+/* Q52: the trip goes on while the list shows */
+.live-bar {
+  display: flex; align-items: center; gap: 10px; width: 100%; margin: 10px 0; padding: 10px 12px; min-height: 52px;
+  border: 2px solid var(--accent); border-radius: 12px; background: var(--pressed-accent, #e6f4f2); color: var(--text); text-align: left; font: inherit;
+}
+.live-bar .live-dot { color: var(--accent); flex: none; margin: 0; }
+.live-bar-t { display: grid; min-width: 0; flex: 1 1 auto; }
+.live-bar-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.live-bar-go { font-weight: 700; color: var(--accent-ink); flex: none; }
+.theme-dark .live-bar { background: #1f3533; }

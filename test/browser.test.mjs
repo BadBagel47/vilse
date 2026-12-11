@@ -217,9 +217,17 @@ try {
   await page.locator('.live-title').waitFor();
   // Q43: what to do in the title, the time in the box.
   assert.equal(await page.locator('.live-title').innerText(), 'Gå till Stora torget');
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: new URL('./out/13a-live-start.png', import.meta.url).pathname });
   assert.equal((await page.locator('.live-big').innerText()).replace(/\s+/g, ' '), '6 min tills du går');
-  await page.locator('[data-action="live-full"]').click();
-  assert.equal(await page.locator('.vt-item').count(), 5);
+  // F-074: the same screen as the details: the whole trip below, the part you are in marked.
+  assert.equal(await page.locator('.live .it-row').count(), await page.locator('.it-row').count());
+  assert.ok((await page.locator('.live .it-row').count()) >= 5, 'the whole trip');
+  assert.equal(await page.locator('.it-row--now').count(), 1);
+  assert.match(await page.locator('.it-row--now').innerText(), /Din position/);
+  assert.equal(await page.locator('[data-action="live-full"]').count(), 0, 'no "Visa hela resan"');
+  assert.equal(await page.locator('.live [data-action="back"]').count(), 1, 'a back button (B-025)');
+  await page.locator('[name="alert-live"]').focus();
   // B-019: a redraw with the tapped button focused keeps the place you scrolled to (on a
   // shorter screen, where the button is out of sight at the top).
   await page.setViewportSize({ width: 412, height: 700 });
@@ -227,18 +235,25 @@ try {
   const jump = await page.evaluate(() => {
     const body = document.querySelector('#sheet-body');
     body.scrollTop = 0;
-    const btn = document.querySelector('[data-action="live-full"]');
+    const btn = document.querySelector('[name="alert-live"]');
     const below = btn.getBoundingClientRect().top > body.getBoundingClientRect().bottom;
     document.dispatchEvent(new Event('visibilitychange'));
-    return { below, focused: document.activeElement?.dataset.action, top: body.scrollTop };
+    return { below, focused: document.activeElement?.name, top: body.scrollTop };
   });
   assert.ok(jump.below, 'the button is below the visible part, so a focus that scrolls would move');
-  assert.equal(jump.focused, 'live-full', 'focus kept');
+  assert.equal(jump.focused, 'alert-live', 'focus kept');
   assert.equal(jump.top, 0, 'not scrolled down to the button');
   await page.setViewportSize({ width: 412, height: 915 });
   await page.screenshot({ path: new URL('./out/13-live.png', import.meta.url).pathname });
+  // Q52: back to the list with the trip going on, and one tap back to it.
+  await page.locator('.live [data-action="back"]').click();
+  await page.locator('.live-bar').waitFor();
+  assert.match(await page.locator('.live-bar').innerText(), /Resa pågår[\s\S]*Gå till Stora torget/);
+  await page.locator('.live-bar').click();
+  await page.locator('.live-title').waitFor();
   await page.locator('[data-action="live-end"]').first().click();
   await page.locator('.it').waitFor();
+  assert.equal(await page.locator('[data-action="live"]').count(), 1, 'details again, ready to start');
 
   await page.locator('[data-action="back"]').click();
   await page.locator('.trip').first().waitFor();
@@ -486,6 +501,11 @@ try {
   await pp.locator('.it').waitFor();
   await pp.locator('[data-action="close"]').first().click();
   await pp.locator('.quick-chip', { hasText: 'Jobbet' }).click();
+  // Q53: found: straight to its details, ready to start; the list one tap back.
+  await pp.locator('.it').waitFor();
+  assert.match(await pp.locator('.it').innerText(), /Stora torget/);
+  assert.equal(await pp.locator('[data-action="live"]').count(), 1);
+  await pp.locator('.detail-links [data-action="back"]', { hasText: 'Fler resor' }).click();
   await pp.locator('.trip').first().waitFor();
   assert.equal(await pp.locator('.flag--plan').innerText(), 'Din sparade resa');
   assert.match(await pp.locator('.trip').first().innerText(), /Din sparade resa[\s\S]*14:05/);
