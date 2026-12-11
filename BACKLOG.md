@@ -2,7 +2,11 @@
 
 ## Proposed runs
 
-None open. "Kör alla rek" (B-024, B-025, B-026, F-074, 2026-12-11) is done. F-075 waits for a proposal.
+Prioritised for: what the owner sees on the phone (2026-12-11).
+
+- **A** – Sonnet, standard level – B-027: space above and below the text in the switch rows; F-076: no help line under the ticket button
+- **B** – Opus 5.5, strong level – F-075: receive a destination by link (for Pocket Brain's "Res dit med Vilse")
+- Parked: F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
 
@@ -13,11 +17,14 @@ None open. "Kör alla rek" (B-024, B-025, B-026, F-074, 2026-12-11) is done. F-0
 | F-040 | Low | Parked (owner, 2026-12-09: "Vi avvaktar"; Q27 on storing reminders open) | Trip reminders as notifications (owner, 2026-12-09), e.g. "Gå om 5 min för Jobbet 07:30", and a timetable-based "gå av snart" with the screen off. Needs Web Push: works in Chrome on Android, on iPhone only when Vilse is installed on the home screen (iOS 16.4+), so it needs F-023 (installable app). A server must send at the right time: the Cloudflare Worker with a schedule (cron or Durable Object alarms) and a store for the phone's push address and the reminder times. That is personal data on Cloudflare (when and where you travel): GDPR decision, and the storage is INFRA's to set up. Investigate first; decisions for the owner: store reminders on Cloudflare or not; how long |
 | F-012 | Low | Parked | Real-time delays |
 | F-075 | Medium | New (2026-12-11, from the Pocket Brain session, repo BadBagel47/gc-pocket-brain, their F-029 "Res dit med Vilse", with the owner's permission) | Receive a destination by link, so another app (Pocket Brain: a geocache or an event) opens Vilse with the trip planned. Proposed format (theirs, fits Vilse): `https://badbagel47.github.io/vilse/#till=59.858100,17.644300&namn=Cachens%20namn&framme=2026-12-14T10:00` – `till` = lat,lon in decimal degrees, `namn` = name to show (optional, URL-encoded), `framme` = arrival time, local Swedish time (optional; then "arrive by"). Planned from where you are; the address is cleaned afterwards, as for `#dela=`. Checks: coordinates in range, name length, a time in the past is ignored. Related to F-023 (parked). Reply to the Pocket Brain session with the final format and this ID when decided |
+| F-076 | Low | New (owner, 2026-12-11, same screenshot: "Ta bort instruktioner under biljettknappen") | Remove the help line "I appen: Biljett → Köp biljett." under "Köp biljett i UL-appen" |
 | F-070 | Low | Idea (owner, 2026-12-10: "Jag räknar med att det bara är jag som ska använda detta, men lägg det i backloggen ändå") | Calls to Trafiklab if many use the app. Today: the timetable file is fetched by GitHub Mon/Wed/Fri (50 a month, same whatever the users); ResRobot is called per search (2–3 calls, filled to 10 trips), "Visa tidigare/fler", boards, "Nära dig" (2 stops, at most every 10 min), suggestions while typing, and a refresh every minute while trips show and something leaves within the hour (up to 30 per search): a trip followed for half an hour is about 35 calls, so Bronze (30 000 a month, 45 a minute) covers about 850 such trips a month; live buses are held 30 s in the Worker and shared (at most about 2 calls a minute, 30 000 a month: about 10 days of round-the-clock watching); Thunderforest tiles per phone, free plan quota. Ways if needed: refresh less often (e.g. every 2–3 min, or only for the trip shown), let the Worker keep identical answers a short while, count calls in the Worker, apply for Silver at Trafiklab (ResRobot 200 000 a month) |
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-027 | Low | New (owner, 2026-12-11, phone screenshot of the live view: "Luft saknas ovan i påminnelserutan") | The switch rows ("Säg till när jag ska gå av", "Håll skärmen tänd") have no padding: they are only at least 60 px high and centred, so when the text wraps to three lines it sits right under the dividing line. Fix: space above and below the text in each row |
 
 ## Done
 
