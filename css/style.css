@@ -757,3 +757,22 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .stop-lines--l { right: calc(50% + 12px); }
 .theme-dark .stop-lines { background: rgba(22, 25, 30, .92); color: #eef1f5; }
 .theme-dark .stop-ring span { background: #16191e; border-color: #eef1f5; }
+
+/* F-077: one rhythm in the panel, on the spacing steps (--s1 4px … --s5 20px): blocks
+   12 px apart, sections with a dividing line 16 px, nothing flush against its neighbour. */
+.notice, .live-banner { margin: var(--s3) 0; }
+.sticky-top + .notice, .sticky-top + .live-banner, .head + .notice, .head + .live-banner, .live-bar + .notice { margin-top: var(--s3); }
+.live-bar { margin: var(--s3) 0; }
+.detail-links { margin: 0 0 var(--s3); }
+.prog { margin: var(--s2) 0 var(--s1); }
+.prog-meta { margin: 0 0 var(--s3); }
+.live-switches { margin-top: var(--s4); }
+.ticket { margin-top: var(--s4); padding-top: var(--s4); }
+.more { margin-top: var(--s3); }
+.more--top { margin: 0 0 var(--s3); }
+.privacy { margin: var(--s4) 0 0; }
+.chips { margin: 0 0 var(--s3); }
+.shared-rides { margin: var(--s2) 0 var(--s4); gap: var(--s3); }
+.share-out { margin-top: var(--s3); gap: var(--s2); }
+/* Long names wrap between syllables, not in the middle of a letter run without a hyphen */
+.dep-dir, .it-n, .shared-stops, .live-title { overflow-wrap: break-word; hyphens: auto; }
