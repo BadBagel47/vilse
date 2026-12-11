@@ -874,3 +874,7 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 
 /* F-090: at the highest step the panel covers the whole screen: square top corners */
 .sheet-full #panel { border-top-left-radius: 0; border-top-right-radius: 0; }
+
+/* B-043: a dragged saved trip has room around its text: the rows reach a little past the
+   text on both sides (the text and the handle stay where they were) */
+.saved-item--move { margin-inline: -8px; padding: 6px 8px 6px 12px; }

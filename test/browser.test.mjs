@@ -107,7 +107,9 @@ try {
   await page.locator('[data-action="settings"]').click();
   await page.locator('input[name="show-times"]').check();
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.times')), '1');
+  // B-041: the settings opened tall (a form view); back on the start view the map is back.
   await page.locator('[data-action="restore"]').first().click();
+  await page.waitForFunction(() => document.querySelector('#map').getBoundingClientRect().height > 500, null, { timeout: 3000 });
 
   // Tap the map somewhere away from the position.
   const box = await page.locator('#map').boundingBox();
@@ -410,6 +412,8 @@ try {
 
   // F-009: arrive by a time.
   await page.locator('[data-action="time"]').click();
+  // B-041: the time form opens tall enough to show "Sök resor" without scrolling.
+  await page.waitForFunction(() => { const b = document.querySelector('form.timeform [type="submit"]'); return b && b.getBoundingClientRect().bottom <= window.innerHeight; }, null, { timeout: 3000 });
   await page.locator('.timeform input[value="arr"]').check();
   // B-035: the round choices keep their size (not stretched like the text fields).
   assert.deepEqual(await page.locator('.timeform input[value="arr"]').evaluate((i) => [Math.round(i.getBoundingClientRect().width), Math.round(i.getBoundingClientRect().height)]), [20, 20]);
@@ -648,6 +652,13 @@ try {
   assert.equal(await prc.locator('#home-recent').isHidden(), true, '"Rensa alla"');
   // Reorder: drag Gymmet to the top, then the arrow key moves it back down one.
   await prc.locator('.quick-chip', { hasText: 'Sparade resor' }).click();
+  // B-041: "Ändra resa" opens tall enough to show its buttons without scrolling.
+  await prc.locator('[data-edit="a"]').click();
+  await prc.locator('form.tripform').waitFor();
+  await prc.waitForFunction(() => { const b = [...document.querySelectorAll('form.tripform button')].pop(); return b && b.getBoundingClientRect().bottom <= window.innerHeight; }, null, { timeout: 3000 });
+  await prc.screenshot({ path: new URL('./out/21-edit.png', import.meta.url).pathname });
+  await prc.locator('form.tripform [data-action="restore"], .head [data-action="restore"]').first().click();
+  await prc.locator('[data-action="reorder"]').waitFor();
   await prc.locator('[data-action="reorder"]').click();
   const handles = prc.locator('[data-drag]');
   assert.equal(await handles.count(), 3);
@@ -656,6 +667,7 @@ try {
   await prc.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await prc.mouse.down();
   await prc.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 8 });
+  await prc.screenshot({ path: new URL('./out/20b-dragging.png', import.meta.url).pathname });
   await prc.mouse.up();
   assert.deepEqual(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.trips')).trips.map((t) => t.id)), ['c', 'a', 'b'], 'dragged to the top');
   assert.equal(await prc.evaluate(() => document.activeElement.dataset.drag), 'c', 'focus on the dragged handle');
@@ -777,6 +789,8 @@ try {
   await ps.locator('[data-action="share"]').click();
   assert.equal(await ps.locator('input[name="share-lock"]:checked').count(), 2, 'both rides locked by default (Q50)');
   assert.equal(await ps.locator('input[name="share-to"]').isChecked(), false, 'no destination unless ticked (Q49)');
+  // B-041: the share form shows its button without scrolling.
+  await ps.waitForFunction(() => { const b = document.querySelector('form.shareform [type="submit"]'); return b && b.getBoundingClientRect().bottom <= window.innerHeight; }, null, { timeout: 3000 });
   await ps.locator('form.shareform button[type="submit"]').click();
   await ps.locator('.share-out:not([hidden])').waitFor();
   const link = await ps.locator('input[name="share-url"]').inputValue();

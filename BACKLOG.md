@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **Running 2026-12-11 ("Kör a"):** B-041, B-042, B-043
+- Nothing ready to run (runs of 2026-12-11 done).
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -20,16 +20,15 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-043 | Low | In progress 2026-12-11 (claude/confident-turing-bved6e); new (owner, 2026-12-11, phone screenshot of "Ändra ordning" while dragging "Hem": "Grafiken när man flyttar en resa hamnar väldigt nära texten till vänster") | The lifted row's card (F-082: shadow and rounded corners while dragged) starts 4 px from the text, since the rows have almost no side padding. Fix: the rows get room at the sides (about 12 px) so the lifted card has the same margin around the text as other cards; the handle keeps its place at the right |
-| B-042 | Low | In progress 2026-12-11 (claude/confident-turing-bved6e); new (owner, 2026-12-11, phone screenshot of the map notice "Osäker position (±39 m). Den blir bättre utomhus." in a wide box with empty space at the right: "Det räcker med första raden i notisen. Gör så att den anpassas efter innehållets storlek så att den inte finns massor av döyta. Då blir också innehållet centrerat") | Vilse's own text for geo-kit's weak-position bar (barWeak in js/app.js) becomes only "Osäker position (±39 m)"; owner 2026-12-11 ("Ja"): also Vilse's own texts for geo-kit's barStale "Söker GPS igen…" (geo-kit: "GPS tappad. Väntar på ny position…") and barCoarse "Ungefärlig position (±{accuracy} m)" (geo-kit: "Bara ungefärlig position (±… m). Enheten saknar GPS."); one line each, so the box (Vilse's B-017 override: width fit-content) fits it and the content sits centred. A wrapped text still makes the box as wide as its widest allowed line – the general fix for that belongs in geo-kit (geo-kit F-026), not here |
-| B-041 | Medium | In progress 2026-12-11 (claude/confident-turing-bved6e); new (owner, 2026-12-11, phone screenshot of "Ändra resa" at half height with the buttons cut off at the bottom: "Denna vy måste scrollas för att man ska se botten") | Forms open at half height (at most half the screen), so a taller form – "Ändra resa", and likely "När vill du åka?", "Dela resan" and Inställningar – hides its buttons below the edge. Proposed fix: a view with a form opens tall enough for the whole form (up to the panel's highest step), other views at half as now (Q63) |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-041 | A view with a form (the time, a saved trip, sharing, settings) opens tall enough for the whole form with its buttons, up to the top; other views at half as before | 2026-12-11, tested in Chromium (browser tests: the edit, time and share forms show their buttons; dragging screenshot); not tried on a phone |
+| B-042 | The position notices are one short line each, so the bar fits its text: "Osäker position (±39 m)", "Söker GPS igen…", "Ungefärlig position (±800 m)" (Vilse's own texts for geo-kit's bar) | 2026-12-11, same run as B-041 (the GPS states themselves not shown in the tests) |
+| B-043 | A dragged saved trip has room around its text: the rows reach a little past the text on both sides | 2026-12-11, same run as B-041 |
 | F-089 | The time to change between the vehicles in the cards' lines row ("3 › ⇅ 8 › 40"; with a walk between stops the minutes left over), tight or missed marked; Q62: no longer repeated in the folded card's foot | 2026-12-11, tested in Chromium (unit and browser tests), reviewed by a second model (Fable; fixed: follow mode fitted the map while it was hidden under the panel, the live view opened at half when reached from its card or another view); not tried on a phone |
 | B-040 | The "you are here" ring centred on its row's text at any text size | 2026-12-11, same run as F-089 |
 | F-090 | Q63: the panel's highest step reaches the top of the screen in every view; the live view opens there however it is reached (the map by dragging down or tapping the handle; follow mode places it when it shows); the next view starts at half again | 2026-12-11, same run as F-089 |

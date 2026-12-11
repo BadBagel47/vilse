@@ -85,9 +85,13 @@ function sheetHeights() {
     return last.offsetTop + last.offsetHeight + 14; // offsetTop counts from the panel, handle included
   };
   const peek = !hint.hidden ? Math.min(natural, homePeek()) : Math.min(132, natural);
-  const half = Math.max(peek, Math.min(Math.round(vh * 0.5), natural));
   // F-090 (Q63): the highest step goes all the way up, below the phone's status bar.
-  const full = Math.max(half, vh - safeTop());
+  const top = vh - safeTop();
+  // B-041: a view with a form (the time, a saved trip, sharing, settings) opens tall enough
+  // for the whole form with its buttons, up to the top; other views at half as before.
+  const form = hint.hidden && !!content.querySelector('form.timeform, form.tripform, form.shareform, input[name="theme"]');
+  const half = Math.max(peek, Math.min(form ? top : Math.round(vh * 0.5), natural));
+  const full = Math.max(half, top);
   return { peek, half, full };
 }
 function setSheet(mode, { animate = true, say = false } = {}) {
@@ -262,8 +266,11 @@ mountGeoKitUI(uiKit, {
     requestingTitle: 'Hämtar din plats',
     requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
     // B-011: calmer words when the position is uncertain.
-    // B-017: the first sentence kept on one line (no-break spaces), the second may wrap.
-    barWeak: 'Osäker\u00a0position\u00a0(±{accuracy}\u00a0m). Den blir bättre utomhus.',
+    // B-017: kept on one line (no-break spaces).
+    // B-042: one short line each, so the bar fits its text.
+    barWeak: 'Osäker\u00a0position\u00a0(±{accuracy}\u00a0m)',
+    barStale: 'Söker GPS igen…',
+    barCoarse: 'Ungefärlig\u00a0position\u00a0(±{accuracy}\u00a0m)',
     introCompassMap: 'Kompass, för att visa åt vilket håll du tittar.',
     continueWithoutCompass: 'Fortsätt utan kompass',
     barNoCompass: 'Utan kompass.',
