@@ -743,3 +743,17 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .sw { padding-top: 12px; padding-bottom: 12px; }
 .live .trip-body { margin-top: 20px; }
 .it-row--now .it-c { padding: 8px; margin: -2px 0 -2px -8px; }
+
+/* F-078: the lines at each stop: a ring in the kinds' colours, a small label from zoom 17 */
+.stop-pin--lines { position: relative; }
+.stop-ring { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #1b1f24; box-shadow: 0 1px 3px rgba(0, 0, 0, .35); font-style: normal; }
+.stop-ring span { width: 12px; height: 12px; margin: 0; border: 2px solid #1b1f24; box-shadow: none; background: #fff; }
+.stop-lines {
+  position: absolute; top: 50%; transform: translateY(-50%); white-space: nowrap; pointer-events: none;
+  font: 700 .75rem/1 system-ui, sans-serif; padding: 4px 6px; border-radius: 6px;
+  background: rgba(255, 255, 255, .92); color: #1b1f24; box-shadow: 0 1px 3px rgba(0, 0, 0, .3);
+}
+.stop-lines--r { left: calc(50% + 12px); }
+.stop-lines--l { right: calc(50% + 12px); }
+.theme-dark .stop-lines { background: rgba(22, 25, 30, .92); color: #eef1f5; }
+.theme-dark .stop-ring span { background: #16191e; border-color: #eef1f5; }

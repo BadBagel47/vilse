@@ -739,6 +739,22 @@ try {
     assert.ok(gap > 4, `notice after .sticky-top has a gap above it (${gap})`);
   }
 
+  // F-078: lines at the stops: rings from zoom 16, labels from 17 that never overlap.
+  const pl = await newPage();
+  await start(pl);
+  await pl.locator('#locate').click();
+  await pl.waitForTimeout(600);
+  await pl.locator('.stop-ring').first().waitFor({ timeout: 10000 });
+  await pl.locator('#zoom-in').click();
+  await pl.waitForTimeout(1200);
+  const lab = await pl.evaluate(() => [...document.querySelectorAll('.stop-lines')].map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
+  assert.ok(lab.length >= 1, 'labels at zoom 17');
+  assert.ok(lab.every((a, i) => lab.every((b, j) => i === j || a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])), 'no labels overlap');
+  await pl.locator('#lines').click();
+  await pl.locator('input[name="stop-lines"]').uncheck();
+  assert.equal(await pl.locator('.stop-lines').count(), 0, 'turned off');
+  assert.equal(await pl.evaluate(() => localStorage.getItem('vilse.stoplines')), '0');
+
   // F-075: a destination by link (Pocket Brain's "Res dit med Vilse").
   const pd = await newPage();
   const destAsks = [];

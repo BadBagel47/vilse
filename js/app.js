@@ -11,7 +11,7 @@ import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, sameVehicleFrom } from './share.js';
-import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -2257,6 +2257,52 @@ function lineVehicle(l) {
 
 // A small dot in a finger-sized tap area (B-007).
 const stopIcon = L.divIcon({ className: 'stop-pin', iconSize: [44, 44], iconAnchor: [22, 22], html: '<span></span>' });
+
+// ---------- Lines at the stops (F-078) ----------
+// Tidy by zoom level: at 16 a ring around each dot in the colours of the kinds of lines
+// that stop there (green city, yellow regional, train); from 17 a small label with up to
+// three line numbers on the side with room. A label that would cover another label or a
+// stop is left out (busy stops and those nearest the middle first): never a map full of text.
+let stopLines = getStopLines();
+const LABEL_FROM_ZOOM = 17;
+const MAX_LABEL_LINES = 3;
+const byNumber = (a, b) => (parseInt(a.name, 10) || 9999) - (parseInt(b.name, 10) || 9999) || a.name.localeCompare(b.name, 'sv');
+function stationLines(st, chosen) {
+  return st.lines.filter((i) => !chosen || chosen.has(i)).map((i) => transit.lines[i]).filter(Boolean).sort(byNumber);
+}
+const labelText = (ls) => ls.slice(0, MAX_LABEL_LINES).map((l) => l.name).join(' · ') + (ls.length > MAX_LABEL_LINES ? ` +${ls.length - MAX_LABEL_LINES}` : '');
+// Which stops get a label, and on which side: Map(station → 'r' | 'l').
+function stopLabels(stations, z, chosen) {
+  const out = new Map();
+  if (z < LABEL_FROM_ZOOM || !stations.length) return out;
+  const mid = map.latLngToContainerPoint(map.getCenter());
+  const at = stations.map((st) => ({ st, p: map.latLngToContainerPoint([st.lat, st.lon]), ls: stationLines(st, chosen) })).filter((x) => x.ls.length);
+  const dots = at.map((x) => ({ x1: x.p.x - 9, y1: x.p.y - 9, x2: x.p.x + 9, y2: x.p.y + 9, st: x.st }));
+  const placed = [];
+  const size = map.getSize();
+  const hit = (r) => r.x1 < 4 || r.x2 > size.x - 4 || placed.some((q) => r.x1 < q.x2 && r.x2 > q.x1 && r.y1 < q.y2 && r.y2 > q.y1)
+    || dots.some((d) => r.x1 < d.x2 && r.x2 > d.x1 && r.y1 < d.y2 && r.y2 > d.y1);
+  at.sort((a, b) => b.ls.length - a.ls.length || a.p.distanceTo(mid) - b.p.distanceTo(mid));
+  for (const x of at.slice(0, 200)) {
+    const w = labelText(x.ls).length * 7 + 14;
+    const sides = [['r', { x1: x.p.x + 12, x2: x.p.x + 12 + w }], ['l', { x1: x.p.x - 12 - w, x2: x.p.x - 12 }]];
+    for (const [side, h] of sides) {
+      const r = { ...h, y1: x.p.y - 11, y2: x.p.y + 11 };
+      if (!hit(r)) { placed.push(r); out.set(x.st, side); break; }
+    }
+    if (placed.length >= 60) break;
+  }
+  return out;
+}
+const GROUP_ORDER = ['city', 'regional', 'rail'];
+function stopIconFor(st, chosen, side) {
+  const ls = stationLines(st, chosen);
+  const colors = [...new Set(GROUP_ORDER.flatMap((g) => ls.filter((l) => l.group === g).slice(0, 1).map((l) => lineVehicle(l).color)))];
+  const ring = colors.length ? `background:conic-gradient(${colors.map((c, i) => `${c} ${(i / colors.length) * 360}deg ${((i + 1) / colors.length) * 360}deg`).join(',')})` : '';
+  const label = side ? `<b class="stop-lines stop-lines--${side}">${esc(labelText(ls))}</b>` : '';
+  return L.divIcon({ className: 'stop-pin stop-pin--lines', iconSize: [44, 44], iconAnchor: [22, 22],
+    html: `<i class="stop-ring" style="${ring}"><span></span></i>${label}` });
+}
 const STOP_TAP_PX = 30;
 let stopsShown = []; // single stops on the map now
 function openStopFromMap(st) {
@@ -2290,13 +2336,15 @@ function drawStops() {
   const shown = filterStations(transit.stations, chosenIndexes()).filter((x) => view.contains([x.lat, x.lon]));
   const cell = z >= 16 ? 0 : z >= 15 ? 26 : 48;
   const groups = cell ? cluster(shown, (x) => map.latLngToLayerPoint([x.lat, x.lon]), cell) : shown.map((x) => ({ items: [x] }));
+  const chosenSet = filtered ? new Set(chosenIndexes()) : null;
+  const labels = stopLines ? stopLabels(groups.filter((g) => g.items.length === 1).map((g) => g.items[0]), z, chosenSet) : new Map();
   for (const g of groups.slice(0, 600)) {
     if (g.items.length === 1) {
       const st = g.items[0];
       stopsShown.push(st);
       // Not tab stops (hundreds of them would come before the panel); keyboard users reach
       // a stop's departures through the search.
-      L.marker([st.lat, st.lon], { icon: stopIcon, title: st.name, alt: st.name, riseOnHover: true, keyboard: false })
+      L.marker([st.lat, st.lon], { icon: stopLines ? stopIconFor(st, chosenSet, labels.get(st)) : stopIcon, title: st.name, alt: st.name, riseOnHover: true, keyboard: false })
         .on('click', (e) => {
           // The same wait as a map tap (a double tap zooms), and the nearest dot: tap areas overlap.
           clearTimeout(tapTimer);
@@ -2359,6 +2407,7 @@ function renderLines() {
   show(`<div class="lines-view">
       <div class="head">${backTo()}<h2>Hållplatser på kartan</h2></div>
       <label class="choice"><input type="checkbox" name="show-stops"${stopChoice.show ? ' checked' : ''}> Visa hållplatser</label>
+      <label class="choice"><input type="checkbox" name="stop-lines"${stopLines ? ' checked' : ''}${stopChoice.show ? '' : ' disabled'}> Visa linjer vid hållplatser</label>
       <p class="trip-meta">Välj linjer, eller en hel grupp, för att se var de går och bara deras hållplatser. Tryck på en hållplats för avgångarna. Uppsala län för närvarande.</p>
       ${body}
     </div>`, { keep: !!content.querySelector('.lines-view') });
@@ -3169,6 +3218,7 @@ panel.addEventListener('keydown', (e) => {
 panel.addEventListener('change', (e) => {
   if (e.target.name === 'lock' && state.shared) { state.shared.r[Number(e.target.value)].k = e.target.checked ? 1 : 0; renderShared({ keep: true }); return; }
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
+  if (e.target.name === 'stop-lines') { stopLines = e.target.checked; setStopLines(stopLines); drawStops(); return; }
   if (e.target.name === 'changes') { state.maxChange = e.target.value === '' ? null : Number(e.target.value); search(); return; }
   if (e.target.name === 'show-times') { showTimes = e.target.checked; setShowTimes(showTimes); return; }
   if (e.target.name === 'near-on') {
