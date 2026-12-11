@@ -11,7 +11,7 @@ import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, sameVehicleFrom } from './share.js';
-import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -327,8 +327,9 @@ locateBtn.addEventListener('click', () => {
 });
 
 // ---------- Destination ----------
-function setDest(dest, label = '', notice = null, { plan = null, origin = null, together = null } = {}) {
+function setDest(dest, label = '', notice = null, { plan = null, origin = null, together = null, savedName = '' } = {}) {
   clearPeek();
+  state.savedName = savedName; // F-083: the saved trip's own name, for sharing the destination
   // F-068: a saved specific trip, and the place it starts from (Q45).
   state.plan = plan;
   state.originOverride = origin;
@@ -704,7 +705,6 @@ function listAnchor() {
 }
 function showEarlier(added, at = null) {
   state.fresh = new Set(added);
-  const top = sheetBody.getBoundingClientRect().top + (content.querySelector('.sticky-top')?.offsetHeight || 0);
   const anchor = at?.trip || null;
   const before = at?.top || 0;
   renderList();
@@ -716,10 +716,7 @@ function showEarlier(added, at = null) {
     const short = want - sheetBody.scrollTop;
     if (short > 1) { content.style.paddingBottom = `${Math.ceil(short)}px`; sheetBody.scrollTop = want; }
   }
-  const first = content.querySelector(`.trip[data-trip="${state.trips.indexOf(added[0])}"]`);
-  if (first && first.getBoundingClientRect().bottom < top + 8) {
-    content.querySelector('.sticky-top')?.insertAdjacentHTML('beforeend', `<button class="earlier-pill" type="button" data-action="to-earlier">↑ ${added.length} tidigare ${added.length === 1 ? 'resa' : 'resor'} ovanför</button>`);
-  }
+  // B-034: no pill about them: the list grows above, which shows by itself.
   announce(`${added.length} tidigare ${added.length === 1 ? 'resa visas' : 'resor visas'} ovanför`, { force: true });
   setTimeout(() => { state.fresh = null; for (const el of content.querySelectorAll('.trip-item--new')) el.classList.remove('trip-item--new'); }, 2400);
 }
@@ -1004,6 +1001,19 @@ function changeNote(ch) {
   const min = Math.min(...ch.map((c) => c.spareMin));
   return min < 0 ? '<span class="late">ett byte hinns troligen inte</span>' : `<span${min <= 2 ? ' class="late"' : ''}>kortast byte ${min} min</span>`;
 }
+// B-036: the change time on a folded card, short: "byte 12 min", "byte 4 min över" (a walk
+// between stops), "kortast byte 4 min" (more changes); tight or missed marked.
+function foldNote(ch) {
+  if (!ch.length) return '';
+  if (ch.length === 1) {
+    const c = ch[0];
+    const text = c.kind === 'walk' ? (c.spareMin < 0 ? 'byte hinns troligen inte' : `byte ${c.spareMin} min över`)
+      : (c.waitMin < 0 ? 'byte hinns inte' : `byte ${c.waitMin} min`);
+    return `<span${c.risky || c.spareMin <= 2 ? ' class="late"' : ''}>${esc(text)}</span>`;
+  }
+  const min = Math.min(...ch.map((c) => c.spareMin));
+  return min < 0 ? '<span class="late">ett byte hinns troligen inte</span>' : `<span${min <= 2 ? ' class="late"' : ''}>kortast byte ${min} min</span>`;
+}
 function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
@@ -1258,7 +1268,7 @@ function renderList() {
       t.vehicles.length ? esc(transfersText(t.changes)) : '', changeNote(ch)].filter(Boolean);
     const leaveSpan = t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '';
     const foot = open ? [leaveSpan, ...more].filter(Boolean).join(' · ')
-      : [leaveSpan, late ? `<span class="late">+${late} min</span>` : ''].filter(Boolean).join(' · ');
+      : [leaveSpan, late ? `<span class="late">+${late} min</span>` : '', foldNote(ch)].filter(Boolean).join(' · ');
     return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}${open ? '' : ' trip--folded'}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
@@ -1324,16 +1334,27 @@ const fmtDist = (m) => (m < 1000 ? `${Math.max(10, Math.round((m || 0) / 10) * 1
 const walkLine = (p) => `Gå ${fmtDist(p.meters || 0)}, ca ${Math.max(1, Math.round((p.end - p.start) / 60000))} min`;
 
 // F-067: a ride's row "12 min, 5 hållplatser" opens to the stops passed, with their times.
-function passing(p, mins) {
+// F-088: on the ride you are on, it opens by itself (until you close it), stops already
+// passed are grey, "Du är här" sits before the next stop and the next stop is marked.
+function passing(p, mins, k = -1, live = null) {
   const mid = (p.stops || []).slice(1, -1);
   if (!mid.length) return `<span class="trip-meta">${mins} min</span>`;
   const label = `${mins} min, ${mid.length} ${mid.length === 1 ? 'hållplats' : 'hållplatser'}`;
-  return `<details class="pass"><summary>${esc(label)}</summary><ol class="pass-list">${mid.map((st) => `<li><span class="tn">${esc(st.time)}</span><span>${esc(st.name)}</span></li>`).join('')}</ol></details>`;
+  const on = live && live.ride === k && Number.isFinite(live.passed);
+  const open = live && live.open && live.open.has(k);
+  const here = '<li class="pass-here"><span></span><span><span class="you" aria-hidden="true"></span>Du är här</span></li>';
+  // mid[j] is stop j + 1 of the ride: passed when j + 1 <= passed, next when j + 1 === passed + 1.
+  const items = mid.map((st, j) => {
+    const cls = on ? (j + 1 <= live.passed ? 'pass-gone' : j + 1 === live.passed + 1 ? 'pass-next' : '') : '';
+    const li = `<li${cls ? ` class="${cls}"` : ''}><span class="tn">${esc(st.time)}</span><span>${esc(st.name)}${cls === 'pass-next' ? '<span class="pass-tag"> · nästa</span>' : ''}</span></li>`;
+    return (on && j + 1 === live.passed + 1 ? here : '') + li;
+  }).join('') + (on && live.passed + 1 > mid.length ? here : '');
+  return `<details class="pass" data-pass="${k}"${open ? ' open' : ''}><summary>${esc(label)}</summary><ol class="pass-list">${items}</ol></details>`;
 }
 
 // F-055: the trip as one line from top to bottom: a time per place, the line in the
 // vehicle's colour (dotted where you walk), and each change explained (F-056).
-function itinerary(t, { current = null } = {}) {
+function itinerary(t, { current = null, live = null } = {}) {
   const parts = t.parts || [];
   if (!parts.length) {
     return `<ol class="steps">${t.steps.map((x) => `<li class="step step--${x.kind}"><div class="step-title">${esc(x.title)}</div></li>`).join('')}</ol>`;
@@ -1356,7 +1377,7 @@ function itinerary(t, { current = null } = {}) {
       row({
         time: p.start,
         name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}${p.together ? '<span class="flag flag--plan">Tillsammans</span>' : ''}${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${passing(p, rideMin)}${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}"${Number.isFinite(p.from.lat) ? ` data-board-lat="${p.from.lat}" data-board-lon="${p.from.lon}"` : ''}>${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}${p.together ? '<span class="flag flag--plan">Tillsammans</span>' : ''}${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${passing(p, rideMin, k, live)}`,
         line: v.color, dot: v.color, part: k,
       });
     }
@@ -1366,7 +1387,7 @@ function itinerary(t, { current = null } = {}) {
     // B-009: what to do on the first line, the minutes on their own line.
     if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}<span class="chg-t"><span class="chg-what">${esc(change.what)}</span><span class="chg-when">${esc(change.when)}</span></span></span>`;
     else if (last && next?.type === 'walk') sub = esc(walkLine(next));
-    row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true, part: next?.type === 'walk' ? k + 1 : null });
+    row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true, part: next?.type === 'walk' ? k + 1 : null, chg: !!change });
     if (change) {
       const n = parts.slice(k + 1).find((q) => q.type === 'ride');
       const nv = n.vehicle;
@@ -1374,7 +1395,7 @@ function itinerary(t, { current = null } = {}) {
       row({
         time: n.start,
         name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
-        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}${n.together ? '<span class="flag flag--plan">Tillsammans</span>' : ''}${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${passing(n, nm)}${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}"${Number.isFinite(n.from.lat) ? ` data-board-lat="${n.from.lat}" data-board-lon="${n.from.lon}"` : ''}>${clockIcon}Avgångar härifrån</button>` : ''}`,
+        sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}${n.together ? '<span class="flag flag--plan">Tillsammans</span>' : ''}${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${passing(n, nm, parts.indexOf(n), live)}`,
         line: nv.color, dot: nv.color, board: true, part: parts.indexOf(n),
       });
     }
@@ -1393,7 +1414,7 @@ function itinerary(t, { current = null } = {}) {
   });
   // F-074: in the live view, the row of the part you are in.
   const nowAt = current == null ? -1 : out.findIndex((r) => r.part === current);
-  return `<ol class="it">${out.map((r, k) => `<li class="it-row${k === nowAt ? ' it-row--now' : ''}"${k === nowAt ? ' aria-current="step"' : ''}>
+  return `<ol class="it">${out.map((r, k) => `<li class="it-row${k === nowAt ? ' it-row--now' : ''}${r.chg ? ' it-row--chg' : ''}"${k === nowAt ? ' aria-current="step"' : ''}>
       <span class="it-t">${esc(hm(r.time))}</span>
       <span class="it-r it-r--${r.line === 'walk' ? 'walk' : r.line === 'none' ? 'none' : 'ride'}"${r.line !== 'walk' && r.line !== 'none' ? ` style="--c:${esc(r.line)}"` : ''}><span class="it-d"${r.dot ? ` style="--dc:${esc(r.dot)}"` : ''}></span></span>
       <div class="it-c"><div class="it-n">${esc(r.name)}${k === nowAt ? ' <span class="you" aria-label="Du är här"></span>' : ''}</div>${r.sub ? `<div class="it-s">${r.sub}</div>` : ''}</div>
@@ -1838,6 +1859,28 @@ function retryLive() {
   }, 900);
 }
 
+// B-039: the live view's bar in parts like the cards' bar (walks dotted, rides in their
+// colours, waits striped), from the trip's own times (realtime where given), so the walk
+// at the end and the time to change show too. The progress is drawn over it.
+function liveTrack(t) {
+  const parts = t.parts || [];
+  const dep = t.dep;
+  const arr = parts[parts.length - 1]?.end || t.arr;
+  if (!dep || !arr || !(arr - dep > 0)) return '';
+  const segs = [];
+  let cursor = dep.getTime();
+  for (const p of parts) {
+    const a = p.start.getTime();
+    const b = p.end.getTime();
+    if (a > cursor) segs.push({ type: 'wait', ms: a - cursor });
+    const from = Math.max(a, cursor);
+    if (b > from) segs.push({ type: p.type, ms: b - from, v: p.vehicle });
+    cursor = Math.max(cursor, b);
+  }
+  if (arr.getTime() > cursor) segs.push({ type: 'wait', ms: arr.getTime() - cursor });
+  return `<span class="timeline" aria-hidden="true">${segs.map((g) => `<span class="tl tl--${g.type}" style="flex-grow:${(g.ms / 60000).toFixed(2)}${g.type === 'ride' && g.v ? `;background:${esc(g.v.bg || g.v.color)}` : ''}"></span>`).join('')}</span>`;
+}
+
 function renderLive({ auto = false } = {}) {
   if (auto && content.querySelector('.live') && panelBusy()) { checkAlert(); retryLive(); return; }
   clearTimeout(liveRetry);
@@ -1866,11 +1909,8 @@ function renderLive({ auto = false } = {}) {
           <button class="btn btn--primary" type="button" data-alt="${k}">Byt</button></li>`).join('')}</ul>`;
   }
   const pct = Math.round(s.progress * 100);
-  // A dot on the bar where each ride starts, in its colour (F-055).
-  const span = (t.parts[t.parts.length - 1]?.end || t.arr) - t.dep;
-  const dots = span > 0 ? t.parts.filter((p) => p.type === 'ride').map((p) => `<em style="left:${Math.max(0, Math.min(100, ((p.start - t.dep) / span) * 100)).toFixed(1)}%;border-color:${esc(p.vehicle.color)}"></em>`).join('') : '';
   const now = new Date();
-  const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--dots" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i>${dots}</div>
+  const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--track" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">${liveTrack(t)}<i class="prog-done" style="width:${pct}%"></i><em class="prog-you" style="left:${pct}%"></em></div>
     <p class="prog-meta"><span>Nu ${esc(hm(now))}</span><span>${s.remaining ? `${esc(s.remaining)} kvar` : ''}</span></p>`;
   // Q43: the title says what to do, the box when: stops left on board, else minutes, or
   // the clock time when more than an hour away.
@@ -1886,6 +1926,11 @@ function renderLive({ auto = false } = {}) {
   // time), the whole trip stays below with the part you are in marked.
   const wasLive = !!content.querySelector('.live');
   const morph = !wasLive && !!content.querySelector('.tripview');
+  // F-088: the stop list of the ride you are on opens by itself once; after that it stays
+  // as you leave it (open or closed) through the redraws.
+  const open = new Set([...content.querySelectorAll('.tripview details.pass[open]')].map((d) => Number(d.dataset.pass)));
+  const ride = s.phase === 'ride' && Number.isFinite(s.passed) ? s.current : -1;
+  if (ride >= 0 && L1.passAuto !== ride) { L1.passAuto = ride; open.add(ride); }
   show(`<div class="tripview live"><div class="trip-top${morph ? ' trip-top--in' : ''}">
       <div class="head live-head">${liveBackButton}<h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · framme` : 'Framme'} ${esc(s.arrTime)}</h2>
         <button class="btn btn--small" type="button" data-action="live-end">Avsluta</button></div>
@@ -1896,7 +1941,7 @@ function renderLive({ auto = false } = {}) {
       ${alts}
       ${summary}
       </div>
-      <div class="trip-body">${itinerary(t, { current: Math.max(0, s.current) })}
+      <div class="trip-body">${itinerary(t, { current: Math.max(0, s.current), live: { ride, passed: s.passed, open } })}
       <div class="live-switches">
         <label class="sw"><span><span class="sw-t">${bellIcon}Säg till när jag ska gå av</span><span class="sw-s">Ljud, vibration och uppläst besked en hållplats innan</span></span><input type="checkbox" role="switch" name="alert-live"${L1.alert ? ' checked' : ''}></label>
         ${L1.alert && screenLockSupported() ? `<label class="sw"><span><span class="sw-t">Håll skärmen tänd</span><span class="sw-s">Behövs för att larmet ska komma</span></span><input type="checkbox" role="switch" name="screen-live"${L1.screen ? ' checked' : ''}></label>` : ''}
@@ -2631,17 +2676,26 @@ const NEAR_STALE_MS = 10 * 60000; // fetched again when older than this (a tab l
 const NEAR_MOVED_M = 300;         // or when you have moved this far
 const pinSvg = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>';
 
+// F-081 (Q59): the chips hold only saved trips; recent places are a list of their own under
+// them ("Senaste", up to five), each with a × to remove just that one, and "Rensa alla".
+const homeRecent = $('#home-recent');
+const recentShown = () => getRecent().filter((r) => !trips.some((t) => t.dest.label === r.name)).slice(0, 5);
+const shortPlace = (name) => name.replace(/\s*\([^()]*\)\s*$/, '');
+const delIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 function renderHome() {
-  const recent = getRecent().filter((r) => !trips.some((t) => t.dest.label === r.name));
   const savedIcon = (name) => (/^hem/i.test(name) ? homeIcon : /^jobb|^arbete|^skola/i.test(name) ? workIcon : starIcon);
   const chips = [
     ...trips.slice(0, 4).map((t) => `<button class="cp quick-chip" type="button" data-saved="${esc(t.id)}">${savedIcon(t.name)}${esc(t.name)}${t.plan ? `<span class="quick-plan"> · ${esc(t.plan.rides[0].label)} ${esc(t.plan.rides[0].time)}</span>` : ''}</button>`),
-    ...recent.slice(0, 4).map((r, i) => `<button class="cp quick-chip" type="button" data-recent="${i}">${historyIcon}${esc(r.name.replace(/\s*\([^()]*\)\s*$/, ''))}</button>`),
     // B-012: a list for "all saved trips", the star (or house, briefcase) for each trip.
     trips.length ? `<button class="cp quick-chip" type="button" data-action="saved">${listIcon}Sparade resor</button>` : '',
   ].filter(Boolean);
   homeQuick.hidden = !chips.length;
-  homeQuick.innerHTML = chips.length ? `<div class="quick-row" role="group" aria-label="Sparade och senaste resmål">${chips.join('')}</div>` : '';
+  homeQuick.innerHTML = chips.length ? `<div class="quick-row" role="group" aria-label="Sparade resor">${chips.join('')}</div>` : '';
+  const recent = recentShown();
+  homeRecent.hidden = !recent.length;
+  homeRecent.innerHTML = recent.length ? `<h3 class="recent-h" id="recent-h">Senaste</h3>
+    <ul class="recent-list" aria-labelledby="recent-h">${recent.map((r, i) => `<li><button class="recent-go" type="button" data-recent="${i}">${historyIcon}<span>${esc(shortPlace(r.name))}</span></button><button class="icon-btn recent-del" type="button" data-recent-del="${esc(r.name)}" aria-label="Ta bort ${esc(shortPlace(r.name))} från senaste">${delIcon}</button></li>`).join('')}</ul>
+    <button class="link-btn recent-clear" type="button" data-action="clear-recent-home">Rensa alla</button>` : '';
   renderNear();
 }
 
@@ -2778,10 +2832,19 @@ function renderSuggest(box, items, pending) {
     if (!pending) announce('Inga förslag', { force: true });
     return;
   }
-  box.innerHTML = `<ul class="suggest" aria-label="Förslag">${items.map((r, i) => `<li><button class="suggest-item" type="button" data-suggest="${i}">
+  // F-081: recent places under their own heading "Senaste", each with a × to remove it.
+  const row = (r, i) => `<li><button class="suggest-item" type="button" data-suggest="${i}">
       <span class="suggest-icon" aria-hidden="true">${(SUGGEST_ICON[r.kind] || (() => pinSvg))()}</span>
       <span class="suggest-text"><span class="result-name">${boldMatch(r.name, suggestQuery)}</span><span class="trip-meta">${esc(r.kind === 'saved' ? `Sparad · ${r.sub}` : r.kind === 'recent' ? 'Senaste' : KIND_TEXT[r.kind] || 'Plats')}${r.d != null ? ` · ${esc(formatKm(r.d))}` : ''}</span></span>
-    </button></li>`).join('')}</ul>`;
+    </button>${r.kind === 'recent' ? `<button class="icon-btn recent-del" type="button" data-recent-del="${esc(r.name)}" aria-label="Ta bort ${esc(shortPlace(r.name))} från senaste">${delIcon}</button>` : ''}</li>`;
+  const idx = items.map((r, i) => [r, i]);
+  const own = idx.filter(([r]) => r.kind === 'coords' || r.kind === 'saved');
+  const recent = idx.filter(([r]) => r.kind === 'recent');
+  const other = idx.filter(([r]) => !['coords', 'saved', 'recent'].includes(r.kind));
+  const list = (rows, label) => (rows.length ? `<ul class="suggest" aria-label="${label}">${rows.map(([r, i]) => row(r, i)).join('')}</ul>` : '');
+  box.innerHTML = list(own, 'Förslag')
+    + (recent.length ? `<p class="suggest-h" aria-hidden="true">Senaste</p>${list(recent, 'Senaste')}` : '')
+    + (recent.length && other.length ? '<p class="suggest-h" aria-hidden="true">Platser</p>' : '') + list(other, recent.length ? 'Platser' : 'Förslag');
   if (!pending) announce(`${items.length} förslag`, { force: true });
 }
 
@@ -2877,8 +2940,18 @@ const saveTrips = () => {
 
 let storageWarning = '';
 
+// F-082 (Q60): "Ändra ordning" shows a handle on each trip to drag it up or down (the arrow
+// keys move it too); "Klar" ends it. The order is kept on the phone and decides which saved
+// trips come first among the start view's chips.
+let reordering = false;
+const gripIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
 function renderSaved() {
-  const items = trips.map((t) => {
+  if (trips.length < 2) reordering = false;
+  const n = trips.length;
+  const items = reordering ? trips.map((t, i) => `<li class="saved-item saved-item--move" data-id="${esc(t.id)}">
+      <span class="saved-move-name"><span class="result-name">${esc(t.name)}</span><span class="trip-meta">${esc(t.dest.label)}</span></span>
+      <button class="icon-btn drag" type="button" data-drag="${esc(t.id)}" aria-label="Flytta ${esc(t.name)}, plats ${i + 1} av ${n}. Dra upp eller ned, eller använd piltangenterna">${gripIcon}</button>
+    </li>`).join('') : trips.map((t) => {
     const next = nextOccurrence(t.when);
     const nextText = next && t.when && !t.when.date ? ` · nästa ${describeSearchTime(next).toLowerCase()}` : '';
     return `<li class="saved-item${next?.past ? ' saved-item--past' : ''}">
@@ -2891,11 +2964,70 @@ function renderSaved() {
       <button class="icon-btn" type="button" data-edit="${esc(t.id)}" aria-label="Ändra ${esc(t.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     </li>`;
   }).join('');
-  show(`<div class="head">${backTo()}<h2>Sparade resor</h2></div>
+  const order = n > 1 ? (reordering ? '<button class="btn btn--small btn--primary" type="button" data-action="reorder-done">Klar</button>'
+    : '<button class="btn btn--small" type="button" data-action="reorder">Ändra ordning</button>') : '';
+  show(`<div class="head">${reordering ? '' : backTo()}<h2>${reordering ? 'Ändra ordning' : 'Sparade resor'}</h2>${order}</div>
     ${storageWarning ? `<p class="notice" role="alert">${esc(storageWarning)}</p>` : ''}
-    ${trips.length ? `<ul class="results">${items}</ul>` : '<p class="trip-meta">Inga sparade resor än. Sök en resa och tryck på Spara resan.</p>'}
-    <p class="trip-meta">Resorna finns bara i den här telefonen.</p>`);
+    ${reordering ? '<p class="trip-meta">Dra i handtaget för att flytta en resa. De översta visas först på startsidan.</p>' : ''}
+    ${n ? `<ul class="results${reordering ? ' results--move' : ''}">${items}</ul>` : '<p class="trip-meta">Inga sparade resor än. Sök en resa och tryck på Spara resan.</p>'}
+    <p class="trip-meta">Resorna finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.results') });
 }
+function setOrder(ids) {
+  const byId = new Map(trips.map((t) => [t.id, t]));
+  const next = ids.map((id) => byId.get(id)).filter(Boolean);
+  if (next.length !== trips.length || next.every((t, i) => t === trips[i])) return false;
+  trips = next;
+  saveTrips();
+  renderHome();
+  return true;
+}
+// Dragging by the handle: the trip moves past a neighbour once the finger passes its middle.
+panel.addEventListener('pointerdown', (e) => {
+  const h = e.target.closest('[data-drag]');
+  if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  e.preventDefault();
+  const li = h.closest('li');
+  const ul = li.parentElement;
+  try { h.setPointerCapture(e.pointerId); } catch { /* ok */ }
+  li.classList.add('saved-item--drag');
+  const move = (ev) => {
+    const y = ev.clientY;
+    const prev = li.previousElementSibling;
+    const next = li.nextElementSibling;
+    // The neighbour moves, not the dragged row: taking that out of the page would end the drag.
+    if (prev && y < prev.getBoundingClientRect().top + prev.offsetHeight / 2) ul.insertBefore(prev, li.nextSibling);
+    else if (next && y > next.getBoundingClientRect().top + next.offsetHeight / 2) ul.insertBefore(next, li);
+  };
+  const end = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    li.classList.remove('saved-item--drag');
+    const ids = [...ul.children].map((x) => x.dataset.id);
+    if (setOrder(ids)) {
+      renderSaved();
+      const k = ids.indexOf(h.dataset.drag);
+      announce(`${trips[k].name} flyttad till plats ${k + 1} av ${trips.length}`, { force: true });
+    }
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
+});
+panel.addEventListener('keydown', (e) => {
+  const h = e.target.closest('[data-drag]');
+  if (!h || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  e.preventDefault();
+  const ids = trips.map((t) => t.id);
+  const k = ids.indexOf(h.dataset.drag);
+  const to = k + (e.key === 'ArrowUp' ? -1 : 1);
+  if (k < 0 || to < 0 || to >= ids.length) return;
+  [ids[k], ids[to]] = [ids[to], ids[k]];
+  setOrder(ids);
+  renderSaved();
+  content.querySelector(`[data-drag="${CSS.escape(h.dataset.drag)}"]`)?.focus();
+  announce(`${trips[to].name} flyttad till plats ${to + 1} av ${trips.length}`, { force: true });
+});
 
 const DAYS = [[1, 'Mån'], [2, 'Tis'], [3, 'Ons'], [4, 'Tor'], [5, 'Fre'], [6, 'Lör'], [7, 'Sön']];
 let editing = null;      // the trip in the form
@@ -2979,7 +3111,7 @@ function usePlan(trip) {
     if (next?.past) notice = 'Den sparade tiden har passerat. Här är resor från nu.';
   }
   state.planFresh = true; // the next search is at the plan's own time
-  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, notice, { plan: { ...plan, missed: !!missed }, origin });
+  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, notice, { plan: { ...plan, missed: !!missed }, origin, savedName: trip.name });
 }
 // The trip in a list that is the saved one: same first ride, stop and planned time.
 const plannedStart = (p) => hm(p.planned || new Date(p.start - (p.late || 0) * 60000)); // the timetable's time, also when early
@@ -3011,7 +3143,7 @@ function useSaved(trip) {
   if (trip.plan) return usePlan(trip);
   const next = nextOccurrence(trip.when);
   state.when = next && !next.past ? { mode: next.mode, date: next.date, time: next.time } : null;
-  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, next?.past ? 'Den sparade tiden har passerat. Här är resor från nu.' : null);
+  setDest({ lat: trip.dest.lat, lon: trip.dest.lon }, trip.dest.label, next?.past ? 'Den sparade tiden har passerat. Här är resor från nu.' : null, { savedName: trip.name });
 }
 
 // ---------- Sharing a trip (F-072) and riding together (F-073) ----------
@@ -3033,7 +3165,7 @@ function renderShareForm() {
       <fieldset class="choices"><legend>Bussar ni åker tillsammans</legend>
         ${rides.map((p, i) => `<label class="choice choice--ride"><input type="checkbox" name="share-lock" value="${i}" checked> ${badge(p.vehicle)}<span>${esc(plannedStart(p))} ${esc(p.from.name)} → ${esc(p.to.name)}</span></label>`).join('')}
       </fieldset>
-      <label class="choice"><input type="checkbox" name="share-to"> Ta med målet (${esc(state.destNamed ? cleanStopName(state.destLabel) : 'platsen på kartan')})</label>
+      <label class="choice"><input type="checkbox" name="share-to"> Ta med målet (${esc(shareDestName())})</label>
       <p class="trip-meta">Länken innehåller bussarna med hållplatser och tider, och målet om du kryssar i det. Aldrig var du startar. Den som får länken kan planera sin egen resa runt bussarna ni åker tillsammans.</p>
       <div class="actions"><button class="btn btn--primary" type="submit">${shareIcon}Dela länk</button></div>
       <div class="share-out" hidden><label class="field">Länk<input type="text" readonly name="share-url"></label>
@@ -3041,28 +3173,32 @@ function renderShareForm() {
     </form>`);
 }
 
+const shareDestName = () => state.savedName || (state.destNamed ? cleanStopName(state.destLabel) : formatDDM(state.dest));
 function shareLink(form) {
   const t = state.trips?.[state.selected];
   if (!t) return '';
   const locked = new Set([...form.querySelectorAll('input[name="share-lock"]:checked')].map((x) => Number(x.value)));
+  // F-083: the saved trip's name when the search came from one, and the exact point chosen.
   const to = form.elements['share-to']?.checked && state.dest
-    ? { name: state.destNamed ? cleanStopName(state.destLabel) : formatDDM(state.dest), lat: state.dest.lat, lon: state.dest.lon } : null;
+    ? { name: shareDestName(), lat: state.dest.lat, lon: state.dest.lon } : null;
   const payload = shareFromTrip(t, { locked, to, dateOf, hmOf });
   return `${location.origin}${location.pathname}#dela=${encodeShare(payload)}`;
 }
 
+// F-083: only the link by default, no text beside it. F-084: one button: the phone's share
+// menu; the link field and "Kopiera länken" only when there is no share menu, or it was
+// closed without sharing.
 async function doShare(form) {
   const url = shareLink(form);
   if (!url) return;
   const out = form.querySelector('.share-out');
-  out.hidden = false;
   form.elements['share-url'].value = url;
-  const t = state.trips[state.selected];
-  const first = sharedRides(t)[0];
-  const text = `Resa med Vilse: ${first.vehicle.label} kl. ${plannedStart(first)} från ${first.from.name}`;
   if (navigator.share) {
-    try { await navigator.share({ title: 'Delad resa', text, url }); return; } catch (err) { if (err?.name === 'AbortError') return; }
+    try { await navigator.share({ url }); out.hidden = true; return; } catch { /* closed or refused: the link to copy below */ }
+    out.hidden = false;
+    return;
   }
+  out.hidden = false;
   copyShare(form);
 }
 async function copyShare(form) {
@@ -3355,6 +3491,11 @@ panel.addEventListener('submit', (e) => {
   }
 });
 
+// B-037: whether the last input was a tap or the keyboard, for focus rings that browsers
+// show after a tap anyway (a select).
+addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'pointer'; }, true);
+addEventListener('keydown', () => { document.documentElement.dataset.input = 'key'; }, true);
+
 // ---------- Panel actions ----------
 panel.addEventListener('click', (e) => {
   const showTrip = e.target.closest('[data-show-trip]');
@@ -3443,9 +3584,26 @@ panel.addEventListener('click', (e) => {
   }
   const sugBtn = e.target.closest('[data-suggest]');
   if (sugBtn) { const r = suggestItems[Number(sugBtn.dataset.suggest)]; if (r) { sugBtn.closest('.suggest-box').innerHTML = ''; useSuggestion(r); } return; }
+  // F-081: remove one recent place (start view or suggestions), focus kept nearby.
+  const recentDel = e.target.closest('[data-recent-del]');
+  if (recentDel) {
+    const inSuggest = recentDel.closest('.suggest-box');
+    const k = [...homeRecent.querySelectorAll('[data-recent-del]')].indexOf(recentDel);
+    removeRecent(recentDel.dataset.recentDel);
+    renderHome();
+    if (inSuggest) {
+      const input = inSuggest.previousElementSibling?.querySelector('input');
+      if (input) { onSuggestInput(input); input.focus(); }
+    } else {
+      const left = homeRecent.querySelectorAll('[data-recent-del]');
+      (left[Math.min(k, left.length - 1)] || $('#home-search')).focus();
+    }
+    announce('Borttagen från senaste', { force: true });
+    return;
+  }
   const recentBtn = e.target.closest('[data-recent]');
   if (recentBtn) {
-    const r = getRecent().filter((x) => !trips.some((t) => t.dest.label === x.name))[Number(recentBtn.dataset.recent)];
+    const r = recentShown()[Number(recentBtn.dataset.recent)];
     if (r) { state.when = null; setDest({ lat: r.lat, lon: r.lon }, r.name); }
     return;
   }
@@ -3515,6 +3673,12 @@ panel.addEventListener('click', (e) => {
   else if (action === 'tips-done') { setTipsSeen(true); restore(); sheetGrip.focus({ preventScroll: true }); }
   else if (action === 'tips-again') startTips();
   else if (action === 'search-cancel') { homeSearch.value = ''; closeSuggest(homeSearch); homeSearch.blur(); }
+  else if (action === 'clear-recent-home') {
+    clearRecent();
+    renderHome();
+    $('#home-search').focus();
+    announce('Senaste resmål rensade', { force: true });
+  }
   else if (action === 'clear-recent') {
     clearRecent();
     renderHome();
@@ -3527,7 +3691,9 @@ panel.addEventListener('click', (e) => {
     if (st && Number.isFinite(st.lat)) { state.when = null; state.board = null; setDest({ lat: st.lat, lon: st.lon }, cleanStopName(st.name)); }
   }
   else if (action === 'board-more') { state.board.loading = true; renderBoard(); loadBoard(); }
-  else if (action === 'saved') renderSaved();
+  else if (action === 'saved') { reordering = false; renderSaved(); }
+  else if (action === 'reorder') { reordering = true; renderSaved(); content.querySelector('[data-drag]')?.focus(); }
+  else if (action === 'reorder-done') { reordering = false; renderSaved(); content.querySelector('[data-action="reorder"]')?.focus(); }
   else if (action === 'restore' && state.board && content.querySelector('.board')) {
     const from = state.board.from;
     state.board = null;
@@ -3542,12 +3708,6 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'time') renderTime();
   else if (action === 'time-now') { state.when = null; search(); }
-  else if (action === 'to-earlier') {
-    const first = content.querySelector('.trip-item--new .trip') || content.querySelector('.trip');
-    e.target.closest('[data-action]').remove();
-    const head = content.querySelector('.sticky-top')?.offsetHeight || 0;
-    if (first) sheetBody.scrollTo({ top: Math.max(0, sheetBody.scrollTop + first.getBoundingClientRect().top - sheetBody.getBoundingClientRect().top - head - 12), behavior: reduceMotion() ? 'auto' : 'smooth' });
-  }
   else if (action === 'list-details') {
     listDetails = !listDetails;
     setListDetails(listDetails);

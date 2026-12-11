@@ -172,6 +172,11 @@ export function addRecent({ name, lat, lon }) {
   return write('recent', { v: 1, list });
 }
 
+/** F-081: remove one recent destination (by its name). */
+export function removeRecent(name) {
+  return write('recent', { v: 1, list: getRecent().filter((r) => r.name !== name) });
+}
+
 export function clearRecent() {
   try { window.localStorage.removeItem(PREFIX + 'recent'); window.localStorage.removeItem(PREFIX + 'last'); return true; } catch { return false; }
 }

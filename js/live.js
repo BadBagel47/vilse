@@ -101,7 +101,11 @@ export function liveStatus(trip, fix, now = new Date(), { missed = false } = {})
     }
     const left = Math.max(0, stops.length - 1 - passed);
     const title = left > 1 ? `Kliv av om ${left} hållplatser` : left === 1 ? 'Kliv av vid nästa hållplats' : 'Kliv av här';
-    return { ...base, phase: 'ride', title, action: title, sub, tone: '', current: i, left, alight: part.to.name };
+    // F-087: the box counts stops (Q43), the line under the title says when, also in minutes.
+    const untilOff = part.end - now;
+    const subIn = Math.ceil(untilOff / 60000) > 0 ? `${sub}, om ${inText(untilOff)}` : sub;
+    // F-088: `passed` is the index in part.stops of the last stop passed, for the stop list.
+    return { ...base, phase: 'ride', title, action: title, sub: subIn, tone: '', current: i, left, alight: part.to.name, passed };
   }
 
   if (!nextRide) {

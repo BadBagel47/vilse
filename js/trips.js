@@ -171,7 +171,7 @@ export function buildParts(legs) {
       from: place(leg.Origin),
       to: place(leg.Destination),
       vehicle: walk ? null : vehicle(leg),
-      direction: leg.direction || '',
+      direction: cleanStop(leg.direction), // B-038: no "(Uppsala kn)"
       meters: walk ? walkMeters(leg) : 0,
       // The stops passed, with their time (realtime if given) for the list in the details (F-067).
       stops: walk ? [] : toArray(leg.Stops?.Stop).map((st) => ({
@@ -205,7 +205,7 @@ export function buildSteps(legs) {
       const wait = minutesBetween(prev.Destination, leg.Origin);
       steps.push({ kind: 'change', title: `Byt vid ${cleanStop(leg.Origin?.name)}${wait != null ? ` (${wait} min att byta)` : ''}` });
     }
-    const towards = leg.direction ? ` mot ${leg.direction}` : '';
+    const towards = leg.direction ? ` mot ${cleanStop(leg.direction)}` : '';
     const track = leg.Origin?.track || leg.Origin?.rtTrack;
     const stops = Math.max(0, toArray(leg.Stops?.Stop).length - 1);
     const stopsText = stops ? ` (${stops} ${stops === 1 ? 'hållplats' : 'hållplatser'})` : '';

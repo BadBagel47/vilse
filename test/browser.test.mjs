@@ -74,6 +74,19 @@ async function newPage() {
   return page;
 }
 
+// F-086: the trip has no "Avgångar härifrån" any more; boards are opened from the map, "Nära
+// dig" or the search. The board tests put the same kind of stop button in the panel instead.
+async function openBoardFrom(page, { id = '740000005', name = 'Stora torget', lat = 59.8586, lon = 17.6389 } = {}) {
+  await page.evaluate((st) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'test-board';
+    Object.assign(b.dataset, { boardId: st.id, boardName: st.name, boardLat: String(st.lat), boardLon: String(st.lon) });
+    (document.querySelector('.trip-body') || document.querySelector('#content')).append(b);
+  }, { id, name, lat, lon });
+  await page.locator('.test-board').click();
+}
+
 async function start(page) {
   await page.goto(base);
   const startBtn = page.locator('.gk-btn--primary');
@@ -203,7 +216,8 @@ try {
   await page.screenshot({ path: new URL('./out/4-detail.png', import.meta.url).pathname });
 
   // F-033: departure board from the bus stop, filtered on a line.
-  await page.locator('[data-board-id="740000005"]').click();
+  assert.equal(await page.locator('.it [data-board-id]').count(), 0, 'no "Avgångar härifrån" in the trip (F-086)');
+  await openBoardFrom(page);
   await page.locator('.dep').first().waitFor();
   assert.equal(await page.locator('.dep').count(), 3);
   assert.match(await page.locator('.dep').first().innerText(), /14:07[\s\S]*14:05[\s\S]*\+2 min/);
@@ -383,6 +397,8 @@ try {
   // F-009: arrive by a time.
   await page.locator('[data-action="time"]').click();
   await page.locator('.timeform input[value="arr"]').check();
+  // B-035: the round choices keep their size (not stretched like the text fields).
+  assert.deepEqual(await page.locator('.timeform input[value="arr"]').evaluate((i) => [Math.round(i.getBoundingClientRect().width), Math.round(i.getBoundingClientRect().height)]), [20, 20]);
   // B-005: Swedish 24-hour pickers, not the phone's own.
   assert.equal(await page.locator('.timeform input[type="time"], .timeform input[type="date"]').count(), 0);
   assert.equal(await page.locator('.timeform select[name="hour"] option').count(), 24);
@@ -440,6 +456,15 @@ try {
   await page.locator('[data-action="more"]').click();
   await page.waitForFunction(() => document.querySelectorAll('.trip').length === 8);
   paging = false;
+  // B-036: a folded card with a change shows the time to change, short.
+  assert.match(await page.locator('.trip--folded').filter({ hasText: /Buss\s*3/ }).first().innerText(), /byte \d+ min/);
+  // B-034: the duration at the right edge of a folded card, as on the open ones.
+  {
+    const f = await page.locator('.trip--folded').first().evaluate((b) => [b.getBoundingClientRect().right, b.querySelector('.trip-times > span').getBoundingClientRect().right]);
+    assert.ok(f[0] - f[1] <= 20, `duration at the edge ${JSON.stringify(f)}`);
+  }
+  await page.locator('.trip--folded').filter({ hasText: /Buss\s*3/ }).first().scrollIntoViewIfNeeded();
+  await page.screenshot({ path: new URL('./out/3c-folded.png', import.meta.url).pathname });
 
   // F-039: with the alert on, one stop before getting off it speaks (and chimes).
   const pa = await newPage();
@@ -456,6 +481,21 @@ try {
   await pa.waitForFunction(() => window.__spoken, null, { timeout: 5000 });
   assert.equal(await pa.evaluate(() => window.__spoken), 'Nästa hållplats: Uppsala Centralstation. Dags att gå av.');
   assert.equal(await pa.locator('.live-title').innerText(), 'Kliv av vid nästa hållplats');
+  // F-087: when to get off, also in minutes.
+  assert.match(await pa.locator('.live-sub').innerText(), /^Buss 3 mot Gottsunda · Uppsala Centralstation kl\. 14:12, om \d+ min$/);
+  // F-088: the ride's stop list opened by itself, passed stops grey, "Du är här" before the next.
+  assert.equal(await pa.locator('.live details.pass[open]').count(), 1, 'the ride you are on opens');
+  assert.ok(await pa.locator('.pass-here').count() === 1, '"Du är här" in the stop list');
+  // B-039: the bar in parts like the cards (walk, ride, wait, ride, walk), the dot where you are.
+  assert.ok(await pa.locator('.prog--track .tl--walk').count() >= 2, 'walks at the start and the end');
+  assert.ok(await pa.locator('.prog--track .tl--wait').count() >= 1, 'the wait when changing');
+  assert.equal(await pa.locator('.prog--track .prog-you').count(), 1);
+  await pa.locator('.pass-here').scrollIntoViewIfNeeded();
+  await pa.screenshot({ path: new URL('./out/15b-live-stops.png', import.meta.url).pathname });
+  // Closed by hand, it stays closed through the redraws.
+  await pa.locator('.live details.pass[open] summary').click();
+  await pa.clock.runFor(16000);
+  assert.equal(await pa.locator('.live details.pass[open]').count(), 0, 'stays closed');
   await pa.screenshot({ path: new URL('./out/15-alert.png', import.meta.url).pathname });
 
   // F-041: double tap and drag down zooms in, without setting a destination.
@@ -534,6 +574,67 @@ try {
   await pp.locator('.trip').first().waitFor();
   assert.equal(await pp.locator('.flag--plan').innerText(), 'Din sparade resa');
   assert.match(await pp.locator('.trip').first().innerText(), /Din sparade resa[\s\S]*14:05/);
+  // F-083: the destination shared with the saved trip's name and the chosen point.
+  await pp.locator('.trip').first().click();
+  await pp.locator('[data-action="share"]').click();
+  assert.match(await pp.locator('input[name="share-to"]').locator('..').innerText(), /Jobbet/);
+  await pp.locator('input[name="share-to"]').check();
+  await pp.locator('form.shareform button[type="submit"]').click();
+  await pp.locator('.share-out:not([hidden])').waitFor();
+  const ppLink = await pp.locator('input[name="share-url"]').inputValue();
+  const ppSent = JSON.parse(Buffer.from(ppLink.split('#dela=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  assert.equal(ppSent.to.n, 'Jobbet');
+
+  // F-081 (Q59): saved trips as chips, recent places as their own list with a × each;
+  // F-082 (Q60): "Ändra ordning" with a handle (dragging and the arrow keys).
+  const prc = await newPage();
+  await prc.addInitScript(() => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    const dest = (label, lat, lon) => ({ label, lat, lon });
+    localStorage.setItem('vilse.trips', JSON.stringify({ v: 1, trips: [
+      { id: 'a', name: 'Hem', dest: dest('Luthagen', 59.86, 17.62), when: null },
+      { id: 'b', name: 'Jobbet', dest: dest('Kungsgatan', 59.86, 17.64), when: null },
+      { id: 'c', name: 'Gymmet', dest: dest('Fyrislund', 59.85, 17.69), when: null },
+    ] }));
+    localStorage.setItem('vilse.recent', JSON.stringify({ v: 1, list: [
+      { name: 'Stora torget', lat: 59.8586, lon: 17.6389 }, { name: 'Uppsala Centralstation', lat: 59.858, lon: 17.6466 }, { name: 'Flogsta', lat: 59.85, lon: 17.59 },
+    ] }));
+  });
+  await start(prc);
+  assert.deepEqual(await prc.locator('.quick-chip').allInnerTexts(), ['Hem', 'Jobbet', 'Gymmet', 'Sparade resor'], 'only saved trips as chips');
+  assert.equal(await prc.locator('#home-recent .recent-go').count(), 3);
+  await prc.locator('[data-recent-del="Uppsala Centralstation"]').click();
+  assert.deepEqual(await prc.locator('#home-recent .recent-go').allInnerTexts(), ['Stora torget', 'Flogsta']);
+  assert.equal(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.recent')).list.length), 2);
+  // In the suggestions: under "Senaste", with the same ×.
+  await prc.locator('#home-search').fill('flog');
+  await prc.locator('.suggest-h', { hasText: 'Senaste' }).waitFor();
+  await prc.locator('.suggest [data-recent-del="Flogsta"]').click();
+  assert.deepEqual(await prc.locator('#home-recent .recent-go').allInnerTexts(), ['Stora torget']);
+  await prc.locator('#home-search').fill('');
+  await prc.keyboard.press('Escape');
+  await prc.locator('[data-action="clear-recent-home"]').click();
+  assert.equal(await prc.locator('#home-recent').isHidden(), true, '"Rensa alla"');
+  // Reorder: drag Gymmet to the top, then the arrow key moves it back down one.
+  await prc.locator('.quick-chip', { hasText: 'Sparade resor' }).click();
+  await prc.locator('[data-action="reorder"]').click();
+  const handles = prc.locator('[data-drag]');
+  assert.equal(await handles.count(), 3);
+  const from = await prc.locator('[data-drag="c"]').boundingBox();
+  const to = await prc.locator('[data-drag="a"]').boundingBox();
+  await prc.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await prc.mouse.down();
+  await prc.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 8 });
+  await prc.mouse.up();
+  assert.deepEqual(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.trips')).trips.map((t) => t.id)), ['c', 'a', 'b'], 'dragged to the top');
+  await prc.locator('[data-drag="c"]').focus();
+  await prc.keyboard.press('ArrowDown');
+  assert.deepEqual(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.trips')).trips.map((t) => t.id)), ['a', 'c', 'b'], 'moved by key');
+  assert.equal(await prc.evaluate(() => document.activeElement.dataset.drag), 'c', 'focus kept on the handle');
+  await prc.screenshot({ path: new URL('./out/20-reorder.png', import.meta.url).pathname });
+  await prc.locator('[data-action="reorder-done"]').click();
+  assert.deepEqual(await prc.locator('.quick-chip').allInnerTexts(), ['Hem', 'Gymmet', 'Jobbet', 'Sparade resor'], 'the chips follow the order');
 
   // F-054: three tips the first time, then never again.
   const pt = await newPage();
@@ -616,7 +717,7 @@ try {
   // B-022 / F-071: the stop of an open board is marked, with its platforms where they are.
   await pf.locator('.trip').first().click();
   await pf.locator('.it').waitFor();
-  await pf.locator('[data-board-id]').first().click();
+  await openBoardFrom(pf, { lat: 59.855349, lon: 17.631721 });
   await pf.locator('.board').waitFor();
   assert.equal(await pf.locator('.stop-pin--on').count(), 1, 'the chosen stop marked');
   await pf.locator('.map-tag--plat').nth(1).waitFor();
@@ -652,6 +753,16 @@ try {
   const sent = JSON.parse(Buffer.from(link.split('#dela=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
   assert.equal(sent.to, undefined, 'no destination in the link');
   assert.deepEqual(sent.r.map((r) => [r.l, r.t, r.k]), [['Buss 3', '14:05', 1], ['Tåg 40', '14:20', 1]]);
+  // F-083: only the link, no text beside it; F-084: with a share menu, no link field after
+  // sharing, but it shows when the menu is closed without sharing.
+  await ps.evaluate(() => { window.__shared = null; navigator.share = async (d) => { window.__shared = d; }; });
+  await ps.locator('form.shareform button[type="submit"]').click();
+  await ps.waitForFunction(() => window.__shared);
+  assert.deepEqual(Object.keys(await ps.evaluate(() => window.__shared)), ['url'], 'only the link');
+  assert.equal(await ps.locator('.share-out').isHidden(), true, 'no second way after sharing');
+  await ps.evaluate(() => { navigator.share = async () => { throw new DOMException('closed', 'AbortError'); }; });
+  await ps.locator('form.shareform button[type="submit"]').click();
+  await ps.locator('.share-out:not([hidden])').waitFor();
   assert.deepEqual(Object.keys(sent).sort(), ['r', 'v'], 'only the rides: not where the sender starts');
   // The receiver opens the link.
   const pr = await newPage();
@@ -727,7 +838,7 @@ try {
     await pw.locator('.trip').first().click();
     await pw.locator('.it').waitFor();
     await noSideways('details');
-    await pw.locator('[data-board-id]').first().click();
+    await openBoardFrom(pw);
     await pw.locator('.dep').first().waitFor();
     await noSideways('board');
     await pw.locator('.board [data-action="restore"]').click();
@@ -770,13 +881,8 @@ try {
   await pe.locator('.trip-item--new').first().waitFor();
   const atAfter = await pe.evaluate((text) => { const b = [...document.querySelectorAll('.trip[data-trip]')].find((x) => x.innerText.split('\n')[0] === text); return b && b.getBoundingClientRect().top; }, atBefore.text);
   assert.ok(Math.abs(atAfter - atBefore.top) <= 3, `the card stays (${atBefore.top} → ${atAfter})`);
-  // Either the new trips are in sight, or the pill says they are above (and takes you there).
-  const newInSight = await pe.evaluate(() => { const b = document.querySelector('.trip-item--new .trip'); const top = document.querySelector('#sheet-body').getBoundingClientRect().top + document.querySelector('.sticky-top').offsetHeight; return b.getBoundingClientRect().bottom > top + 8; });
-  if (!newInSight) {
-    await pe.locator('.earlier-pill').dispatchEvent('click');
-    await pe.waitForTimeout(800);
-    assert.equal(await pe.locator('.earlier-pill').count(), 0);
-  } else assert.equal(await pe.locator('.earlier-pill').count(), 0, 'no pill when they are in sight');
+  // B-034: no pill about the earlier trips, whether they are in sight or not.
+  assert.equal(await pe.locator('.earlier-pill').count(), 0, 'no pill');
 
   // F-078: lines at the stops: rings from zoom 16, labels from 17 that never overlap.
   const pl = await newPage();

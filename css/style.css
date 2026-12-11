@@ -174,13 +174,14 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .near-in { font-weight: 700; font-variant-numeric: tabular-nums; }
 .home-actions { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; }
 .search { display: flex; gap: 8px; width: 100%; }
-.search input, .tripform input[type="text"], .timeform input, .tripform input[type="date"], .tripform input[type="time"] {
+.search input, .tripform input[type="text"], .timeform input:not([type="radio"]):not([type="checkbox"]), .tripform input[type="date"], .tripform input[type="time"] {
   font: inherit; font-size: 16px; min-height: 44px; padding: 8px 12px; width: 100%; min-width: 0;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text);
 }
 .search input { flex: 1; }
 input::placeholder { color: var(--muted); opacity: 1; }
-.search input:focus, .tripform input:focus, .timeform input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* B-035: the text fields' ring, not the round choices' (they get their own below) */
+.search input:focus, .tripform input:not([type="radio"]):not([type="checkbox"]):focus, .timeform input:not([type="radio"]):not([type="checkbox"]):focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 .search + .results, .search + .trip-meta { margin-top: 10px; }
 .results { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .result {
@@ -788,12 +789,6 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 /* B-032: the time to change between shared rides */
 .shared-change { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--muted); font-size: .9rem; }
 
-/* B-033: the earlier trips came in above */
-.earlier-pill {
-  position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 4; white-space: nowrap; /* floats: takes no room, so nothing moves */
-  display: block; margin: 0; padding: 6px 14px; min-height: 36px; border-radius: 999px; font: inherit; font-weight: 700; font-size: .9rem;
-  border: 1px solid var(--accent); background: var(--surface); color: var(--accent-ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
-}
 @media (max-height: 559px) { .sticky-top { position: relative; } }
 
 /* F-080: a folded trip card: times, lines and when to leave */
@@ -803,7 +798,69 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 @keyframes fold-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 .trips--fold .fold-part { animation: fold-in .22s ease-out; }
 @media (prefers-reduced-motion: reduce) { .trips--fold .fold-part { animation: none; } }
-/* Folded: the map button beside the lines, the foot only as high as its text */
-.trip--folded { padding-right: 64px; }
-.trip--folded .trip-foot { min-height: 0; padding-right: 0; margin-top: 2px; }
-.trip-item:has(.trip--folded) .trip-map { bottom: auto; top: 50%; transform: translateY(-50%); }
+/* Folded: the map button beside the lines and the foot, the foot only as high as its text.
+   B-034: only those rows leave room for it, so the duration stays at the right edge. */
+.trip--folded .legs, .trip--folded .trip-foot { padding-right: 52px; }
+.trip--folded .trip-foot { min-height: 0; margin-top: 2px; }
+
+/* B-039: the live view's bar in parts (walks, rides, waits) like the cards, the part already
+   travelled paler and a dot where you are now */
+.prog--track { position: relative; height: auto; overflow: visible; background: none; border-radius: 0; margin: var(--s3) 0 var(--s2); }
+.prog--track .timeline { height: 10px; border-radius: 5px; }
+.prog--track .prog-done { position: absolute; left: 0; top: 0; height: 10px; background: color-mix(in srgb, var(--surface) 55%, transparent); border-radius: 5px 0 0 5px; pointer-events: none; }
+.prog--track .prog-you { position: absolute; top: 5px; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #2563eb; border: 3px solid var(--surface); box-shadow: 0 0 0 2px #2563eb; }
+
+/* F-088: the stop list of the ride you are on: passed stops grey, "Du är här", the next stop marked */
+.pass-list .pass-gone, .pass-list .pass-gone .tn { color: var(--muted); opacity: .75; }
+.pass-list .pass-next { font-weight: 800; }
+.pass-tag { color: var(--accent-ink); font-weight: 700; }
+.pass-list .pass-here > span:last-child { display: flex; align-items: center; gap: 8px; color: #2563eb; font-weight: 700; font-size: .875rem; }
+.pass-here .you { margin-left: 0; vertical-align: 0; }
+.theme-dark .pass-list .pass-here > span:last-child { color: #8ab4ff; }
+.theme-dark .pass-tag { color: #5eead4; }
+
+/* B-038: the change box with the same room above and below; the switch row's text centred
+   between its lines (the ticket's line follows right after the switches) */
+.it-row--chg .it-s { margin-top: 10px; }
+.it-row--chg .it-c { padding-bottom: 4px; }
+.live-switches + .ticket { margin-top: 0; }
+
+/* B-034: room above "Visa tidigare" under the list's top block */
+.more--top { margin: var(--s3) 0; }
+
+/* B-037: in the rows that scroll sideways the focus ring is drawn just inside the edge, so
+   the row does not cut it off; the "Alla byten" choice shows it only after keyboard use
+   (browsers count a tap on a select as keyboard focus) */
+.toolbar :focus-visible, .chips--changes :focus-visible, .chips--row :focus-visible, .quick-row :focus-visible,
+.toolbar .cp:has(select:focus-visible) { outline-offset: -3px; }
+html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
+
+/* B-035: radio buttons and checkboxes keep their own size; a ring that follows their shape,
+   only after keyboard use */
+.choice input[type="radio"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 50%; }
+.choice input[type="checkbox"]:focus-visible, .day input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+/* F-081: recent places as a list of their own under the saved trips' chips, a × on each */
+.recent { width: 100%; text-align: left; }
+.recent-h, .suggest-h { margin: var(--s2) 0 0; font-size: .875rem; font-weight: 700; color: var(--muted); }
+.recent-list { list-style: none; margin: 0; padding: 0; }
+.recent-list li, .suggest li:has(.recent-del) { display: flex; align-items: center; gap: 4px; }
+.recent-list li + li { border-top: 1px solid var(--border); }
+.recent-go { flex: 1 1 auto; min-width: 0; min-height: 48px; display: flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; font: inherit; color: var(--text); text-align: left; }
+.recent-go span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-go .btn-icon { width: 18px; height: 18px; margin: 0; color: var(--muted); flex: none; }
+.recent-go:active { background: var(--pressed); }
+.recent-del { flex: none; color: var(--muted); }
+.recent-del svg { width: 18px; height: 18px; }
+.suggest li:has(.recent-del) .suggest-item { flex: 1 1 auto; min-width: 0; }
+.recent-clear { margin-top: var(--s1); }
+
+/* F-082: reordering saved trips with a handle */
+.results--move { gap: 0; }
+.saved-item--move { min-height: 60px; padding: 6px 0 6px 4px; border-top: 1px solid var(--border); background: var(--surface); }
+.saved-item--move:first-child { border-top: 0; }
+.saved-move-name { flex: 1 1 auto; min-width: 0; display: grid; gap: 2px; }
+.saved-move-name .trip-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drag { flex: none; touch-action: none; cursor: grab; color: var(--muted); }
+.saved-item--drag { position: relative; z-index: 2; border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.saved-item--drag .drag { cursor: grabbing; color: var(--accent-ink); }

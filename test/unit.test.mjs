@@ -466,7 +466,11 @@ test('live trip view: what to do now (D-035)', () => {
   s = live({ lat: 59.8583, lon: 17.6430, accuracy: 10 }, '14:08:00');
   assert.equal(s.phase, 'ride');
   assert.equal(s.title, 'Kliv av vid nästa hållplats');
-  assert.match(s.sub, /^Buss 3 mot Gottsunda · Uppsala Centralstation kl\. 14:12$/);
+  // F-087: when to get off, also in minutes; F-088: the last stop passed, for the stop list.
+  assert.equal(s.sub, 'Buss 3 mot Gottsunda · Uppsala Centralstation kl. 14:12, om 4 min');
+  assert.equal(s.left, 1);
+  assert.equal(s.passed, 1);
+  assert.equal(live({ lat: 59.8583, lon: 17.6430, accuracy: 10 }, '14:11:50').sub, 'Buss 3 mot Gottsunda · Uppsala Centralstation kl. 14:12, om 1 min');
   s = live({ lat: 59.8580, lon: 17.6466, accuracy: 10 }, '14:15:00');
   assert.equal(s.phase, 'change');
   assert.equal(s.title, 'Byte: Tåg 40 går om 5 min');
