@@ -2,7 +2,7 @@
 
 ## Proposed runs
 
-None open. "Kör alla rek" (B-027, B-028, B-029, F-075, F-076, F-077, F-078, 2026-12-11) is done.
+None open. "Kör rek a" (B-031, 2026-12-11) is done.
 
 ## Features
 
@@ -22,6 +22,7 @@ None open.
 
 | ID | Description | Done |
 |---|---|---|
+| B-031 | The trip's walks and rides always lie above the chosen lines' routes (their own map layer underneath), and the chosen lines are paler while a trip is on the map (Q56) | 2026-12-11, tested in Chromium; not on the phone |
 | B-030 | The stops stayed where they are when zooming (owner, 2026-12-11, two phone screenshots: "Platserna flyttar på sig vid inzoom"): F-078's style made the stop markers stack instead of being placed on the map, so each was pushed down by the ones before it. Fixed at once as a broken map after publishing (rule: restore a working site) | 2026-12-11, positions measured in Chromium against the map projection at zoom 16 and 17; not on the phone |
 | F-077 | Layout review: screenshots of the views at phone size, normal and large text, light and dark; one rhythm on the spacing steps (blocks 12 px apart, sections with a dividing line 16 px), notices and warnings with room above and below, room under the live view's progress row, long stop names broken between syllables with a hyphen; before/after images for the owner (Q54) | 2026-12-11, compared on screenshots in Chromium; not on the phone |
 | F-078 | The lines at each stop on the map: from zoom 16 a ring in the colours of the kinds of lines (green city, yellow regional, train), from 17 a small label with up to three line numbers ("6 · 9", "+2" for more) on the side with room; labels that would cover another label, a stop or the map's edge are left out (busy stops and those nearest the middle first); the line filter shows only the chosen lines; "Visa linjer vid hållplatser" in the stops view turns it off (Q55) | 2026-12-11, tested in Chromium with the real stop data; not on the phone |

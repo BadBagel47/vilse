@@ -187,6 +187,9 @@ try {
   // B-018: walks as round teal dots with an edge.
   assert.ok(await page.locator('.leaflet-overlay-pane path[stroke-dasharray="0.1 13"][stroke="#0f766e"]').count() >= 1, 'walk dots');
   assert.ok(await page.locator('.leaflet-overlay-pane path[stroke-dasharray="0.1 13"][stroke="#ffffff"]').count() >= 1, 'their edge');
+  // B-031: the chosen lines' layer lies under the trip, and is paler while a trip shows.
+  assert.ok(await page.evaluate(() => Number(getComputedStyle(document.querySelector('.leaflet-lines-pane')).zIndex) < Number(getComputedStyle(document.querySelector('.leaflet-overlay-pane')).zIndex)));
+  assert.ok(await page.locator('#map.has-trip').count() === 1, 'paler lines while a trip shows');
   const routePaths = await page.locator('.leaflet-overlay-pane path').count();
   assert.ok(routePaths >= 8, `route drawn (${routePaths} paths)`);
   await page.waitForTimeout(800);
