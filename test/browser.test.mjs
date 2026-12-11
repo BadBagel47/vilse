@@ -666,6 +666,57 @@ try {
   assert.ok(asked.length >= 2, `pieced from several searches (${asked.length})`);
   assert.ok(asked.every((q) => q.get('date') && q.get('time')), 'each at its own time');
 
+  // B-024 / B-026: the panel scrolls only up and down, nothing is cut off at the right, with large text too.
+  {
+    const pw = await newPage();
+    await pw.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '135%'; }); });
+    await start(pw);
+    const bw = await pw.locator('#map').boundingBox();
+    const noSideways = async (what) => {
+      const r = await pw.evaluate(() => {
+        const b = document.querySelector('#sheet-body');
+        b.scrollLeft = 50;
+        const cw = b.clientWidth, cut = [];
+        for (const el of b.querySelectorAll('*')) {
+          if (el.closest('.chips--row, .chips--changes, .quick-row, .toolbar')) continue; // these scroll on their own
+          const q = el.getBoundingClientRect();
+          if (q.width && q.right > b.getBoundingClientRect().right + 0.5) cut.push(`${el.tagName}.${el.className} ${Math.round(q.right)}`);
+        }
+        return { left: b.scrollLeft, ox: getComputedStyle(b).overflowX, sw: b.scrollWidth, cw, cut: cut.slice(0, 5) };
+      });
+      assert.equal(r.left, 0, `${what}: panel does not scroll sideways ${JSON.stringify(r)}`);
+      assert.match(r.ox, /hidden|clip/, what);
+      assert.ok(r.sw <= r.cw, `${what}: nothing wider than the panel ${JSON.stringify(r)}`);
+      assert.deepEqual(r.cut, [], `${what}: nothing cut off at the right`);
+    };
+    await pw.mouse.click(bw.x + bw.width / 2, bw.y + 80);
+    await pw.locator('.trip').first().waitFor({ timeout: 10000 });
+    await noSideways('list');
+    await pw.locator('.trip').first().click();
+    await pw.locator('.it').waitFor();
+    await noSideways('details');
+    await pw.locator('[data-board-id]').first().click();
+    await pw.locator('.dep').first().waitFor();
+    await noSideways('board');
+    await pw.locator('.board [data-action="restore"]').click();
+    await pw.locator('.it').waitFor();
+    await pw.locator('[data-action="live"]').click();
+    await pw.locator('.live-title').waitFor();
+    await noSideways('live');
+    await pw.screenshot({ path: new URL('./out/19-large-text-live.png', import.meta.url).pathname });
+    // B-026: a notice right under the top block has room above it.
+    const gap = await pw.evaluate(() => {
+      const top = document.createElement('div'); top.className = 'sticky-top'; top.textContent = 'x';
+      const n = document.createElement('p'); n.className = 'notice'; n.textContent = 'y';
+      const host = document.querySelector('#content') || document.querySelector('#sheet-body');
+      host.append(top, n);
+      const g = n.getBoundingClientRect().top - top.getBoundingClientRect().bottom;
+      top.remove(); n.remove();
+      return g;
+    });
+    assert.ok(gap > 4, `notice after .sticky-top has a gap above it (${gap})`);
+  }
+
   assert.deepEqual(errors, []);
   console.log('browser checks passed');
 } finally {

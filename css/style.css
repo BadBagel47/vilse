@@ -733,3 +733,8 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .live-bar-t span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .live-bar-go { font-weight: 700; color: var(--accent-ink); flex: none; }
 .theme-dark .live-bar { background: #1f3533; }
+/* B-024 / B-026: the panel scrolls only up and down; a notice under the top block has room above it */
+#sheet-body { overflow-x: hidden; } /* the chip rows scroll sideways on their own */
+.head h2, .live-to, .head-text { min-width: 0; overflow-wrap: anywhere; } /* long words wrap instead of widening the panel */
+.live > .head, .live .trip-top > .head { padding-right: 16px; } /* the "Avsluta" button is not at the very edge */
+.sticky-top + .notice, .sticky-top + .live-banner, .head + .notice, .head + .live-banner { margin-top: 10px; }
