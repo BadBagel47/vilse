@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **A** – Sonnet, standard level – B-032: the time to change on the trip card and in the shared trip view
+- **A** – Sonnet, standard level – B-032: the time to change on the trip card and in the shared trip view; B-033: "Visa tidigare" keeps the view where it is
 - **B** – Opus 5.5, strong level – F-080: a compact trip list, cards folded or unfolded
 - **Q58** – How should the compact list work? Rec: the recommended trip unfolded, the others folded, and "Visa detaljer" in the toolbar unfolds all (remembered). Other ways: a single switch compact/full for the whole list; or a small arrow on every card to unfold just that one
 - Parked: F-040 (Q27), F-023, F-012; idea F-070
@@ -24,6 +24,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-033 | Medium | New (owner, 2026-12-11, phone screenshot of a list at a chosen time with "Visa tidigare": "När man trycker visa tidigare så visas fler men vyn flyttas också. Kan vyn ligga kvar?") | "Visa tidigare" puts the earlier trips above and shows the list from the top (B-014), so the trips you were looking at move down. Owner now wants the view to stay: the earlier trips come in above without moving what you see (the scroll is moved by their height), and a small "3 tidigare resor ovanför" at the top of the list says they came, tapping it scrolls up to them; screen readers still hear how many came. Changes part of B-014 ("the list shows them from the top") |
 | B-032 | Medium | New (owner, 2026-12-11, phone screenshot of a trip list where the card says "1 byte · byte på samma hållplats" and the map "Byte 12 min": "Läget skulle behöva visa bytestiden. Kanske saknas på fler ställen?") | The time to change is missing in some places. Checked 2026-12-11: the trip card's change text has no minutes ("byte på samma hållplats", "byte: läge A → C", "byte: gå 300 m"), and with two or more changes only their number; the shared trip view (F-072) lists the rides without the time between them. Present already: the details ("8 min att byta"), the map tag ("Byte 12 min") and the live view (the minutes to the next bus). Fix: minutes in the card's change text ("byte på samma hållplats, 12 min"; with a walk the minutes left over), with two or more changes the shortest ("2 byten, kortast 4 min", marked when tight), and "Byte 12 min" between rides in the shared trip view |
 
 ## Done
