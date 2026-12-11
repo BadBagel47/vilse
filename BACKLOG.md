@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **A** – Sonnet, standard level – F-081: saved trips and recent searches apart; remove single recent searches
+- **A** – Sonnet, standard level – B-034: no "tidigare resor ovanför" pill, space above "Visa tidigare", the duration at the right edge on folded cards; F-081: saved trips and recent searches apart; remove single recent searches
 - **Q59** – Recent searches: a short list "Senaste" (up to five) under the saved trips' chips on the start view, each with a ×, and "Rensa alla"; in the suggestions while typing under their own heading with the same ×? Rec: yes
 - Parked: F-040 (Q27), F-023, F-012; idea F-070
 
@@ -21,7 +21,9 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-034 | Medium | New (owner, 2026-12-11, two phone screenshots of the list after "Visa tidigare": "Skylten som visar att 3 st resor ovanför ligger kvar och måste tryckas bort. Jag skulle nog tycka att den inte behövs alls då man ser att den blir fler ovanför. Bild två visar samma fel där det saknas utrymme ovanför knappen") | (1) Remove the "↑ N tidigare resor ovanför" pill (B-033) altogether; the view staying put is enough. (2) "Visa tidigare" sits right under the list's top block: no space above it. (3) Seen on the same screenshots: on a folded card (F-080) the duration ("1 h 5 min") no longer lines up at the right edge, because the whole card got room for the map button; only the rows beside the button need it |
 
 ## Done
 
