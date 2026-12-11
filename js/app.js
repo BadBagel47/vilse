@@ -11,7 +11,7 @@ import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, rideStops, withSameRide } from './share.js';
-import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn, getChgExtra, setChgExtra } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -557,6 +557,7 @@ function tripUrl(context, from = state.from) {
     if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
   }
   if (state.maxChange != null) url.searchParams.set('maxChange', String(state.maxChange));
+  if (chgExtra.on) url.searchParams.set('addChgTime', String(chgExtra.min)); // F-092
   if (shortWalk && !state.walkAll) url.searchParams.set('walk', 'short');
   if (context) url.searchParams.set('context', context);
   return url;
@@ -1195,6 +1196,11 @@ function matchIndex(list) {
 // Chips "Alla · Utan byten · Högst 1 byte" search again with ResRobot's maxChange. The
 // recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
 const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
+// F-093 (Q66): the list's choices under one "Val" chip, with the number changed from the start.
+// F-092 (Q65): extra minutes at each change, off until chosen (5 the first time), remembered.
+let chgExtra = getChgExtra();
+const optsChanged = () => [state.maxChange != null, chgExtra.on, shortWalk && !state.walkAll, walkTimes, listDetails].filter(Boolean).length;
+const tuneIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
 // F-058: chosen among the trips that suit the search: the next ones from now or from the
 // chosen time, or the last ones that arrive in time; trips far too early do not count.
@@ -1316,13 +1322,17 @@ function renderList() {
       ${closeButton}</div>
     <div class="toolbar"${state.together ? ' hidden' : ''}>
       <button class="cp${state.when ? ' cp--sel' : ''}" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}${downIcon}</button>
+      <button class="cp${optsChanged() ? ' cp--sel' : ''}" type="button" data-action="list-opts" aria-expanded="${!!state.optsOpen}" aria-controls="list-opts">${tuneIcon}Val${optsChanged() ? ` (${optsChanged()})` : ''}${downIcon}</button>
+    </div>
+    ${state.together ? '' : `<div class="opts" id="list-opts"${state.optsOpen ? '' : ' hidden'}>
       <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
         ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
       </select>${downIcon}</label>
+      <span class="opts-pair"><button class="cp" type="button" data-action="chg-extra" aria-pressed="${chgExtra.on}">${clockIcon}Längre byten</button>${chgExtra.on ? `<label class="cp cp--sel">+<select name="chg-min" aria-label="Extra minuter vid varje byte">${[3, 5, 10].map((m) => `<option value="${m}"${chgExtra.min === m ? ' selected' : ''}>${m} min</option>`).join('')}</select>${downIcon}</label>` : ''}</span>
       <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
       <button class="cp" type="button" data-action="list-details" aria-pressed="${listDetails}">${listIcon}Visa detaljer</button>
-    </div></div>
+    </div>`}</div>
     ${liveBar()}
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
@@ -3496,6 +3506,7 @@ panel.addEventListener('change', (e) => {
   if (e.target.name === 'show-stops') { stopChoice.show = e.target.checked; saveStopChoice(); return; }
   if (e.target.name === 'stop-lines') { stopLines = e.target.checked; setStopLines(stopLines); drawStops(); return; }
   if (e.target.name === 'changes') { state.maxChange = e.target.value === '' ? null : Number(e.target.value); search(); return; }
+  if (e.target.name === 'chg-min') { chgExtra = { on: true, min: Number(e.target.value) }; setChgExtra(chgExtra); search(); return; }
   if (e.target.name === 'show-times') { showTimes = e.target.checked; setShowTimes(showTimes); return; }
   if (e.target.name === 'near-on') {
     setNearOn(e.target.checked);
@@ -3868,6 +3879,13 @@ panel.addEventListener('click', (e) => {
     search();
   } else if (action === 'walk-all') {
     state.walkAll = true; // this destination only: all trips, however far the walk
+    search();
+  } else if (action === 'list-opts') {
+    state.optsOpen = !state.optsOpen;
+    renderList();
+  } else if (action === 'chg-extra') {
+    chgExtra = { ...chgExtra, on: !chgExtra.on };
+    setChgExtra(chgExtra);
     search();
   } else if (action === 'walk') {
     walkTimes = !walkTimes;

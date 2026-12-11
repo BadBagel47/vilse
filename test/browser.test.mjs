@@ -126,7 +126,17 @@ try {
   // F-080 (Q58): the other trips folded: times, lines, when to leave; "Visa detaljer" unfolds all.
   assert.equal(await page.locator('.trip').nth(1).evaluate((b) => b.classList.contains('trip--folded')), true);
   assert.doesNotMatch(await page.locator('.trip').nth(1).innerText(), /inga byten/);
+  // F-093 (Q66): the choices row holds the time and "Val", with no sideways scrolling; "Val"
+  // opens the other choices, which wrap.
+  assert.equal(await page.locator('.toolbar > *').count(), 2);
+  assert.ok(await page.locator('.toolbar').evaluate((t) => t.scrollWidth <= t.clientWidth), 'the row fits');
+  assert.equal(await page.locator('#list-opts').isHidden(), true);
+  await page.locator('[data-action="list-opts"]').click();
+  assert.equal(await page.locator('[data-action="list-opts"]').getAttribute('aria-expanded'), 'true');
+  assert.ok(await page.locator('#list-opts').evaluate((o) => o.scrollWidth <= o.clientWidth), 'the choices wrap');
+  await page.screenshot({ path: new URL('./out/3d-val.png', import.meta.url).pathname });
   await page.locator('[data-action="list-details"]').click();
+  assert.match(await page.locator('[data-action="list-opts"]').innerText(), /Val \(1\)/, 'the number of choices changed');
   assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.details')), '1');
   await page.locator('[data-action="list-details"]').click();
@@ -171,6 +181,19 @@ try {
   await page.locator('.trip').first().waitFor();
   assert.doesNotMatch(tripUrl37, /walk=short/);
   await page.locator('.trip').first().waitFor();
+  // F-092 (Q65): longer changes: off until chosen, then 5 minutes extra, 10 when picked; kept.
+  assert.doesNotMatch(tripUrl37, /addChgTime/);
+  await page.locator('[data-action="chg-extra"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.match(tripUrl37, /addChgTime=5/);
+  await page.locator('select[name="chg-min"]').selectOption('10');
+  await page.locator('.trip').first().waitFor();
+  assert.match(tripUrl37, /addChgTime=10/);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('vilse.chgextra'))), { on: true, min: 10 });
+  await page.locator('[data-action="chg-extra"]').click();
+  await page.locator('.trip').first().waitFor();
+  assert.doesNotMatch(tripUrl37, /addChgTime/);
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('vilse.chgextra'))), { on: false, min: 10 }, 'the minutes kept for next time');
   page.off('request', watch37);
 
   await page.locator('.trip').first().click();

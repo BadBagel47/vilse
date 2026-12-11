@@ -282,3 +282,13 @@ export function setListDetails(on) {
     return false;
   }
 }
+
+/** F-092 (Q65): extra minutes at each change: off until chosen, 5 when first turned on; remembered. */
+export function getChgExtra() {
+  const d = read('chgextra', null);
+  const min = [3, 5, 10].includes(d?.min) ? d.min : 5;
+  return { on: !!d?.on, min };
+}
+export function setChgExtra(v) {
+  return write('chgextra', { on: !!v.on, min: [3, 5, 10].includes(v.min) ? v.min : 5 });
+}

@@ -878,3 +878,10 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 /* B-043: a dragged saved trip has room around its text: the rows reach a little past the
    text on both sides (the text and the handle stay where they were) */
 .saved-item--move { margin-inline: -8px; padding: 6px 8px 6px 12px; }
+
+/* F-093 (Q66): the list's choices row holds the time and "Val"; the choices wrap in its panel */
+.opts { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s3); }
+.opts[hidden] { display: none; }
+.opts-pair { display: inline-flex; gap: var(--s1); flex-wrap: wrap; }
+.opts .cp select:not([multiple]):not([size]) { min-width: 0; }
+.toolbar [aria-expanded="true"] .cp-down { transform: rotate(180deg); }

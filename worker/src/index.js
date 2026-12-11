@@ -99,6 +99,12 @@ async function trip(url, env, cors) {
     if (!/^[0-9]$/.test(maxChange)) return json({ error: 'bad_request', param: 'maxChange' }, 400, cors);
     params.set('maxChange', maxChange);
   }
+  // Longer changes (F-092): extra minutes at each change, on top of the operators' own times.
+  const addChgTime = url.searchParams.get('addChgTime');
+  if (addChgTime !== null) {
+    if (!/^([1-9]|[12][0-9]|30)$/.test(addChgTime)) return json({ error: 'bad_request', param: 'addChgTime' }, 400, cors);
+    params.set('addChgTime', addChgTime);
+  }
   // Less walking (F-064): at most 600 m to the first stop and from the last one.
   const walk = url.searchParams.get('walk');
   if (walk !== null) {
