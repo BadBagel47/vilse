@@ -2,7 +2,11 @@
 
 ## Proposed runs
 
-None open. "Kör alla rek" (B-022, B-023, F-071, F-072, F-073, 2026-12-11) is done.
+Prioritised for: what the owner sees on the phone (2026-12-11).
+
+- **A** – Sonnet, standard level – B-024: the panel no longer scrolls sideways; B-025: back from the live view without ending the trip
+- **Q52** – Back from the live view: keep the trip running (details show "Fortsätt resan")? Rec: yes; "Avsluta" ends it as now, and the phone's back button goes back like ‹
+- Parked: F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
 
@@ -16,7 +20,10 @@ None open. "Kör alla rek" (B-022, B-023, F-071, F-072, F-073, 2026-12-11) is do
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-024 | High | New (owner, 2026-12-11, phone screenshot of a departure board shifted far to the left: "Det går att scrolla i sidled") | The panel can be scrolled sideways: it scrolls in both directions as soon as anything in it is wider than the panel. Reproduced in Chromium with larger text (135 %, as with a bigger font size on the phone): the board's content is 439 px in a 412 px panel; the element not yet pinned down (not the chip rows, which scroll on their own). The live view's "Avsluta" also reaches the panel's edge on the owner's screenshot. Fix: find and fix what is too wide (also at large text sizes), and let the panel scroll only up and down (the chip rows keep their own sideways scroll); a browser check at large text |
+| B-025 | Medium | New (owner, 2026-12-11, phone screenshot of the live view: "Det finns ingen knapp att trycka på för att backa") | The live view has no back button, only "Avsluta" (which ends the trip; the phone's back button does the same). Proposal: a ‹ back to the trip's details that keeps the trip running, with "Fortsätt resan" there instead of "Starta resan" (Q52) |
 
 ## Done
 
