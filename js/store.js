@@ -239,3 +239,22 @@ export function setShortWalk(on) {
     return false;
   }
 }
+
+/** F-078: the lines beside the stops on the map: on by default. */
+export function getStopLines() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'stoplines') !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setStopLines(on) {
+  try {
+    if (on) window.localStorage.removeItem(PREFIX + 'stoplines');
+    else window.localStorage.setItem(PREFIX + 'stoplines', '0');
+    return true;
+  } catch {
+    return false;
+  }
+}

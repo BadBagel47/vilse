@@ -611,6 +611,13 @@ try {
   assert.equal(await pf.locator('.stop-pin--on').count(), 1, 'the chosen stop marked');
   await pf.locator('.map-tag--plat').nth(1).waitFor();
   assert.deepEqual(await pf.locator('.map-tag--plat').allInnerTexts(), ['A', 'B']);
+  {
+    const mb = await pf.locator('#map').boundingBox();
+    for (const i of [0, 1]) {
+      const tb = await pf.locator('.map-tag--plat').nth(i).boundingBox();
+      assert.ok(tb.x >= mb.x && tb.y >= mb.y && tb.x + tb.width <= mb.x + mb.width && tb.y + tb.height <= mb.y + mb.height, `platform tag ${i} inside the map`);
+    }
+  }
   await pf.waitForTimeout(600);
   await pf.screenshot({ path: new URL('./out/16-board-platforms.png', import.meta.url).pathname });
   await pf.locator('.board [data-action="restore"]').click();
@@ -730,6 +737,58 @@ try {
       return g;
     });
     assert.ok(gap > 4, `notice after .sticky-top has a gap above it (${gap})`);
+  }
+
+  // F-078: lines at the stops: rings from zoom 16, labels from 17 that never overlap.
+  const pl = await newPage();
+  await start(pl);
+  await pl.locator('#locate').click();
+  await pl.waitForTimeout(600);
+  await pl.locator('.stop-ring').first().waitFor({ timeout: 10000 });
+  await pl.locator('#zoom-in').click();
+  await pl.waitForTimeout(1200);
+  const lab = await pl.evaluate(() => [...document.querySelectorAll('.stop-lines')].map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));
+  assert.ok(lab.length >= 1, 'labels at zoom 17');
+  assert.ok(lab.every((a, i) => lab.every((b, j) => i === j || a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1])), 'no labels overlap');
+  await pl.locator('#lines').click();
+  await pl.locator('input[name="stop-lines"]').uncheck();
+  assert.equal(await pl.locator('.stop-lines').count(), 0, 'turned off');
+  assert.equal(await pl.evaluate(() => localStorage.getItem('vilse.stoplines')), '0');
+
+  // F-075: a destination by link (Pocket Brain's "Res dit med Vilse").
+  const pd = await newPage();
+  const destAsks = [];
+  pd.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) destAsks.push(new URL(r.url()).searchParams); });
+  await pd.goto(`${base}/#till=59.896000,17.635000&namn=Cachens%20namn&framme=2026-12-08T15:00`);
+  await pd.locator('.trip').first().waitFor({ timeout: 15000 });
+  assert.equal(await pd.url(), `${base}/`, 'the address is cleaned');
+  assert.equal(await pd.locator('.head h2').first().innerText(), 'Till Cachens namn');
+  assert.equal(destAsks.at(-1).get('searchForArrival'), '1', 'arrive by the time in the link');
+  assert.equal(destAsks.at(-1).get('destCoordLat'), '59.896000');
+  const pd2 = await newPage();
+  await pd2.goto(`${base}/#till=999,17.6`);
+  await pd2.locator('.message h2').waitFor({ timeout: 15000 });
+  assert.equal(await pd2.locator('.message h2').innerText(), 'Länken gick inte att läsa');
+  // B-027 / B-028 / F-076
+  {
+    const pl = await newPage();
+    await start(pl);
+    const bl = await pl.locator('#map').boundingBox();
+    await pl.mouse.click(bl.x + bl.width / 2, bl.y + 80);
+    await pl.locator('.trip').first().waitFor();
+    await pl.locator('.trip').first().click();
+    await pl.locator('[data-action="live"]').click();
+    await pl.locator('.sw').first().waitFor();
+    assert.equal(await pl.getByText('I appen: Biljett').count(), 0, 'no ticket help line');
+    const pad = await pl.evaluate(() => {
+      const sw = getComputedStyle(document.querySelector('.sw'));
+      const now = document.querySelector('.it-row--now .it-c');
+      const n = now ? getComputedStyle(now) : null;
+      return { sw: parseFloat(sw.paddingTop), swb: parseFloat(sw.paddingBottom), now: n && [n.paddingTop, n.paddingRight, n.paddingBottom, n.paddingLeft].map(parseFloat) };
+    });
+    assert.ok(pad.sw >= 8 && pad.swb >= 8, `.sw has vertical padding (${pad.sw})`);
+    if (pad.now) assert.ok(pad.now.every((v) => v >= 8), `now-box padding ${pad.now}`);
+    await pl.close();
   }
 
   assert.deepEqual(errors, []);
