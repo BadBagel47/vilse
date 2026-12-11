@@ -165,6 +165,7 @@ export function buildParts(legs) {
       type: walk ? 'walk' : 'ride',
       start: departure(leg.Origin),
       end: departure(leg.Destination), // realtime if given, with the same midnight rollover
+      planned: toDate(leg.Origin?.date, leg.Origin?.time), // the timetable's time, also for a bus running early (F-072)
       // Minutes late at the start by realtime (F-049); 0 when on time or unknown.
       late: walk ? 0 : Math.max(0, Math.round((departure(leg.Origin) - toDate(leg.Origin?.date, leg.Origin?.time)) / 60000) || 0),
       from: place(leg.Origin),
@@ -241,7 +242,7 @@ export function buildShapes(legs) {
 
 // Departure from a stop, realtime if given. A realtime time just after midnight without
 // its own date belongs to the next day.
-function departure(o) {
+export function departure(o) {
   const planned = toDate(o?.date, o?.time);
   if (!o?.rtTime) return planned;
   let rt = toDate(o.rtDate || o.date, o.rtTime);

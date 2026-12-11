@@ -13,8 +13,10 @@ Output under data/transit/<operator>/:
                  to find the line of a bus in GTFS Realtime, which gives only the trip (F-020).
   platforms/<file>.json  per line: {"v":1, "line": name, "s": {station id: [[platform code,
                  [next station ids], [previous station ids], [headsigns], 1 when the line uses it
-                 for nine in ten of all its calls there else 0], ...]}}: the platform the line
-                 uses at each station, by where it goes next, came from or its sign (F-069).
+                 for nine in ten of all its calls there else 0, [lat, lon] of the platform or [],
+                 [end stops of its trips]], ...]}}: the platform the line uses at each station,
+                 by where it goes next, came from, its sign or where it ends (F-069, B-023),
+                 and where the platform is (F-071).
 A station is a GTFS stop with location_type 1 (its platforms are merged into it). Lines are
 those whose trips stop at any of its platforms. Sorted output, so the same data gives the
 same files. Data from Trafiklab GTFS Regional (Samtrafiken), CC0 1.0.
@@ -225,6 +227,7 @@ def write_platforms(trips, routes, files, calls, by_id, parent, out):
         seq = sorted(seq)
         head = (t.get('trip_headsign') or '').strip()
         sts = [parent.get(stop, stop) for _, stop, _ in seq]
+        end = clean(by_id.get(sts[-1], {}).get('stop_name', ''))  # where the trip ends (B-023)
         for i, (_, stop, shead) in enumerate(seq):
             c = code.get(stop, '')
             if not c:
@@ -237,7 +240,20 @@ def write_platforms(trips, routes, files, calls, by_id, parent, out):
                 counts[key + ('prev', sts[i - 1])][c] += 1
             if shead or head:
                 counts[key + ('head', shead or head)][c] += 1
-    by_line = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: {'next': set(), 'prev': set(), 'head': set(), 'all': 0})))
+            if end and i + 1 < len(sts):
+                counts[key + ('end', end)][c] += 1
+    # Where each platform is (F-071): the mean of its stop points with that code.
+    spots = collections.defaultdict(list)
+    for sid, s in by_id.items():
+        c = code.get(sid, '')
+        try:
+            la, lo = float(s.get('stop_lat') or 0), float(s.get('stop_lon') or 0)
+        except ValueError:
+            continue
+        if c and la and lo:
+            spots[(parent.get(sid, sid), c)].append((la, lo))
+    pos = {k: [round(sum(p[0] for p in v) / len(v), 5), round(sum(p[1] for p in v) / len(v), 5)] for k, v in spots.items()}
+    by_line = collections.defaultdict(lambda: collections.defaultdict(lambda: collections.defaultdict(lambda: {'next': set(), 'prev': set(), 'head': set(), 'end': set(), 'all': 0})))
     for (line, st, kind, key), cs in counts.items():
         c, n = cs.most_common(1)[0]
         if n * 10 < sum(cs.values()) * 9:
@@ -251,7 +267,8 @@ def write_platforms(trips, routes, files, calls, by_id, parent, out):
     os.makedirs(out, exist_ok=True)
     total = 0
     for line, sts in sorted(by_line.items()):
-        data = {st: [[c, sorted(r['next']), sorted(r['prev']), sorted(r['head']), r['all']] for c, r in sorted(rs.items())] for st, rs in sorted(sts.items())}
+        data = {st: [[c, sorted(r['next']), sorted(r['prev']), sorted(r['head']), r['all'], pos.get((st, c), []), sorted(r['end'])]
+                     for c, r in sorted(rs.items())] for st, rs in sorted(sts.items())}
         total += len(data)
         with open(os.path.join(out, f'{files[line]}.json'), 'w') as f:
             json.dump({'v': 1, 'line': line, 's': data}, f, ensure_ascii=False, separators=(',', ':'))

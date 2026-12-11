@@ -6,7 +6,7 @@ const CACHE = 'vilse-v2';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/alert.js', 'js/colors.js', 'js/config.js', 'js/coords.js', 'js/icons.js', 'js/live.js',
-  'js/platforms.js', 'js/saved.js', 'js/shapes.js', 'js/stops.js', 'js/store.js', 'js/trips.js', 'js/walk.js',
+  'js/platforms.js', 'js/saved.js', 'js/shapes.js', 'js/share.js', 'js/stops.js', 'js/store.js', 'js/trips.js', 'js/walk.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg',
 ];
 const LIBS = /^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\//;
