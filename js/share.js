@@ -165,6 +165,36 @@ export function sharedTimes(r) {
 }
 
 /**
+ * F-091: where a ride stops by the timetable: [{ n: name, ms }], its ends included. Two rides
+ * on the same line that stop at the same place at the same planned time are the same vehicle.
+ */
+export function rideStops(leg) {
+  const out = [];
+  const add = (name, d) => { if (name && d) out.push({ n: cleanStop(name), ms: d.getTime() }); };
+  add(leg?.Origin?.name, toDate(leg?.Origin?.date, leg?.Origin?.time));
+  for (const st of toArray(leg?.Stops?.Stop)) add(st.name, toDate(st.depDate || st.arrDate, st.depTime || st.arrTime));
+  add(leg?.Destination?.name, toDate(leg?.Destination?.date, leg?.Destination?.time));
+  return out;
+}
+export function sameRide(leg, label, ref) {
+  if (!isRide(leg) || vehicle(leg).label !== label) return false;
+  return rideStops(leg).some((a) => ref.some((b) => a.n === b.n && Math.abs(a.ms - b.ms) <= 60000));
+}
+/**
+ * F-091: the first trip in a search that rides the given vehicle (its label and stops with
+ * times) → { trip, before: the legs up to it, ride, after: the legs after it }, or null.
+ */
+export function withSameRide(trips, label, ref, { from = 0 } = {}) {
+  for (const t of trips || []) {
+    const legs = legsOf(t);
+    if (from && (legDep(legs[0]) || 0) < from - 60000) continue;
+    const k = legs.findIndex((l) => sameRide(l, label, ref));
+    if (k >= 0) return { trip: t, before: legs.slice(0, k), ride: legs[k], after: legs.slice(k + 1) };
+  }
+  return null;
+}
+
+/**
  * The shared bus taken from further back on its route (F-073): in a search from your place,
  * a ride on the same line that passes the shared stop at the shared time is the same vehicle.
  * → the trip's legs up to and with that ride, or null.

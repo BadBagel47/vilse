@@ -854,6 +854,62 @@ try {
   assert.ok(asked.length >= 2, `pieced from several searches (${asked.length})`);
   assert.ok(asked.every((q) => q.get('date') && q.get('time')), 'each at its own time');
 
+  // F-091: the same buses, but your own stops: on the bus further along its route (Kungsgatan),
+  // and off the train where it suits your own destination (Uppsala Nord), then a walk.
+  {
+    const p3 = await newPage();
+    await p3.context().setGeolocation({ latitude: 59.8583, longitude: 17.6430, accuracy: 8 });
+    const ok = (body) => ({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+    const pt = (name, lat, lon, time) => ({ name, lat, lon, date: '2026-12-08', time });
+    await p3.route(`${WORKER}/trip**`, (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      const from = [Number(q.get('originCoordLat')), Number(q.get('originCoordLong'))];
+      const to = [Number(q.get('destCoordLat')), Number(q.get('destCoordLong'))];
+      if (q.get('searchForArrival') === '1' && Math.abs(to[0] - 59.858) < 1e-4 && Math.abs(to[1] - 17.6466) < 1e-4) {
+        // Boarding: bus 3 from Kungsgatan, where it passes at 14:07 (it reaches Centralstation at 14:12).
+        return r.fulfill(ok({ Trip: [{ LegList: { Leg: [
+          { type: 'WALK', name: 'Promenad', dist: 60, Origin: pt('x', from[0], from[1], '14:05:00'), Destination: pt('Kungsgatan', 59.8583, 17.643, '14:06:00') },
+          { type: 'JNY', name: 'Länstrafik - Buss 3', direction: 'Gottsunda', Product: [{ name: 'Länstrafik - Buss 3', num: '3', catCode: '7', operator: 'UL' }],
+            Origin: pt('Kungsgatan', 59.8583, 17.643, '14:07:00'), Destination: pt('Uppsala Centralstation', 59.858, 17.6466, '14:12:00'),
+            Stops: { Stop: [{ name: 'Kungsgatan', lat: 59.8583, lon: 17.643, depTime: '14:07:00', depDate: '2026-12-08' }, { name: 'Uppsala Centralstation', lat: 59.858, lon: 17.6466, arrTime: '14:12:00', arrDate: '2026-12-08' }] } },
+        ] } }] }));
+      }
+      if (q.get('searchForArrival') !== '1' && Math.abs(from[0] - 59.858) < 1e-4 && Math.abs(from[1] - 17.6466) < 1e-4) {
+        // Getting off: the same train 40 to Uppsala Nord, then a walk to your own destination.
+        return r.fulfill(ok({ Trip: [{ LegList: { Leg: [
+          { type: 'JNY', name: 'Länstrafik - Tåg 40', direction: 'Tierp', Product: [{ name: 'Länstrafik - Tåg 40', num: '40', catCode: '4', operator: 'UL' }],
+            Origin: pt('Uppsala Centralstation', 59.858, 17.6466, '14:20:00'), Destination: pt('Uppsala Nord', 59.875, 17.64, '14:24:00'),
+            Stops: { Stop: [{ name: 'Uppsala Centralstation', lat: 59.858, lon: 17.6466, depTime: '14:20:00', depDate: '2026-12-08' }, { name: 'Uppsala Nord', lat: 59.875, lon: 17.64, arrTime: '14:24:00', arrDate: '2026-12-08' }] } },
+          { type: 'WALK', name: 'Promenad', dist: 500, Origin: pt('Uppsala Nord', 59.875, 17.64, '14:24:00'), Destination: pt('x', to[0], to[1], '14:31:00') },
+        ] } }] }));
+      }
+      if (q.get('searchForArrival') === '1') {
+        // To the sender's stop: a walk that arrives in time.
+        return r.fulfill(ok({ Trip: [{ LegList: { Leg: [
+          { type: 'WALK', name: 'Promenad', dist: 300, Origin: pt('x', from[0], from[1], '13:58:00'), Destination: pt('x', to[0], to[1], '14:02:00') }] } }] }));
+      }
+      return r.fallback();
+    });
+    await p3.goto(link);
+    await p3.locator('.shared').waitFor({ timeout: 15000 });
+    assert.match(await p3.locator('.shared').innerText(), /kliver på och av där det passar/);
+    await p3.locator('[data-action="shared-own"]').click();
+    await p3.locator('.together-hint').waitFor();
+    await p3.waitForFunction(() => !!document.querySelector('.leaflet-overlay-pane path, .leaflet-me-pane path'), null, { timeout: 15000 });
+    const b3 = await p3.locator('#map').boundingBox();
+    await p3.mouse.click(b3.x + 60, b3.y + 100);
+    await p3.locator('.trip').first().waitFor({ timeout: 15000 });
+    await p3.locator('.trip').first().click();
+    await p3.locator('.it').waitFor();
+    const it = await p3.locator('.it').innerText();
+    assert.match(it, /Kungsgatan[\s\S]*Buss\s*3/, 'on the same bus at Kungsgatan');
+    assert.match(it, /Uppsala Nord/, 'off the same train at Uppsala Nord');
+    assert.doesNotMatch(it, /Gamla Uppsala/, 'not on to the sender\'s stop');
+    assert.equal(await p3.locator('.it-line .flag--plan').count(), 2, 'both still marked as shared');
+    assert.equal(await p3.locator('.notice').filter({ hasText: /omväg/ }).count(), 0);
+    await p3.screenshot({ path: new URL('./out/18b-together-own-stops.png', import.meta.url).pathname });
+  }
+
   // B-024 / B-026: the panel scrolls only up and down, nothing is cut off at the right, with large text too.
   {
     const pw = await newPage();

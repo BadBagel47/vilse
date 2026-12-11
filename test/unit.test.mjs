@@ -9,7 +9,7 @@ import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
 import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from '../js/platforms.js';
-import { validShared, encodeShare, decodeShare, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, shareFromTrip, sharedTimes, sameVehicleFrom, legDep } from '../js/share.js';
+import { validShared, encodeShare, decodeShare, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, shareFromTrip, sharedTimes, sameVehicleFrom, legDep, rideStops, sameRide, withSameRide } from '../js/share.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures, readVehicles } from '../worker/src/index.js';
 
@@ -795,4 +795,18 @@ test('shared trips and riding together (F-072, F-073)', () => {
     Stops: { Stop: [{ name: 'Råby (Uppsala)', depTime: '16:44:00' }, { name: 'Trädgårdsgatan (Uppsala) (Uppsala kn)', depTime: '16:51:00', depDate: '2026-12-11' }] } }] };
   assert.equal(sameVehicleFrom([upTrip], s.r[0]).length, 2, 'walk and the same bus');
   assert.equal(sameVehicleFrom([upTrip], { ...s.r[0], t: '17:06' }), null, 'another departure');
+  // F-091: the same vehicle is known by its stops and times, wherever you board or get off.
+  const shared = { ...leg('JNY', 'Länstrafik - Buss 11', '11', '16:51', '17:18'), Origin: { name: 'Trädgårdsgatan (Uppsala) (Uppsala kn)', date: '2026-12-11', time: '16:51:00' },
+    Stops: { Stop: [{ name: 'Trädgårdsgatan (Uppsala)', depTime: '16:51:00', depDate: '2026-12-11' }, { name: 'Centralstationen', depTime: '16:56:00', depDate: '2026-12-11' }] } };
+  const ref = rideStops(shared);
+  assert.deepEqual(ref.map((x) => x.n).slice(0, 3), ['Trädgårdsgatan (Uppsala)', 'Trädgårdsgatan (Uppsala)', 'Centralstationen']);
+  const later = { ...leg('JNY', 'Länstrafik - Buss 11', '11', '16:56', '17:10'), Origin: { name: 'Centralstationen', date: '2026-12-11', time: '16:56:00' } };
+  assert.equal(sameRide(later, 'Buss 11', ref), true, 'boarding later on the same bus');
+  assert.equal(sameRide({ ...later, Origin: { ...later.Origin, time: '17:11:00' } }, 'Buss 11', ref), false, 'the next bus on the line');
+  assert.equal(sameRide(later, 'Buss 12', ref), false, 'another line');
+  const hit = withSameRide([trips[1], { legs: [walk('16:50', '16:55', 400), later, walk('17:10', '17:15', 300)] }], 'Buss 11', ref);
+  assert.equal(hit.before.length, 1);
+  assert.equal(hit.ride, later);
+  assert.equal(hit.after.length, 1, 'the walk on to your own destination');
+  assert.equal(withSameRide([{ legs: [walk('16:50', '16:55', 400), later] }], 'Buss 11', ref, { from: new Date('2026-12-11T17:00:00+01:00').getTime() }), null, 'leaves before you can');
 });

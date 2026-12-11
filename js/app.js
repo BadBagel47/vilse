@@ -10,7 +10,7 @@ import { unlock, alertNow, keepScreenOn, screenLockSupported, swedishVoice, chim
 import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
-import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, sameVehicleFrom } from './share.js';
+import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, rideStops, withSameRide } from './share.js';
 import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
@@ -3338,6 +3338,7 @@ function renderShared({ keep = false } = {}) {
       <div class="shared-stops">${esc(r.f.n)}${r.f.t ? `, läge ${esc(r.f.t)}` : ''} → ${esc(r.e.n)}</div>
       <label class="choice"><input type="checkbox" name="lock" value="${i}"${r.k ? ' checked' : ''}> Åk tillsammans</label>
     </li>${sharedChange(r, s.r[i + 1])}`).join('')}</ul>
+    ${anyLocked ? '<p class="trip-meta">Med Åk tillsammans tar du samma buss, men kliver på och av där det passar din resa.</p>' : ''}
     <div class="actions actions--col">
       <button class="btn btn--primary" type="button" data-action="shared-go">${anyLocked ? 'Planera min resa' : 'Visa resor'} till ${esc(cleanStopName(dest.label))}</button>
       <button class="btn" type="button" data-action="shared-own">Välj ett eget mål</button>
@@ -3384,7 +3385,9 @@ async function togetherSearch(id, from) {
   let at = from;
   let ready = Date.now(); // when you can leave from `at`
   try {
-    for (const block of blocks) {
+    let onward = null; // F-091: the trip on from the last shared bus, when it was found with it
+    for (const [bi, block] of blocks.entries()) {
+      const lastBlock = bi === blocks.length - 1;
       const rides = block.map((i) => s.r[i]);
       const r0 = rides[0];
       const stop = { lat: r0.f.a, lon: r0.f.o };
@@ -3415,24 +3418,45 @@ async function togetherSearch(id, from) {
         if (m) notes.push(`${gone ? 'Du hinner inte' : 'Hittade inte'} ${r0.l} kl. ${r0.t}${gone ? '' : ' (den kan vara inställd)'}. Nästa ${r0.l} går ${hmOf(m.dep)} – säg till den du åker med.`);
       }
       if (!m) throw Object.assign(new Error('no shared bus'), { type: 'noTrip' });
-      // On the same line before the shared stop: take the shared bus itself from further
-      // back, not an earlier one and a wait (when it passes your side of the route).
+      // F-091: the same vehicle (line and departure), not the sender's stops. Boarding: in a
+      // search from where you are to where the first shared ride ends, arriving with it, a
+      // ride on the same vehicle shows the stop that suits you (also further back on its route).
       let shared = m.legs;
-      const sameLine = toStop.find((l) => l.type !== 'WALK' && l.type !== 'TRSF' && legDep(l) && legVehicle(l).label === r0.l);
-      if (sameLine && m.exact) {
-        const up = sameVehicleFrom(await fetchLeg(at, { lat: r0.e.a, lon: r0.e.o }, legDep(sameLine).getTime() + 60000), r0);
+      const label = (l) => legVehicle(l).label;
+      const placeOf = (o) => ({ lat: Number(o?.lat), lon: Number(o?.lon) });
+      if (!nearPlace(at, stop) && legArr(shared[0])) {
+        const hit = withSameRide(await fetchLeg(at, placeOf(shared[0].Destination), legArr(shared[0]).getTime(), { arrive: true }),
+          label(shared[0]), rideStops(shared[0]), { from: ready });
         if (id !== state.request) return;
-        if (up) {
-          toStop = up.slice(0, -1);
-          shared = [up.at(-1), ...m.legs.slice(1)];
+        if (hit) {
+          toStop = trimWalks({ legs: hit.before }, { end: true });
+          shared = [hit.ride, ...shared.slice(1)];
+        }
+      }
+      // Getting off (the last shared bus): in a search from where you board it to your own
+      // destination, leaving with it, the same vehicle shows the stop that suits you; the rest
+      // of that trip takes you on. Q64: when it is no real help, ride it to the sender's stop.
+      if (lastBlock && !nearPlace(end, state.dest)) {
+        const last = shared.at(-1);
+        const hit = withSameRide(await fetchLeg(placeOf(last.Origin), state.dest, legDep(last).getTime() - 60000),
+          label(last), rideStops(last));
+        if (id !== state.request) return;
+        const direct = hit && !hit.before.some((l) => l.type !== 'WALK' && l.type !== 'TRSF') && Math.abs(legDep(hit.ride) - legDep(last)) <= 60000;
+        if (direct) {
+          shared = [...shared.slice(0, -1), hit.ride];
+          onward = trimWalks({ legs: hit.after }, {});
+        } else {
+          notes.push(`Att åka med ${label(last)} till ${cleanStopName(last.Destination?.name)} är en omväg för dig. Avmarkera bussen i den delade resan för att planera fritt.`);
         }
       }
       legs.push(...toStop, ...shared.map((l) => ({ ...l, vilseTogether: true })));
-      at = end;
-      ready = m.arr?.getTime() || reach;
+      const off = placeOf(shared.at(-1).Destination);
+      at = Number.isFinite(off.lat) && Number.isFinite(off.lon) ? off : end;
+      ready = legArr(shared.at(-1))?.getTime() || m.arr?.getTime() || reach;
     }
     // On to your own destination.
-    if (!nearPlace(at, state.dest)) {
+    if (onward) legs.push(...onward);
+    else if (!nearPlace(at, state.dest)) {
       const pick = pickFirstAfter(await fetchLeg(at, state.dest, ready), ready);
       if (id !== state.request) return;
       if (pick) legs.push(...trimWalks(pick, { start: true }));
