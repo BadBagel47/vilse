@@ -9,7 +9,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 - **B** – Opus 5.5, strong level – F-093 + F-092: one "Val" panel for the list's choices, with a new choice for longer changes – waits for answers
 - **Q65** – Longer changes on from the start (+5 min) or off until chosen? Rec: off until chosen, 5 min preselected when turned on (the timetable's own times are usually enough, and most trips stay in the list)
 - **Q66** – The choices row: the time chip and a "Val" chip that opens a panel with all the other choices? Rec: yes
-- **C** – Opus 5.5, strong level – B-044: a smooth panel drag; B-045: no gap above the panel at its highest step
+- **C** – Opus 5.5, strong level – B-044: a smooth panel drag; B-045: no gap above the panel at its highest step; B-046: the map in the panel's rounded corners
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -30,6 +30,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-046 | Low | New (owner, 2026-12-11, phone screenshot of the details at half height with the panel's top corners grey: "I hörnen är det inte längre genomskinligt som förut") | The map ends exactly where the panel begins, so the panel's rounded top corners show the page's grey background, not the map. The CSS for the map and the panel is the same as before today's runs (checked against the version of 2026-12-11 morning), so what changed for the owner is not found; possibly only more visible now. Fix: the panel overlaps the map by its corner radius, so the map shows in the corners; the map buttons keep their distance to the panel |
 | B-045 | Low | New (owner, 2026-12-11, phone screenshot in Brave (browser tab, not the installed app) with the panel at its highest step: a hairline of map above it: "Det blir en liten liten glipa här") | At the highest step (F-090) the panel's height is the window's inner height in whole pixels, while the page itself is 100dvh, which in a browser tab with its address bar can be a fraction of a pixel taller: a sub-pixel strip of map shows above the panel. Fix: take the highest step from the page's own height (#app), rounded up, so the panel always meets the top |
 | B-044 | Medium | New (owner, 2026-12-11: "Det är lite trögt när man dra panelen upp och ner. Hackar lite") | Dragging the panel stutters. Found in the code (not measured on the phone): every finger movement sets the panel's height, so the whole page is laid out again, the map shrinks or grows with it, and a resize watcher then sets a page-wide size variable and asks the map to recalculate itself (map.invalidateSize) – all on each movement, not once per screen frame; the snap afterwards animates the height the same way. Fix: while the finger moves, slide the panel with a transform (no new layout, the map stays put underneath), at most once per frame; set the real height and let the map recalculate once when it is let go; the snap animated as a slide too |
 
