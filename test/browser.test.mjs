@@ -748,6 +748,13 @@ try {
   await pl.locator('#locate').click();
   await pl.waitForTimeout(600);
   await pl.locator('.stop-ring').first().waitFor({ timeout: 10000 });
+  // F-079: one step further out the stops are small plain dots.
+  await pl.locator('#zoom-out').click();
+  await pl.locator('.stop-pin--small').first().waitFor({ timeout: 10000 });
+  assert.equal(await pl.evaluate(() => window.__vilseZoom()), 15);
+  assert.equal(await pl.locator('.stop-ring').count(), 0, 'no rings at 15');
+  await pl.locator('#zoom-in').click();
+  await pl.locator('.stop-ring').first().waitFor({ timeout: 10000 });
   await pl.locator('#zoom-in').click();
   await pl.waitForTimeout(1200);
   const lab = await pl.evaluate(() => [...document.querySelectorAll('.stop-lines')].map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.top, r.right, r.bottom]));

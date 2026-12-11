@@ -781,3 +781,6 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .leaflet-lines-pane { transition: opacity .2s; }
 .has-trip .leaflet-lines-pane { opacity: .45; }
 @media (prefers-reduced-motion: reduce) { .leaflet-lines-pane { transition: none; } }
+
+/* F-079: from zoom 15 the stops as small plain dots (rings from 16, labels from 17) */
+.stop-pin--small span { width: 10px; height: 10px; border-width: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
