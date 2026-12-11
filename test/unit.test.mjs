@@ -661,7 +661,7 @@ test('change information: same platform, other platform, walk (F-056)', () => {
   const one = (parts) => changeInfo(parts)[0];
   const r1 = ride(d(14, 5), d(14, 12), S('1', 'A', ''), S('2', 'Uppsala C', 'B'));
   assert.equal(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', 'B'), S('3', 'D', ''))]).text, 'Stanna kvar vid läge B · 8 min att byta');
-  assert.equal(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', 'D'), S('3', 'D', ''))]).short, 'byte: läge B → D');
+  assert.match(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', 'D'), S('3', 'D', ''))]).short, /^byte: läge B → D, \d+ min$/, 'with the minutes (B-032)');
   assert.equal(one([r1, ride(d(14, 20), d(14, 30), S('2', 'Uppsala C', ''), S('3', 'D', ''))]).text, 'Byt på samma hållplats · 8 min att byta');
   const w = one([r1, { type: 'walk', start: d(14, 12), end: d(14, 15), meters: 180 }, ride(d(14, 20), d(14, 30), S('5', 'Centralstationen', 'C'), S('3', 'D', ''))]);
   assert.equal(w.kind, 'walk');

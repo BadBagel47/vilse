@@ -742,6 +742,35 @@ try {
     assert.ok(gap > 4, `notice after .sticky-top has a gap above it (${gap})`);
   }
 
+  // B-033: "Visa tidigare" keeps the trips you look at in place; a pill says more came above.
+  const pe = await newPage();
+  await pe.route(`${WORKER}/trip**`, (r) => {
+    const ctx = new URL(r.request().url()).searchParams.get('context');
+    const shifted = fixture.replace(/"(\d\d):(\d\d):00"/g, (m, h, mm) => `"${String(Number(h) - 1).padStart(2, '0')}:${mm}:00"`);
+    const body = ctx === 'B' ? JSON.parse(shifted) : { ...JSON.parse(fixture), scrB: 'B' };
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(body) });
+  });
+  await start(pe);
+  const be = await pe.locator('#map').boundingBox();
+  await pe.mouse.click(be.x + be.width / 2, be.y + 80);
+  await pe.locator('.trip').first().waitFor();
+  await pe.locator('[data-action="time"]').click();
+  await pe.locator('form.timeform [type="submit"]').click();
+  await pe.locator('[data-action="earlier"]').waitFor();
+  await pe.waitForTimeout(1000); // the panel has settled
+  const atBefore = await pe.evaluate(() => { const b = document.querySelector('.trip[data-trip]'); return { top: b.getBoundingClientRect().top, text: b.innerText.split('\n')[0] }; });
+  await pe.locator('[data-action="earlier"]').dispatchEvent('click'); // a tap, no scrolling into view first
+  await pe.locator('.trip-item--new').first().waitFor();
+  const atAfter = await pe.evaluate((text) => { const b = [...document.querySelectorAll('.trip[data-trip]')].find((x) => x.innerText.split('\n')[0] === text); return b && b.getBoundingClientRect().top; }, atBefore.text);
+  assert.ok(Math.abs(atAfter - atBefore.top) <= 3, `the card stays (${atBefore.top} → ${atAfter})`);
+  // Either the new trips are in sight, or the pill says they are above (and takes you there).
+  const newInSight = await pe.evaluate(() => { const b = document.querySelector('.trip-item--new .trip'); const top = document.querySelector('#sheet-body').getBoundingClientRect().top + document.querySelector('.sticky-top').offsetHeight; return b.getBoundingClientRect().bottom > top + 8; });
+  if (!newInSight) {
+    await pe.locator('.earlier-pill').dispatchEvent('click');
+    await pe.waitForTimeout(800);
+    assert.equal(await pe.locator('.earlier-pill').count(), 0);
+  } else assert.equal(await pe.locator('.earlier-pill').count(), 0, 'no pill when they are in sight');
+
   // F-078: lines at the stops: rings from zoom 16, labels from 17 that never overlap.
   const pl = await newPage();
   await start(pl);

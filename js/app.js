@@ -693,21 +693,45 @@ function shiftTime(date, time, minutes) {
 // "Visa tidigare": one page of earlier trips, put first.
 // New trips above the list: marked for a moment, the list shows them from the top, and
 // screen readers hear how many came.
-function showEarlier(added) {
+// B-033: the view stays: the trips you were looking at keep their place on the screen (the
+// scroll moves by the height of what came in above), and a small "N tidigare resor
+// ovanför" at the top says they came; a tap on it scrolls up to them.
+// The first trip card in sight and where it is, read before the list changes.
+function listAnchor() {
+  const top = sheetBody.getBoundingClientRect().top + (content.querySelector('.sticky-top')?.offsetHeight || 0);
+  const seen = [...content.querySelectorAll('.trip[data-trip]')].find((b) => b.getBoundingClientRect().bottom > top);
+  return seen ? { trip: state.trips[Number(seen.dataset.trip)], top: seen.getBoundingClientRect().top } : null;
+}
+function showEarlier(added, at = null) {
   state.fresh = new Set(added);
+  const top = sheetBody.getBoundingClientRect().top + (content.querySelector('.sticky-top')?.offsetHeight || 0);
+  const anchor = at?.trip || null;
+  const before = at?.top || 0;
   renderList();
-  sheetBody.scrollTop = 0;
-  announce(`${added.length} tidigare ${added.length === 1 ? 'resa visas' : 'resor visas'} överst`, { force: true });
+  const again = anchor ? content.querySelector(`.trip[data-trip="${state.trips.indexOf(anchor)}"]`) : null;
+  if (again) {
+    const want = sheetBody.scrollTop + again.getBoundingClientRect().top - before;
+    sheetBody.scrollTop = want;
+    // A short list cannot scroll that far: room at the bottom until the next new view.
+    const short = want - sheetBody.scrollTop;
+    if (short > 1) { content.style.paddingBottom = `${Math.ceil(short)}px`; sheetBody.scrollTop = want; }
+  }
+  const first = content.querySelector(`.trip[data-trip="${state.trips.indexOf(added[0])}"]`);
+  if (first && first.getBoundingClientRect().bottom < top + 8) {
+    content.querySelector('.sticky-top')?.insertAdjacentHTML('beforeend', `<button class="earlier-pill" type="button" data-action="to-earlier">↑ ${added.length} tidigare ${added.length === 1 ? 'resa' : 'resor'} ovanför</button>`);
+  }
+  announce(`${added.length} tidigare ${added.length === 1 ? 'resa visas' : 'resor visas'} ovanför`, { force: true });
   setTimeout(() => { state.fresh = null; for (const el of content.querySelectorAll('.trip-item--new')) el.classList.remove('trip-item--new'); }, 2400);
 }
 
 async function loadEarlier(button) {
   // Trips already here but before the recommended one: just show them.
   const startIdx = state.startAt ? state.trips.indexOf(state.startAt) : -1;
+  const at = listAnchor(); // B-033: before the list changes
   if (startIdx > 0) {
     const added = state.trips.slice(0, startIdx);
     state.startAt = null;
-    return showEarlier(added);
+    return showEarlier(added, at);
   }
   const id = state.request;
   button.disabled = true;
@@ -721,7 +745,7 @@ async function loadEarlier(button) {
     state.earlier = added.length ? more.prev : null;
     state.shown = state.trips.length;
     if (listShown()) {
-      if (added.length) showEarlier(added);
+      if (added.length) showEarlier(added, at);
       else { state.notice = 'Inga tidigare resor hittades.'; renderList(); }
     }
     return;
@@ -807,6 +831,7 @@ function show(html, { keep = false } = {}) {
   hint.hidden = true;
   content.hidden = false;
   content.innerHTML = html;
+  if (!keep) content.style.paddingBottom = ''; // room left by "Visa tidigare" (B-033)
   if (!keep) { content.classList.remove('view-in'); void content.offsetWidth; content.classList.add('view-in'); }
   sheetBody.scrollTop = keep ? top : 0;
   // A new view opens the panel at half height (Q37), unless it was pulled up to full.
@@ -971,6 +996,13 @@ function ticketButton(t) {
   return `<div class="ticket"><a class="btn btn--ticket" href="${esc(href)}"${newTab ? ' target="_blank" rel="noopener"' : ''}>Köp biljett i UL-appen</a></div>`;
 }
 
+// B-032: one change: what and how long; more: the shortest time to change (tight or missed marked).
+function changeNote(ch) {
+  if (!ch.length) return '';
+  if (ch.length === 1) return `<span${ch[0].risky ? ' class="late"' : ''}>${esc(ch[0].short)}</span>`;
+  const min = Math.min(...ch.map((c) => c.spareMin));
+  return min < 0 ? '<span class="late">ett byte hinns troligen inte</span>' : `<span${min <= 2 ? ' class="late"' : ''}>kortast byte ${min} min</span>`;
+}
 function transfersText(n) {
   return n === 0 ? 'inga byten' : n === 1 ? '1 byte' : `${n} byten`;
 }
@@ -1220,7 +1252,7 @@ function renderList() {
     const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
       late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
       firstTrack(t) ? `från läge ${esc(firstTrack(t))}` : '',
-      t.vehicles.length ? esc(transfersText(t.changes)) : '', ch.length === 1 ? esc(ch[0].short) : ''].filter(Boolean).join(' · ');
+      t.vehicles.length ? esc(transfersText(t.changes)) : '', changeNote(ch)].filter(Boolean).join(' · ');
     return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
@@ -3079,6 +3111,15 @@ const sharedDest = (s) => {
 // When a shared ride arrives, on its own date (not moved to today).
 const sharedEnd = (r) => sharedTimes(r)[1];
 
+// B-032: the time to change between two shared rides ("Byte 12 min", with a walk when the
+// next ride leaves from another stop).
+function sharedChange(r, next) {
+  if (!next) return '';
+  const m = Math.round((sharedTimes(next)[0] - sharedTimes(r)[1]) / 60000);
+  if (!Number.isFinite(m)) return '';
+  const walk = next.f.n !== r.e.n ? `, gå till ${next.f.n}` : '';
+  return `<li class="shared-change${m < 0 ? ' late' : ''}">${swapIcon}Byte ${m < 0 ? 'hinns inte' : `${m} min`}${esc(walk)}</li>`;
+}
 function renderShared({ keep = false } = {}) {
   const s = state.shared;
   if (!s) return restore();
@@ -3093,7 +3134,7 @@ function renderShared({ keep = false } = {}) {
       <div class="shared-line">${badge(v(r))}<span class="tn">${esc(r.t)}–${esc(r.at)}</span></div>
       <div class="shared-stops">${esc(r.f.n)}${r.f.t ? `, läge ${esc(r.f.t)}` : ''} → ${esc(r.e.n)}</div>
       <label class="choice"><input type="checkbox" name="lock" value="${i}"${r.k ? ' checked' : ''}> Åk tillsammans</label>
-    </li>`).join('')}</ul>
+    </li>${sharedChange(r, s.r[i + 1])}`).join('')}</ul>
     <div class="actions actions--col">
       <button class="btn btn--primary" type="button" data-action="shared-go">${anyLocked ? 'Planera min resa' : 'Visa resor'} till ${esc(cleanStopName(dest.label))}</button>
       <button class="btn" type="button" data-action="shared-own">Välj ett eget mål</button>
@@ -3494,6 +3535,12 @@ panel.addEventListener('click', (e) => {
   }
   else if (action === 'time') renderTime();
   else if (action === 'time-now') { state.when = null; search(); }
+  else if (action === 'to-earlier') {
+    const first = content.querySelector('.trip-item--new .trip') || content.querySelector('.trip');
+    e.target.closest('[data-action]').remove();
+    const head = content.querySelector('.sticky-top')?.offsetHeight || 0;
+    if (first) sheetBody.scrollTo({ top: Math.max(0, sheetBody.scrollTop + first.getBoundingClientRect().top - sheetBody.getBoundingClientRect().top - head - 12), behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
   else if (action === 'share') renderShareForm();
   else if (action === 'share-copy') copyShare(e.target.closest('form'));
   else if (action === 'shared-go') useShared();

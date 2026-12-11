@@ -784,3 +784,14 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 
 /* F-079: from zoom 15 the stops as small plain dots (rings from 16, labels from 17) */
 .stop-pin--small span { width: 10px; height: 10px; border-width: 2px; box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+
+/* B-032: the time to change between shared rides */
+.shared-change { display: flex; align-items: center; gap: 6px; padding: 0 12px; color: var(--muted); font-size: .9rem; }
+
+/* B-033: the earlier trips came in above */
+.earlier-pill {
+  position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 4; white-space: nowrap; /* floats: takes no room, so nothing moves */
+  display: block; margin: 0; padding: 6px 14px; min-height: 36px; border-radius: 999px; font: inherit; font-weight: 700; font-size: .9rem;
+  border: 1px solid var(--accent); background: var(--surface); color: var(--accent-ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .15);
+}
+@media (max-height: 559px) { .sticky-top { position: relative; } }
