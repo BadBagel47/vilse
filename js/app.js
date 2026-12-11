@@ -456,6 +456,8 @@ function clearAll() {
 async function search({ notice = null } = {}) {
   lastNameSearch = ''; // "Försök igen" now repeats this trip search
   state.offline = false;
+  // A new search ends a running trip (it was the old search's): say so (F-074).
+  if (state.live) notice = [notice, 'Din pågående resa avslutades.'].filter(Boolean).join(' ');
   endLive();
   const id = ++state.request;
   state.trips = null;
@@ -463,6 +465,7 @@ async function search({ notice = null } = {}) {
   state.drawn = null;
   state.startAt = undefined; // the list's first trip is chosen again (B-014)
   state.planNoted = false;
+  state.planOpened = false;
   // F-068: only the search made when the saved trip is opened can say it was not found.
   state.planSearch = !!state.planFresh;
   state.planFresh = false;
@@ -495,7 +498,7 @@ async function search({ notice = null } = {}) {
     state.earlier = state.when ? first.prev : null;
     state.shown = state.trips.length;
     renderList();
-    fitToTrip(null);
+    if (listShown()) fitToTrip(null); // Q53 may have opened the saved trip's details instead
     // ResRobot gives at most six per call: fetch the next page in the background to show about ten (F-029).
     if (state.trips.length < PAGE && state.next) fillUp(id);
   } catch (err) {
@@ -659,12 +662,12 @@ async function stopPlatforms(stop) {
 // Adds one more page while the list is open. A late answer for a view that has moved on is dropped.
 async function fillUp(id) {
   const more = await fetchTrips(state.next).catch((err) => (err?.type === 'noTrip' ? { trips: [], next: null } : null));
-  if (id !== state.request || !more || !listShown()) return;
+  if (id !== state.request || !more || !state.trips) return;
   const before = state.trips.length;
   state.trips = mergeTrips(state.trips, more.trips);
   state.next = state.trips.length > before ? more.next : null;
   state.shown = state.trips.length;
-  renderList();
+  if (listShown()) renderList(); // behind a saved trip's details (Q53) the list is ready for "Fler resor"
 }
 
 const listShown = () => !!content.querySelector('ul.trips') && state.selected == null;
@@ -815,6 +818,7 @@ function show(html, { keep = false } = {}) {
   if (focusKey) content.querySelector(focusKey)?.focus({ preventScroll: true });
   setTimeout(updateVehicles, 0); // live buses only beside a trip's details or live view
   if (!content.querySelector('.board')) markBoardStop(null); // B-022: only while a board shows
+  if (!content.querySelector('.live')) { const fb = document.querySelector('.fab--follow'); if (fb) fb.hidden = true; } // follow mode belongs to the live view
   armBack();
   // A row of buttons wider than the screen fades at the edge, so the rest can be found.
   for (const row of content.querySelectorAll('.toolbar, .chips--changes, .chips--row')) {
@@ -835,6 +839,7 @@ function announce(text, { force = false } = {}) {
 }
 
 const closeButton = '<button class="icon-btn" type="button" data-action="close" aria-label="Stäng och ta bort resmålet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
+const liveBackButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Till alla resor – resan fortsätter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 const backButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Tillbaka till alla resor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 
 function renderLoading() {
@@ -1038,7 +1043,7 @@ async function refreshTrips() {
   }
   if (!changed) return;
   const L1 = state.live;
-  const lt = state.trips[state.selected];
+  const lt = state.live?.trip;
   if (L1 && lt && L1.missedFor === lt && lt.rides?.[0]?.dep > Date.now() + 60000) { L1.missedFor = null; L1.altsFor = null; L1.alts = null; }
   redrawTrips();
 }
@@ -1081,6 +1086,13 @@ const homeIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><
 const workIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 7V5h6v2M3 13h18" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 const historyIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1M3.5 4v4h4M12 8v4l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const listIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="4.5" cy="6" r="1.4" fill="currentColor"/><circle cx="4.5" cy="12" r="1.4" fill="currentColor"/><circle cx="4.5" cy="18" r="1.4" fill="currentColor"/></svg>';
+// F-074 (Q52): the trip going on while the list shows, one tap back to it.
+function liveBar() {
+  const t = state.live?.trip;
+  if (!t || !state.trips?.includes(t)) return '';
+  const s = liveStatus(t, state.fix, new Date(), { missed: state.live.missedFor === t });
+  return `<button class="live-bar" type="button" data-action="live-open"><span class="live-dot" aria-hidden="true"></span><span class="live-bar-t"><b>Resa pågår</b><span>${esc(s.action || s.title)}</span></span><span class="live-bar-go">Öppna</span></button>`;
+}
 const shareIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="18" cy="18.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.2 10.8l7.6-4.1M8.2 13.2l7.6 4.1" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>';
 const starIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 
@@ -1175,6 +1187,13 @@ function renderList() {
   }
   // Start at the recommended trip, or at the one that fits a chosen time if that is earlier;
   // decided once per search (state.startAt is reset by search()).
+  // Q53: a saved specific trip that is found opens straight in its details (once, when the
+  // list is first shown – never over a list already being read; the list is one tap back).
+  if (planAt >= 0 && state.planSearch && !state.planOpened && !again) {
+    state.planOpened = true;
+    state.drawn = state.trips[planAt];
+    return renderDetail(planAt);
+  }
   if (state.startAt === undefined && (planAt >= 0 || planNext >= 0)) {
     const k = planAt >= 0 ? planAt : planNext;
     state.startAt = k > 0 ? state.trips[k] : null;
@@ -1225,6 +1244,7 @@ function renderList() {
       <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
     </div></div>
+    ${liveBar()}
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
     <ul class="trips">${items}</ul>
@@ -1244,15 +1264,20 @@ function ring(color) {
 function renderDetail(i, { keep = false } = {}) {
   const t = state.trips[i];
   state.selected = i;
+  if (state.live && state.live.trip === t) return renderLive(); // F-074: the same screen, live
   const st = shownTimes(t);
   const sum = [formatDuration(st.minutes), t.vehicles.length ? transfersText(t.changes) : '', state.destNamed ? `till ${cleanStopName(state.destLabel)}` : ''].filter(Boolean).join(' · ');
   const leave = leaveText(t);
-  show(`<div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
+  const fromPlan = state.plan && planIndex(state.trips, state.plan) === i; // Q53: opened straight from a saved trip
+  const sameView = !!content.querySelector('.tripview');
+  show(`<div class="tripview"><div class="trip-top${sameView && !keep ? ' trip-top--in' : ''}">
+    <div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
     ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span></p>` : ''}</div>
-      <div class="detail-links"><button class="link-btn" type="button" data-action="save-plan">${starIcon}Spara den här resan</button>
+      <div class="detail-links">${fromPlan ? `<button class="link-btn" type="button" data-action="back">${listIcon}Fler resor</button>` : `<button class="link-btn" type="button" data-action="save-plan">${starIcon}Spara den här resan</button>`}
       <button class="link-btn" type="button" data-action="share">${shareIcon}Dela resan</button></div>` : ''}
-    ${itinerary(t)}${ticketButton(t)}`, { keep });
-  drawTrip(t, { fit: !keep });
+    </div>
+    <div class="trip-body">${itinerary(t)}${ticketButton(t)}</div></div>`, { keep: keep || sameView });
+  drawTrip(t, { fit: !keep && !sameView });
 }
 
 const hm = (d) => (d ? d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' }) : '');
@@ -1270,7 +1295,7 @@ function passing(p, mins) {
 
 // F-055: the trip as one line from top to bottom: a time per place, the line in the
 // vehicle's colour (dotted where you walk), and each change explained (F-056).
-function itinerary(t) {
+function itinerary(t, { current = null } = {}) {
   const parts = t.parts || [];
   if (!parts.length) {
     return `<ol class="steps">${t.steps.map((x) => `<li class="step step--${x.kind}"><div class="step-title">${esc(x.title)}</div></li>`).join('')}</ol>`;
@@ -1282,7 +1307,7 @@ function itinerary(t) {
     const prev = parts[k - 1];
     const next = parts[k + 1];
     if (p.type === 'walk') {
-      if (k === 0) row({ time: p.start, name: 'Din position', sub: esc(walkLine(p)), line: 'walk', dot: '' });
+      if (k === 0) row({ time: p.start, name: 'Din position', sub: esc(walkLine(p)), line: 'walk', dot: '', part: 0 });
       // A walk after a ride is told on the row where you got off.
       return;
     }
@@ -1294,7 +1319,7 @@ function itinerary(t) {
         time: p.start,
         name: `${p.from.name}${p.from.track ? `, läge ${p.from.track}` : ''}`,
         sub: `<span class="it-line">${badge(v)}${p.direction ? `<span>mot ${esc(p.direction)}</span>` : ''}${p.together ? '<span class="flag flag--plan">Tillsammans</span>' : ''}${p.late ? `<span class="late">+${p.late} min</span>` : ''}</span>${passing(p, rideMin)}${p.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(p.from.id)}" data-board-name="${esc(p.from.name)}"${Number.isFinite(p.from.lat) ? ` data-board-lat="${p.from.lat}" data-board-lon="${p.from.lon}"` : ''}>${clockIcon}Avgångar härifrån</button>` : ''}`,
-        line: v.color, dot: v.color,
+        line: v.color, dot: v.color, part: k,
       });
     }
     const change = changes.find((c) => c.after === k);
@@ -1303,7 +1328,7 @@ function itinerary(t) {
     // B-009: what to do on the first line, the minutes on their own line.
     if (change) sub = `<span class="chg chg--${change.risky ? 'risky' : change.kind}">${change.kind === 'walk' ? icon('walk') : swapIcon}<span class="chg-t"><span class="chg-what">${esc(change.what)}</span><span class="chg-when">${esc(change.when)}</span></span></span>`;
     else if (last && next?.type === 'walk') sub = esc(walkLine(next));
-    row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true });
+    row({ time: p.end, name: p.to.name, sub, line: next?.type === 'walk' ? 'walk' : 'none', dot: v.color, end: true, part: next?.type === 'walk' ? k + 1 : null });
     if (change) {
       const n = parts.slice(k + 1).find((q) => q.type === 'ride');
       const nv = n.vehicle;
@@ -1312,7 +1337,7 @@ function itinerary(t) {
         time: n.start,
         name: `${n.from.name}${n.from.track ? `, läge ${n.from.track}` : ''}`,
         sub: `<span class="it-line">${badge(nv)}${n.direction ? `<span>mot ${esc(n.direction)}</span>` : ''}${n.together ? '<span class="flag flag--plan">Tillsammans</span>' : ''}${n.late ? `<span class="late">+${n.late} min</span>` : ''}</span>${passing(n, nm)}${n.from.id ? `<button class="link-btn" type="button" data-board-id="${esc(n.from.id)}" data-board-name="${esc(n.from.name)}"${Number.isFinite(n.from.lat) ? ` data-board-lat="${n.from.lat}" data-board-lon="${n.from.lon}"` : ''}>${clockIcon}Avgångar härifrån</button>` : ''}`,
-        line: nv.color, dot: nv.color, board: true,
+        line: nv.color, dot: nv.color, board: true, part: parts.indexOf(n),
       });
     }
   });
@@ -1328,10 +1353,12 @@ function itinerary(t) {
     seen.add(key);
     return true;
   });
-  return `<ol class="it">${out.map((r) => `<li class="it-row">
+  // F-074: in the live view, the row of the part you are in.
+  const nowAt = current == null ? -1 : out.findIndex((r) => r.part === current);
+  return `<ol class="it">${out.map((r, k) => `<li class="it-row${k === nowAt ? ' it-row--now' : ''}"${k === nowAt ? ' aria-current="step"' : ''}>
       <span class="it-t">${esc(hm(r.time))}</span>
       <span class="it-r it-r--${r.line === 'walk' ? 'walk' : r.line === 'none' ? 'none' : 'ride'}"${r.line !== 'walk' && r.line !== 'none' ? ` style="--c:${esc(r.line)}"` : ''}><span class="it-d"${r.dot ? ` style="--dc:${esc(r.dot)}"` : ''}></span></span>
-      <div class="it-c"><div class="it-n">${esc(r.name)}</div>${r.sub ? `<div class="it-s">${r.sub}</div>` : ''}</div>
+      <div class="it-c"><div class="it-n">${esc(r.name)}${k === nowAt ? ' <span class="you" aria-label="Du är här"></span>' : ''}</div>${r.sub ? `<div class="it-s">${r.sub}</div>` : ''}</div>
     </li>`).join('')}</ol>`;
 }
 
@@ -1454,7 +1481,7 @@ function fitToTrip(trip) {
 let lastFit = null;
 panel.addEventListener('transitionend', (e) => {
   if (e.target !== panel || e.propertyName !== 'height' || !lastFit || Date.now() - lastFit.at > 1000) return;
-  if (state.live) { lastFit = null; return; } // the live view's follow mode moves the map
+  if (state.live && content.querySelector('.live')) { lastFit = null; return; } // the live view's follow mode moves the map
   const { trip } = lastFit;
   lastFit = null;
   if (!trip || state.trips?.includes(trip)) fitToTrip(trip);
@@ -1683,13 +1710,17 @@ let lastLiveRender = 0;
 function startLive() {
   unlock(); // this tap lets the alert make sound later
   const alert = getAlertOn();
-  state.live = { full: false, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set(), follow: true };
+  // F-074: the trip itself is kept, so the trip goes on while the list is shown (Q52).
+  state.live = { trip: state.trips?.[state.selected] || null, alts: null, altsFor: null, altsLoading: false, alert, screen: true, alerted: new Set(), follow: true };
   keepScreenOn(alert);
   clearInterval(liveTimer);
   liveTimer = setInterval(() => {
     if (!state.live) return;
     checkAlert();
     if (document.visibilityState === 'visible' && content.querySelector('.live')) renderLive({ auto: true });
+    // The list's "Resa pågår" bar says what to do now too (Q52).
+    const bar = content.querySelector('.live-bar');
+    if (bar && document.visibilityState === 'visible') bar.outerHTML = liveBar();
   }, 15000);
   renderLive();
 }
@@ -1727,7 +1758,7 @@ async function findAlternatives(trip, missedLabel) {
 // (another view open, screen off). Checked by the timer and GPS whatever view is open.
 function checkAlert() {
   const L1 = state.live;
-  const t = state.trips?.[state.selected];
+  const t = L1?.trip;
   if (!L1?.alert || !t) return;
   const s = liveStatus(t, state.fix, new Date(), { missed: L1.missedFor === t });
   if (s.phase !== 'ride' || s.left > 1) return;
@@ -1770,8 +1801,8 @@ function retryLive() {
 function renderLive({ auto = false } = {}) {
   if (auto && content.querySelector('.live') && panelBusy()) { checkAlert(); retryLive(); return; }
   clearTimeout(liveRetry);
-  const t = state.trips?.[state.selected];
-  if (!t || !state.live) return;
+  const t = state.live?.trip;
+  if (!t || state.trips?.[state.selected] !== t) return; // the list is shown: the trip goes on (Q52)
   lastLiveRender = Date.now();
   const L1 = state.live;
   const s = liveStatus(t, state.fix, new Date(), { missed: L1.missedFor === t });
@@ -1811,12 +1842,12 @@ function renderLive({ auto = false } = {}) {
       : s.untilMs <= 30000 ? { n: 'nu', unit: '' }
         : s.untilMs < 3600000 ? { n: String(Math.ceil(s.untilMs / 60000)), unit: before ? 'min tills du går' : 'min' }
           : { n: hm(at(s.untilMs)), pre: before ? 'gå kl.' : 'kl.', clock: true };
-  const later = t.parts.filter((p, k) => p.type === 'ride' && k > Math.max(0, s.current));
-  const sedan = L1.full ? fullTimeline(t, s.current) : later.length ? `<h3 class="live-h">Sedan</h3><ul class="live-next">${later.map((p) => `<li>${badge(p.vehicle)}<span>till ${esc(p.to.name)}</span><span class="tn">${esc(hm(p.start))}–${esc(hm(p.end))}</span></li>`).join('')}</ul>` : '';
-  const full = `${sedan}<button class="link-btn" type="button" data-action="live-full">${L1.full ? 'Visa kortare' : 'Visa hela resan'}</button>`;
-  const keep = !!content.querySelector('.live');
-  show(`<div class="live">
-      <div class="head live-head"><h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · framme` : 'Framme'} ${esc(s.arrTime)}</h2>
+  // F-074: the same screen as the details: the top block turns live (animated the first
+  // time), the whole trip stays below with the part you are in marked.
+  const wasLive = !!content.querySelector('.live');
+  const morph = !wasLive && !!content.querySelector('.tripview');
+  show(`<div class="tripview live"><div class="trip-top${morph ? ' trip-top--in' : ''}">
+      <div class="head live-head">${liveBackButton}<h2 class="live-to">${state.destNamed ? `Till ${esc(cleanStopName(state.destLabel))} · framme` : 'Framme'} ${esc(s.arrTime)}</h2>
         <button class="btn btn--small" type="button" data-action="live-end">Avsluta</button></div>
       ${banner}
       <div class="live-now"><div><p class="live-title">${esc(s.action || s.title)}</p>
@@ -1824,13 +1855,15 @@ function renderLive({ auto = false } = {}) {
       ${big ? `<p class="live-big${big.clock ? ' live-big--clock' : ''}">${big.pre ? `<span>${esc(big.pre)}</span>` : ''}<b class="tn">${esc(big.n)}</b>${big.unit ? `<span>${esc(big.unit)}</span>` : ''}</p>` : ''}</div>
       ${alts}
       ${summary}
-      ${full}
+      </div>
+      <div class="trip-body">${itinerary(t, { current: Math.max(0, s.current) })}
       <div class="live-switches">
         <label class="sw"><span><span class="sw-t">${bellIcon}Säg till när jag ska gå av</span><span class="sw-s">Ljud, vibration och uppläst besked en hållplats innan</span></span><input type="checkbox" role="switch" name="alert-live"${L1.alert ? ' checked' : ''}></label>
         ${L1.alert && screenLockSupported() ? `<label class="sw"><span><span class="sw-t">Håll skärmen tänd</span><span class="sw-s">Behövs för att larmet ska komma</span></span><input type="checkbox" role="switch" name="screen-live"${L1.screen ? ' checked' : ''}></label>` : ''}
       </div>
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
-    </div>`, { keep });
+      ${ticketButton(t)}</div>
+    </div>`, { keep: wasLive || morph });
   announce(s.title);
   followCamera(t, s);
 }
@@ -1856,7 +1889,7 @@ followBtn.addEventListener('click', () => {
 });
 // The user's own gestures pause following: a drag, a pinch (two fingers) or the wheel.
 function pauseFollow() {
-  if (state.live?.follow) { state.live.follow = false; followBtn.hidden = false; }
+  if (state.live?.follow) { state.live.follow = false; followBtn.hidden = !content.querySelector('.live'); }
 }
 map.on('dragstart', pauseFollow);
 map.on('zoomstart', () => { if (!followMoving) pauseFollow(); });
@@ -1889,20 +1922,6 @@ function followCamera(t, s) {
 }
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// D: the whole trip from top to bottom, you as a dot on the part you are in.
-function fullTimeline(t, current) {
-  const fmt = (d) => d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
-  const items = t.parts.map((p, i) => {
-    const state2 = i < current ? 'done' : i === current ? 'now' : '';
-    const title = p.type === 'walk'
-      ? `Gå ${fmtDist(p.meters)} till ${i === t.parts.length - 1 ? 'målet' : p.to.name}`
-      : `${p.vehicle.label}${p.direction ? ` mot ${p.direction}` : ''}`;
-    const sub = p.type === 'ride' ? `${p.from.name} → ${p.to.name}` : '';
-    const chip = p.type === 'ride' ? `<span class="step-dot" style="background:${esc(p.vehicle.bg)};color:${esc(p.vehicle.text)}">${icon(p.vehicle.kind)}</span>` : `<span class="step-dot">${icon('walk')}</span>`;
-    return `<li class="vt-item ${state2}"><time>${fmt(p.start)}</time>${chip}<div><div class="step-title">${esc(title)}${i === current ? ' <span class="you" aria-label="Du är här"></span>' : ''}</div>${sub ? `<div class="step-detail">${esc(sub)}</div>` : ''}</div></li>`;
-  }).join('');
-  return `<ol class="vt-list">${items}<li class="vt-item"><time>${esc(t.arrTime)}</time><span class="step-dot">${icon('other')}</span><div class="step-title">Framme</div></li></ol>`;
-}
 
 // ---------- The transport map (F-019) ----------
 // Thunderforest Transport: lines and stops drawn from OpenStreetMap, light or dark. Its key
@@ -2354,8 +2373,7 @@ function saveStopChoice() {
 // ---------- Going back from a side view ----------
 // Settings, saved trips and forms open over what was shown; "back" restores it.
 function restore() {
-  if (state.live && state.trips && state.selected != null) return renderLive();
-  if (state.trips && state.selected != null) return renderDetail(state.selected);
+  if (state.trips && state.selected != null) return renderDetail(state.selected); // live when it is the running trip (F-074)
   if (state.trips) return renderList();
   if (state.results) return renderResults();
   content.hidden = true;
@@ -3278,6 +3296,7 @@ panel.addEventListener('click', (e) => {
     state.together = null; // an ordinary trip now (F-073)
     state.trips = [a.trip];
     state.selected = 0;
+    state.live.trip = a.trip;
     state.next = null;
     state.shown = 1;
     state.live.missedFor = null;
@@ -3323,6 +3342,10 @@ panel.addEventListener('click', (e) => {
   if (action === 'close') { state.results = null; clearPeek(); clearAll(); }
   else if (action === 'settings') renderSettings();
   else if (action === 'live') startLive();
+  else if (action === 'live-open') {
+    const k = state.trips?.indexOf(state.live?.trip);
+    if (k >= 0) { state.selected = k; drawTrip(state.trips[k]); renderLive(); }
+  }
   else if (action === 'live-end') { endLive(); renderDetail(state.selected); }
   else if (action === 'lines-retry') { transitError = false; renderLines(); loadTransit().then(() => { if (content.querySelector('.lines-view')) renderLines(); drawStops(); }); }
   else if (action === 'alert-test') {
@@ -3334,7 +3357,6 @@ panel.addEventListener('click', (e) => {
     alertTestResult = `Signal: ${sound ? 'ja' : 'nej'}. Vibration: ${vib ? 'webbläsaren tog emot den' : 'stöds inte här'}. Uppläsning: ${speech ? (voice ? `ja, med ${voice.name}` : 'ja, men ingen svensk röst hittades (installera svenska under telefonens text till tal)') : 'stöds inte här'}.`;
     renderSettings();
   }
-  else if (action === 'live-full') { state.live.full = !state.live.full; renderLive(); }
   else if (action === 'alts-retry') { state.live.altsFor = null; state.live.alts = null; renderLive(); }
   else if (action === 'last-search') {
     const last = getLastSearch();
@@ -3516,6 +3538,9 @@ function disarmBack() {
 function inAppBack() {
   if (hint.classList.contains('hint--typing')) { homeSearch.value = ''; closeSuggest(homeSearch); return; }
   if (content.hidden) return;
+  // Q52: from the list while a trip runs, back returns to the trip (not out of the search).
+  const liveOpen = content.querySelector('[data-action="live-open"]');
+  if (liveOpen) return liveOpen.click();
   const step = content.querySelector('[data-action="back"], [data-action="restore"], [data-action="tips-done"], [data-action="live-end"]')
     || content.querySelector('[data-action="close"]');
   if (step) step.click();
