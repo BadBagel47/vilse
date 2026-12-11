@@ -109,7 +109,7 @@ try {
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.times')), '1');
   // B-041: the settings opened tall (a form view); back on the start view the map is back.
   await page.locator('[data-action="restore"]').first().click();
-  await page.waitForFunction(() => document.querySelector('#map').getBoundingClientRect().height > 500, null, { timeout: 3000 });
+  await page.waitForFunction(() => !document.documentElement.classList.contains('sheet-moving') && document.querySelector('#panel').getBoundingClientRect().top > 500, null, { timeout: 3000 });
 
   // Tap the map somewhere away from the position.
   const box = await page.locator('#map').boundingBox();
@@ -182,17 +182,17 @@ try {
   assert.doesNotMatch(tripUrl37, /walk=short/);
   await page.locator('.trip').first().waitFor();
   // F-092 (Q65): longer changes: off until chosen, then 5 minutes extra, 10 when picked; kept.
-  assert.doesNotMatch(tripUrl37, /addChgTime/);
+  assert.doesNotMatch(tripUrl37, /minChangeTime/);
   await page.locator('[data-action="chg-extra"]').click();
   await page.locator('.trip').first().waitFor();
-  assert.match(tripUrl37, /addChgTime=5/);
+  assert.match(tripUrl37, /minChangeTime=5/);
   await page.locator('select[name="chg-min"]').selectOption('10');
   await page.locator('.trip').first().waitFor();
-  assert.match(tripUrl37, /addChgTime=10/);
+  assert.match(tripUrl37, /minChangeTime=10/);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('vilse.chgextra'))), { on: true, min: 10 });
   await page.locator('[data-action="chg-extra"]').click();
   await page.locator('.trip').first().waitFor();
-  assert.doesNotMatch(tripUrl37, /addChgTime/);
+  assert.doesNotMatch(tripUrl37, /minChangeTime/);
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('vilse.chgextra'))), { on: false, min: 10 }, 'the minutes kept for next time');
   page.off('request', watch37);
 
@@ -506,6 +506,9 @@ try {
     await page.mouse.move(hb.x + hb.width / 2, hb.y - 160, { steps: 6 });
     const mid2 = await at();
     assert.equal(mid1.map, mid2.map, 'the map is not resized while dragging');
+    // Down below where it started: the map (not the page's grey) shows above the panel.
+    await page.mouse.move(hb.x + hb.width / 2, hb.y + 60, { steps: 6 });
+    assert.ok(await page.evaluate(() => document.querySelector('#map').getBoundingClientRect().bottom >= document.querySelector('#panel').getBoundingClientRect().top), 'map under the panel when dragged down');
     assert.equal(mid1.h, mid2.h, 'the panel is not laid out again while dragging');
     assert.ok(mid2.top < mid1.top - 60, `it follows the finger (${mid1.top} → ${mid2.top})`);
     await page.mouse.move(hb.x + hb.width / 2, 20, { steps: 6 });

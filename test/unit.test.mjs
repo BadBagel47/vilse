@@ -804,6 +804,8 @@ test('shared trips and riding together (F-072, F-073)', () => {
   assert.equal(sameRide(later, 'Buss 11', ref), true, 'boarding later on the same bus');
   assert.equal(sameRide({ ...later, Origin: { ...later.Origin, time: '17:11:00' } }, 'Buss 11', ref), false, 'the next bus on the line');
   assert.equal(sameRide(later, 'Buss 12', ref), false, 'another line');
+  assert.equal(sameRide({ ...later, direction: 'Gottsunda' }, 'Buss 11', ref, 'Gottsunda'), true);
+  assert.equal(sameRide({ ...later, direction: 'Fyrislund (Uppsala kn)' }, 'Buss 11', ref, 'Gottsunda'), false, 'the same line the other way');
   const hit = withSameRide([trips[1], { legs: [walk('16:50', '16:55', 400), later, walk('17:10', '17:15', 300)] }], 'Buss 11', ref);
   assert.equal(hit.before.length, 1);
   assert.equal(hit.ride, later);

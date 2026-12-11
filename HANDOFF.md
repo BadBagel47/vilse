@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-11 (F-091, F-092, F-093, B-044, B-045, B-046 published):** reviewed by a second model (Fable; findings fixed). F-092 uses ResRobot's `minChangeTime` (the v2.1 spec has no extra-minutes setting: https://raw.githubusercontent.com/trafiklab/openApi-docs/master/resrobot-v21.yaml), so the choice reads "minst N min". Not tried on a phone: the sliding panel, riding together with your own stops.
 0. **2026-12-11 (B-041, B-042, B-043 published):** forms open tall enough for their buttons, shorter position notices, room around a dragged saved trip. Not tried on a phone. geo-kit F-026 (the bar too wide when its text wraps) still applies to geo-kit's other bars.
 0. **2026-12-11 (F-089, B-040, F-090 published):** reviewed by a second model (Fable; fixed: follow mode on a hidden map, the live view at half from its card). Not tried on a phone: the full-screen live view, dragging down for the map, the change times in the row.
 0. **2026-12-11 ("Kör alla" published):** B-034–B-039, F-081–F-084, F-086, F-087, F-088 reviewed by a second model (Fable; findings fixed, see the Done list). Not tried on a phone: the live view's bar and stop list while riding, dragging saved trips by touch (and the scrolling along with many trips), the share menu on Android. The browser test opens boards with an injected stop button now that the trip has none (F-086). One browser test run failed once and passed on the next three runs (not reproduced).

@@ -176,19 +176,21 @@ export function rideStops(leg) {
   add(leg?.Destination?.name, toDate(leg?.Destination?.date, leg?.Destination?.time));
   return out;
 }
-export function sameRide(leg, label, ref) {
+export function sameRide(leg, label, ref, dir = '') {
   if (!isRide(leg) || vehicle(leg).label !== label) return false;
+  // The same line the other way can meet it at a hub at the same minute: not the same bus.
+  if (dir && leg.direction && cleanStop(leg.direction) !== dir) return false;
   return rideStops(leg).some((a) => ref.some((b) => a.n === b.n && Math.abs(a.ms - b.ms) <= 60000));
 }
 /**
  * F-091: the first trip in a search that rides the given vehicle (its label and stops with
  * times) → { trip, before: the legs up to it, ride, after: the legs after it }, or null.
  */
-export function withSameRide(trips, label, ref, { from = 0 } = {}) {
+export function withSameRide(trips, label, ref, { from = 0, dir = '' } = {}) {
   for (const t of trips || []) {
     const legs = legsOf(t);
     if (from && (legDep(legs[0]) || 0) < from - 60000) continue;
-    const k = legs.findIndex((l) => sameRide(l, label, ref));
+    const k = legs.findIndex((l) => sameRide(l, label, ref, dir));
     if (k >= 0) return { trip: t, before: legs.slice(0, k), ride: legs[k], after: legs.slice(k + 1) };
   }
   return null;

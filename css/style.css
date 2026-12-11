@@ -890,6 +890,8 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 /* B-046: the panel reaches over the map by its corners' rounding, so the map shows in the
    rounded corners (not the page's grey) */
 #panel { margin-top: calc(-1 * var(--r-xl)); }
+.sheet-full #panel { margin-top: 0; } /* square corners: nothing to show through (and the keyboard can shrink the page) */
+.leaflet-bottom { bottom: var(--r-xl); } /* the map's credits above the panel's corners */
 /* B-044: the map buttons step aside while the panel slides, and come back where it stops */
 .fab, .zoom-btns { transition: opacity .12s; }
 .sheet-moving .fab, .sheet-moving .zoom-btns, .sheet-moving .map-menu { opacity: 0; pointer-events: none; }

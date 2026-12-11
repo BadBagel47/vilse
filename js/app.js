@@ -104,22 +104,30 @@ function sheetHeights() {
 // difference (a negative top margin, so the map keeps its size), and slid down to show the
 // height wanted; the real height is set once, at the end.
 const SLIDE_MS = 220;
-const visual = () => (sheet.tall ? sheet.vis : panel.offsetHeight);
-function layTall(tall, from) {
+const visual = () => {
+  if (!sheet.tall) return panel.offsetHeight;
+  const t = getComputedStyle(panel).transform; // mid-slide: where it is now, not where it goes
+  return t && t !== 'none' ? sheet.tall - new DOMMatrixReadOnly(t).m42 : sheet.vis;
+};
+// `low`: the lowest height it will show; the map is sized down to there once, at the start,
+// so the map (not the page's grey) shows wherever the panel goes.
+function layTall(tall, from, low = from) {
   panel.style.marginTop = '';
   const base = parseFloat(getComputedStyle(panel).marginTop) || 0; // B-046: the corners' overlap
   sheet.tall = tall;
   sheet.vis = from;
   document.documentElement.classList.add('sheet-moving');
   panel.style.height = `${tall}px`;
-  panel.style.marginTop = `${base - (tall - from)}px`;
+  panel.style.marginTop = `${base - (tall - low)}px`;
   panel.style.transform = `translateY(${tall - from}px)`;
+  if (low < from) map.invalidateSize({ pan: false });
 }
 function showHeight(h) {
+  if (!sheet.tall) return; // settled meanwhile (a new view): the next slide starts from there
   sheet.vis = h;
   panel.style.transform = `translateY(${sheet.tall - h}px)`;
 }
-function settle(h) {
+function settle(h, final = true) {
   clearTimeout(sheet.slideTimer);
   const was = sheet.tall;
   sheet.tall = 0;
@@ -129,22 +137,27 @@ function settle(h) {
   panel.style.height = h == null ? '' : `${h}px`;
   document.documentElement.classList.remove('sheet-moving');
   if (was) panelResized();
+  if (final && sheet.refollow) { sheet.refollow = false; refollow(); } // F-090: the map shows again
 }
 function slideTo(h) {
+  if (sheet.tall && sheet.slideTimer && Math.abs(sheet.vis - h) < 2) return; // already going there
   clearTimeout(sheet.slideTimer);
+  sheet.slideTimer = 0;
   const from = visual();
   if (h == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches || !panel.offsetHeight || Math.abs(from - h) < 2) { settle(h); return; }
-  if (!sheet.tall || sheet.tall < Math.max(from, h)) { settle(from); layTall(Math.max(from, h), from); }
+  settle(from, false);
+  layTall(Math.max(from, h), from, Math.min(from, h));
   void panel.offsetHeight; // the start position is drawn before the slide begins
   panel.classList.add('sheet--slide');
   showHeight(h);
-  sheet.slideTimer = setTimeout(() => settle(h), SLIDE_MS + 30);
+  // The view may have changed size meanwhile: settle at its height for the mode then.
+  sheet.slideTimer = setTimeout(() => { sheet.slideTimer = 0; settle(sheet.mode ? sheetHeights()[sheet.mode] : h); }, SLIDE_MS + 30);
 }
 function setSheet(mode, { animate = true, say = false } = {}) {
   const wasFull = sheet.mode === 'full';
   sheet.mode = mode;
   // F-090: the map was hidden under the panel: once it shows again, follow mode places it.
-  if (wasFull && mode !== 'full' && state.live && content.querySelector('.live')) setTimeout(refollow, animate && !reduceMotion() ? 260 : 0);
+  if (wasFull && mode !== 'full' && state.live && content.querySelector('.live')) sheet.refollow = true; // placed when it settles
   document.documentElement.classList.toggle('sheet-full', mode === 'full');
   if (mode === 'full' && typeof closeMapMenu === 'function' && !$('#map-menu').hidden) closeMapMenu();
   if (say && mode) announce(`Panelen: ${SHEET_LABEL[mode]} höjd`, { force: true });
@@ -182,9 +195,9 @@ sheetHandle.addEventListener('pointermove', (e) => {
     // B-044: laid out once at the top height, then only slid while the finger moves.
     d.moved = true;
     d.full = sheetHeights().full;
-    settle(d.h);
+    settle(d.h, false);
     panel.classList.add('sheet--set');
-    layTall(Math.max(d.full, d.h), d.h);
+    layTall(Math.max(d.full, d.h), d.h, 64);
   }
   const now = performance.now();
   d.v = (e.clientY - d.lastY) / Math.max(1, now - d.lastT); // px per ms, down is positive
@@ -611,7 +624,7 @@ function tripUrl(context, from = state.from) {
     if (state.when.mode !== 'arr' && !context) url.searchParams.set('numB', '1'); // one earlier trip too (F-036)
   }
   if (state.maxChange != null) url.searchParams.set('maxChange', String(state.maxChange));
-  if (chgExtra.on) url.searchParams.set('addChgTime', String(chgExtra.min)); // F-092
+  if (chgExtra.on) url.searchParams.set('minChangeTime', String(chgExtra.min)); // F-092: at least this long
   if (shortWalk && !state.walkAll) url.searchParams.set('walk', 'short');
   if (context) url.searchParams.set('context', context);
   return url;
@@ -1251,7 +1264,7 @@ function matchIndex(list) {
 // recommended trip: the fewest changes among those at most 5 minutes slower than the fastest.
 const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 byte']];
 // F-093 (Q66): the list's choices under one "Val" chip, with the number changed from the start.
-// F-092 (Q65): extra minutes at each change, off until chosen (5 the first time), remembered.
+// F-092 (Q65): at least this many minutes at each change, off until chosen (5 the first time), remembered.
 let chgExtra = getChgExtra();
 const optsChanged = () => [state.maxChange != null, chgExtra.on, shortWalk && !state.walkAll, walkTimes, listDetails].filter(Boolean).length;
 const tuneIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
@@ -1382,7 +1395,7 @@ function renderList() {
       <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
         ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
       </select>${downIcon}</label>
-      <span class="opts-pair"><button class="cp" type="button" data-action="chg-extra" aria-pressed="${chgExtra.on}">${clockIcon}Längre byten</button>${chgExtra.on ? `<label class="cp cp--sel">+<select name="chg-min" aria-label="Extra minuter vid varje byte">${[3, 5, 10].map((m) => `<option value="${m}"${chgExtra.min === m ? ' selected' : ''}>${m} min</option>`).join('')}</select>${downIcon}</label>` : ''}</span>
+      <span class="opts-pair"><button class="cp" type="button" data-action="chg-extra" aria-pressed="${chgExtra.on}">${clockIcon}Längre byten</button>${chgExtra.on ? `<label class="cp cp--sel"><select name="chg-min" aria-label="Minsta tid vid varje byte">${[3, 5, 10].map((m) => `<option value="${m}"${chgExtra.min === m ? ' selected' : ''}>minst ${m} min</option>`).join('')}</select>${downIcon}</label>` : ''}</span>
       <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
       <button class="cp" type="button" data-action="list-details" aria-pressed="${listDetails}">${listIcon}Visa detaljer</button>
@@ -1629,7 +1642,7 @@ function fitToTrip(trip) {
   // F-057: in quarter steps and with small margins, so the route fills the map; pinch and
   // one-finger zoom still end on whole steps.
   map.options.zoomSnap = 0.25;
-  map.fitBounds(L.latLngBounds(pts), { padding: [28, 28], maxZoom: 17 });
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 28], paddingBottomRight: [28, 52], maxZoom: 17 }); // B-046: 24 px under the panel's corners
   map.options.zoomSnap = 1;
   lastFit = { trip, at: Date.now() };
 }
@@ -3488,9 +3501,13 @@ async function togetherSearch(id, from) {
       let shared = m.legs;
       const label = (l) => legVehicle(l).label;
       const placeOf = (o) => ({ lat: Number(o?.lat), lon: Number(o?.lon) });
-      if (!nearPlace(at, stop) && legArr(shared[0])) {
-        const hit = withSameRide(await fetchLeg(at, placeOf(shared[0].Destination), legArr(shared[0]).getTime(), { arrive: true }),
-          label(shared[0]), rideStops(shared[0]), { from: ready });
+      const known = (p) => Number.isFinite(p.lat) && Number.isFinite(p.lon);
+      // These searches only improve the trip: when one fails, the sender's stops are used.
+      const tryLeg = (...a) => fetchLeg(...a).catch(() => null);
+      const dirOf = (l) => cleanStopName(l.direction || '');
+      if (!nearPlace(at, stop) && legArr(shared[0]) && known(placeOf(shared[0].Destination))) {
+        const hit = withSameRide(await tryLeg(at, placeOf(shared[0].Destination), legArr(shared[0]).getTime(), { arrive: true }),
+          label(shared[0]), rideStops(shared[0]), { from: ready, dir: dirOf(shared[0]) });
         if (id !== state.request) return;
         if (hit) {
           toStop = trimWalks({ legs: hit.before }, { end: true });
@@ -3500,16 +3517,16 @@ async function togetherSearch(id, from) {
       // Getting off (the last shared bus): in a search from where you board it to your own
       // destination, leaving with it, the same vehicle shows the stop that suits you; the rest
       // of that trip takes you on. Q64: when it is no real help, ride it to the sender's stop.
-      if (lastBlock && !nearPlace(end, state.dest)) {
-        const last = shared.at(-1);
-        const hit = withSameRide(await fetchLeg(placeOf(last.Origin), state.dest, legDep(last).getTime() - 60000),
-          label(last), rideStops(last));
+      const last = shared.at(-1);
+      if (lastBlock && !nearPlace(end, state.dest) && legDep(last) && known(placeOf(last.Origin))) {
+        const found = await tryLeg(placeOf(last.Origin), state.dest, legDep(last).getTime() - 60000);
+        const hit = withSameRide(found, label(last), rideStops(last), { dir: dirOf(last) });
         if (id !== state.request) return;
         const direct = hit && !hit.before.some((l) => l.type !== 'WALK' && l.type !== 'TRSF') && Math.abs(legDep(hit.ride) - legDep(last)) <= 60000;
         if (direct) {
           shared = [...shared.slice(0, -1), hit.ride];
           onward = trimWalks({ legs: hit.after }, {});
-        } else {
+        } else if (found?.length) { // Q64: the search found other ways, not with this bus
           notes.push(`Att åka med ${label(last)} till ${cleanStopName(last.Destination?.name)} är en omväg för dig. Avmarkera bussen i den delade resan för att planera fritt.`);
         }
       }
