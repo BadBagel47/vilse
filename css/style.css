@@ -502,8 +502,6 @@ select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .live-big b { display: block; font-size: 2rem; font-weight: 800; line-height: 1; }
 .live-big span { font-size: .875rem; font-weight: 600; }
 .theme-dark .live-big { background: #1f3533; color: #5eead4; }
-.prog--dots { position: relative; overflow: visible; margin: 18px 0 6px; }
-.prog--dots em { position: absolute; top: -3px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--surface); border: 3px solid var(--muted); }
 .prog-meta { display: flex; justify-content: space-between; margin: 0; color: var(--muted); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .live-h { margin: 16px 0 4px; font-size: .9375rem; color: var(--muted); }
 .live-next { list-style: none; margin: 0; padding: 0; }
@@ -811,7 +809,7 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .prog--track .prog-you { position: absolute; top: 5px; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: #2563eb; border: 3px solid var(--surface); box-shadow: 0 0 0 2px #2563eb; }
 
 /* F-088: the stop list of the ride you are on: passed stops grey, "Du är här", the next stop marked */
-.pass-list .pass-gone, .pass-list .pass-gone .tn { color: var(--muted); opacity: .75; }
+.pass-list .pass-gone, .pass-list .pass-gone .tn { color: var(--muted); }
 .pass-list .pass-next { font-weight: 800; }
 .pass-tag { color: var(--accent-ink); font-weight: 700; }
 .pass-list .pass-here > span:last-child { display: flex; align-items: center; gap: 8px; color: #2563eb; font-weight: 700; font-size: .875rem; }
@@ -822,7 +820,7 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 /* B-038: the change box with the same room above and below; the switch row's text centred
    between its lines (the ticket's line follows right after the switches) */
 .it-row--chg .it-s { margin-top: 10px; }
-.it-row--chg .it-c { padding-bottom: 4px; }
+.it-row--chg:not(.it-row--now) .it-c { padding-bottom: 4px; }
 .live-switches + .ticket { margin-top: 0; }
 
 /* B-034: room above "Visa tidigare" under the list's top block */

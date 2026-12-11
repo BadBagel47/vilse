@@ -822,7 +822,7 @@ function show(html, { keep = false } = {}) {
   const top = sheetBody.scrollTop;
   const a = document.activeElement;
   const focusKey = keep && a && content.contains(a)
-    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-board-dir', 'data-board-dirs-all', 'data-line-name', 'data-lines-all', 'data-line-group', 'data-show-trip', 'data-trip', 'data-board-id', 'data-near'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
+    ? (['data-action', 'data-changes', 'data-alt', 'data-board-line', 'data-board-all', 'data-board-dir', 'data-board-dirs-all', 'data-line-name', 'data-lines-all', 'data-line-group', 'data-show-trip', 'data-trip', 'data-board-id', 'data-near', 'data-drag', 'data-pass-sum'].map((k) => a.hasAttribute(k) && `[${k}="${CSS.escape(a.getAttribute(k))}"]`).find(Boolean)
       || (a.name ? `[name="${CSS.escape(a.name)}"]${a.type === 'radio' ? `[value="${CSS.escape(a.value)}"]` : ''}` : null))
     : null;
   hint.hidden = true;
@@ -1346,10 +1346,11 @@ function passing(p, mins, k = -1, live = null) {
   // mid[j] is stop j + 1 of the ride: passed when j + 1 <= passed, next when j + 1 === passed + 1.
   const items = mid.map((st, j) => {
     const cls = on ? (j + 1 <= live.passed ? 'pass-gone' : j + 1 === live.passed + 1 ? 'pass-next' : '') : '';
-    const li = `<li${cls ? ` class="${cls}"` : ''}><span class="tn">${esc(st.time)}</span><span>${esc(st.name)}${cls === 'pass-next' ? '<span class="pass-tag"> · nästa</span>' : ''}</span></li>`;
+    const tag = cls === 'pass-next' ? '<span class="pass-tag"> · nästa</span>' : cls === 'pass-gone' ? '<span class="sr-only">, passerad</span>' : '';
+    const li = `<li${cls ? ` class="${cls}"` : ''}><span class="tn">${esc(st.time)}</span><span>${esc(st.name)}${tag}</span></li>`;
     return (on && j + 1 === live.passed + 1 ? here : '') + li;
   }).join('') + (on && live.passed + 1 > mid.length ? here : '');
-  return `<details class="pass" data-pass="${k}"${open ? ' open' : ''}><summary>${esc(label)}</summary><ol class="pass-list">${items}</ol></details>`;
+  return `<details class="pass" data-pass="${k}"${open ? ' open' : ''}><summary data-pass-sum="${k}">${esc(label)}</summary><ol class="pass-list">${items}</ol></details>`;
 }
 
 // F-055: the trip as one line from top to bottom: a time per place, the line in the
@@ -1928,7 +1929,8 @@ function renderLive({ auto = false } = {}) {
   const morph = !wasLive && !!content.querySelector('.tripview');
   // F-088: the stop list of the ride you are on opens by itself once; after that it stays
   // as you leave it (open or closed) through the redraws.
-  const open = new Set([...content.querySelectorAll('.tripview details.pass[open]')].map((d) => Number(d.dataset.pass)));
+  // Kept on the trip (not read from the page), so it survives leaving the live view too.
+  const open = L1.passOpen || (L1.passOpen = new Set());
   const ride = s.phase === 'ride' && Number.isFinite(s.passed) ? s.current : -1;
   if (ride >= 0 && L1.passAuto !== ride) { L1.passAuto = ride; open.add(ride); }
   show(`<div class="tripview live"><div class="trip-top${morph ? ' trip-top--in' : ''}">
@@ -2981,24 +2983,37 @@ function setOrder(ids) {
   renderHome();
   return true;
 }
-// Dragging by the handle: the trip moves past a neighbour once the finger passes its middle.
+// Dragging by the handle: the trip moves past a neighbour once the finger passes its middle;
+// near the panel's top or bottom edge the list scrolls along.
 panel.addEventListener('pointerdown', (e) => {
   const h = e.target.closest('[data-drag]');
   if (!h || (e.pointerType === 'mouse' && e.button !== 0)) return;
   e.preventDefault();
   const li = h.closest('li');
   const ul = li.parentElement;
-  try { h.setPointerCapture(e.pointerId); } catch { /* ok */ }
+  const id = e.pointerId;
+  try { h.setPointerCapture(id); } catch { /* ok */ }
   li.classList.add('saved-item--drag');
-  const move = (ev) => {
-    const y = ev.clientY;
+  let y = e.clientY;
+  const place = () => {
     const prev = li.previousElementSibling;
     const next = li.nextElementSibling;
     // The neighbour moves, not the dragged row: taking that out of the page would end the drag.
     if (prev && y < prev.getBoundingClientRect().top + prev.offsetHeight / 2) ul.insertBefore(prev, li.nextSibling);
     else if (next && y > next.getBoundingClientRect().top + next.offsetHeight / 2) ul.insertBefore(next, li);
   };
-  const end = () => {
+  const scroller = setInterval(() => {
+    const r = sheetBody.getBoundingClientRect();
+    const step = y < r.top + 48 ? -8 : y > r.bottom - 48 ? 8 : 0;
+    if (!step) return;
+    const before = sheetBody.scrollTop;
+    sheetBody.scrollTop += step;
+    if (sheetBody.scrollTop !== before) place();
+  }, 16);
+  const move = (ev) => { if (ev.pointerId !== id) return; y = ev.clientY; place(); };
+  const end = (ev) => {
+    if (ev.pointerId !== id) return;
+    clearInterval(scroller);
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', end);
     removeEventListener('pointercancel', end);
@@ -3009,6 +3024,7 @@ panel.addEventListener('pointerdown', (e) => {
       const k = ids.indexOf(h.dataset.drag);
       announce(`${trips[k].name} flyttad till plats ${k + 1} av ${trips.length}`, { force: true });
     }
+    content.querySelector(`[data-drag="${CSS.escape(h.dataset.drag)}"]`)?.focus({ preventScroll: true });
   };
   addEventListener('pointermove', move);
   addEventListener('pointerup', end);
@@ -3196,6 +3212,8 @@ async function doShare(form) {
   if (navigator.share) {
     try { await navigator.share({ url }); out.hidden = true; return; } catch { /* closed or refused: the link to copy below */ }
     out.hidden = false;
+    form.querySelector('[data-action="share-copy"]').focus();
+    announce('Inte delad. Länken finns här att kopiera.', { force: true });
     return;
   }
   out.hidden = false;
@@ -3491,6 +3509,14 @@ panel.addEventListener('submit', (e) => {
   }
 });
 
+// F-088: the live view's stop lists remember being opened or closed (toggle does not bubble).
+panel.addEventListener('toggle', (e) => {
+  const d = e.target;
+  if (!d.matches?.('details.pass') || !d.closest('.live') || !state.live) return;
+  const open = state.live.passOpen || (state.live.passOpen = new Set());
+  if (d.open) open.add(Number(d.dataset.pass)); else open.delete(Number(d.dataset.pass));
+}, true);
+
 // B-037: whether the last input was a tap or the keyboard, for focus rings that browsers
 // show after a tap anyway (a select).
 addEventListener('pointerdown', () => { document.documentElement.dataset.input = 'pointer'; }, true);
@@ -3571,6 +3597,8 @@ panel.addEventListener('click', (e) => {
     state.live.missedFor = null;
     state.live.altsFor = null;
     state.live.alts = null;
+    state.live.passAuto = null; // F-088: a new trip, its own stop lists
+    state.live.passOpen = null;
     drawTrip(a.trip);
     return renderLive();
   }
@@ -3648,6 +3676,7 @@ panel.addEventListener('click', (e) => {
     const last = getLastSearch();
     if (!last) return;
     state.together = null; // the last ordinary search, not a joint trip (F-073)
+    state.savedName = ''; // not from a saved trip (F-083)
     try {
       state.dest = last.dest;
       state.destLabel = last.label;
@@ -3842,7 +3871,7 @@ function inAppBack() {
   // Q52: from the list while a trip runs, back returns to the trip (not out of the search).
   const liveOpen = content.querySelector('[data-action="live-open"]');
   if (liveOpen) return liveOpen.click();
-  const step = content.querySelector('[data-action="back"], [data-action="restore"], [data-action="tips-done"], [data-action="live-end"]')
+  const step = content.querySelector('[data-action="back"], [data-action="restore"], [data-action="tips-done"], [data-action="live-end"], [data-action="reorder-done"]')
     || content.querySelector('[data-action="close"]');
   if (step) step.click();
   else clearAll();

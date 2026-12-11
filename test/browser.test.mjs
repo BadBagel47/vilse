@@ -496,6 +496,14 @@ try {
   await pa.locator('.live details.pass[open] summary').click();
   await pa.clock.runFor(16000);
   assert.equal(await pa.locator('.live details.pass[open]').count(), 0, 'stays closed');
+  // Opened again, it stays open after leaving the live view and coming back (review finding).
+  await pa.locator('.live details.pass summary').first().click();
+  await pa.locator('.live [data-action="back"]').click();
+  await pa.locator('.live-bar').waitFor();
+  await pa.locator('.live-bar').click();
+  await pa.locator('.live-title').waitFor();
+  assert.equal(await pa.locator('.live details.pass[open]').count(), 1, 'still open after coming back');
+  assert.ok(await pa.locator('.pass-gone .sr-only').count() >= 1, 'passed stops said to screen readers');
   await pa.screenshot({ path: new URL('./out/15-alert.png', import.meta.url).pathname });
 
   // F-041: double tap and drag down zooms in, without setting a destination.
@@ -628,6 +636,7 @@ try {
   await prc.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 8 });
   await prc.mouse.up();
   assert.deepEqual(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.trips')).trips.map((t) => t.id)), ['c', 'a', 'b'], 'dragged to the top');
+  assert.equal(await prc.evaluate(() => document.activeElement.dataset.drag), 'c', 'focus on the dragged handle');
   await prc.locator('[data-drag="c"]').focus();
   await prc.keyboard.press('ArrowDown');
   assert.deepEqual(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.trips')).trips.map((t) => t.id)), ['a', 'c', 'b'], 'moved by key');
