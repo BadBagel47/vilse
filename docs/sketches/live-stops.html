@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skiss: resevyn under färd</title>
+<meta name="claude:search" content="En mobilskiss av en reseapps vy under en pågående bussresa. Den visar en uppdelad förloppslinje med gång, bussar och väntan, var man är just nu, och hållplatslistan där passerade hållplatser är gråa och nästa hållplats är markerad.">
+<style>
+:root{--accent:#0f766e;--ink:#1b1f24;--muted:#5b636e;--line:#e3e6ea;--green:#3f9a35;--yellow:#f5b700}
+*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:#e9ecef}
+.phone{width:100%;max-width:412px;margin:0 auto;background:#fff;min-height:100vh}
+.map{height:150px;background:linear-gradient(135deg,#dfe9d8,#eef1e6);position:relative;overflow:hidden}
+.map .route{position:absolute;left:60px;top:-10px;width:8px;height:190px;background:var(--green);transform:rotate(28deg);border-radius:4px;box-shadow:0 0 0 2px #fff}
+.map .me{position:absolute;left:118px;top:70px;width:18px;height:18px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 6px rgba(37,99,235,.2)}
+.map .note{position:absolute;right:10px;bottom:8px;font-size:12px;color:var(--muted)}
+.sheet{border-radius:20px 20px 0 0;margin-top:-16px;background:#fff;position:relative;padding:0 16px 24px}
+.grip{width:44px;height:5px;border-radius:9px;background:#c9ced6;margin:8px auto 10px}
+.head{display:flex;align-items:center;gap:10px}.head .back{font-size:22px;width:36px;text-align:center}.head h2{flex:1;margin:0;font-size:18px;color:var(--muted);font-weight:700}
+.btn{border:1px solid #cfd5dc;border-radius:999px;padding:8px 16px;color:var(--accent);font-weight:700;background:#fff}
+.now{display:flex;gap:12px;align-items:flex-start;margin:12px 0 6px}.now .t{flex:1}.now .title{font-size:26px;font-weight:800;line-height:1.15;margin:0}.now .sub{color:var(--muted);margin:4px 0 0}
+.big{background:#e6f4f2;border-radius:14px;padding:8px 14px;text-align:center;color:var(--accent)}.big b{display:block;font-size:34px;line-height:1}.big span{font-size:13px;font-weight:600}
+.bar{position:relative;display:flex;height:10px;gap:2px;margin:14px 0 4px}
+.seg{border-radius:5px}.walk{background:repeating-linear-gradient(90deg,#8a939e 0 4px,transparent 4px 7px);height:4px;margin-top:3px}
+.wait{background:repeating-linear-gradient(45deg,#d7dbe0 0 3px,#fff 3px 6px)}
+.green{background:var(--green)}.yellow{background:var(--yellow)}
+.done{position:absolute;inset:0 auto 0 0;width:31%;background:rgba(255,255,255,.55);border-radius:5px}
+.you{position:absolute;top:50%;left:31%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px #2563eb}
+.meta{display:flex;justify-content:space-between;color:var(--muted);font-size:14px;margin-bottom:14px}
+.it{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:52px 20px 1fr;column-gap:10px;position:relative}
+.time{font-weight:700;padding-top:6px;font-variant-numeric:tabular-nums}
+.rail{position:relative}.rail::before{content:"";position:absolute;left:8px;top:17px;bottom:-17px;width:4px;border-radius:2px;background:var(--c,transparent)}
+.dot{position:absolute;left:2px;top:9px;width:16px;height:16px;border-radius:50%;background:#fff;border:4px solid var(--dc,#8a939e);z-index:1}
+.c{padding:6px 0 14px}.name{font-weight:700}.s{color:var(--muted);font-size:15px;margin-top:2px}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:1px 8px;font-weight:800;color:#fff;font-size:15px}
+.pass{margin:6px 0 0;padding:0;list-style:none;border-left:0}
+.pass li{display:grid;grid-template-columns:44px 1fr;gap:8px;padding:3px 0;font-size:15px}
+.pass li.gone{color:#9aa3ad}.pass li.gone span:last-child{text-decoration:none}
+.pass li.next{font-weight:800;color:var(--ink)}
+.pass li.next span:last-child::after{content:" · nästa";font-weight:700;color:var(--accent)}
+.here{display:flex;align-items:center;gap:8px;padding:4px 0;color:#2563eb;font-weight:700;font-size:14px}
+.here i{width:12px;height:12px;border-radius:50%;background:#2563eb;box-shadow:0 0 0 2px #fff,0 0 0 4px #2563eb}
+.chg{display:inline-block;background:#f1f3f4;border-radius:10px;padding:8px 12px;margin:8px 0;font-weight:700;font-size:15px}.chg span{display:block;font-weight:500;color:var(--muted)}
+.label{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;background:#1b1f24;color:#fff;padding:6px 12px;border-radius:999px;font-size:13px}
+</style></head><body><div class="phone">
+<div class="map"><div class="route"></div><div class="me"></div><div class="note">Kartan som i dag</div></div>
+<div class="sheet"><div class="grip"></div>
+<div class="head"><span class="back">‹</span><h2>Framme 10:55</h2><span class="btn">Avsluta</span></div>
+<div class="now"><div class="t"><p class="title">Kliv av vid Rosendalsvägen</p><p class="sub">Buss 1 mot Gränbystaden · byte till 107, 3 min</p></div><div class="big"><b>3</b><span>hållplatser</span></div></div>
+<div class="bar"><span class="seg walk" style="flex:6"></span><span class="seg green" style="flex:14"></span><span class="seg wait" style="flex:3"></span><span class="seg yellow" style="flex:16"></span><span class="seg walk" style="flex:15"></span><span class="done"></span><span class="you"></span></div>
+<div class="meta"><span>Nu 10:13</span><span>42 min kvar</span></div>
+<ol class="it">
+<li class="row" style="opacity:.55"><span class="time">10:01</span><span class="rail" style="--c:repeating-linear-gradient(#8a939e 0 3px,transparent 3px 8px)"><span class="dot"></span></span><div class="c"><div class="name">Din position</div><div class="s">Gå 390 m, ca 6 min</div></div></li>
+<li class="row"><span class="time">10:07</span><span class="rail" style="--c:var(--green)"><span class="dot" style="--dc:var(--green)"></span></span><div class="c"><div class="name">Uppsala Ekonomikum, läge A</div><div class="s"><span class="badge" style="background:var(--green)">🚌 1</span> mot Uppsala Gränbystaden</div>
+<ol class="pass">
+<li class="gone"><span>10:09</span><span>Kyrkogårdsgatan</span></li>
+<li class="gone"><span>10:10</span><span>Studentvägen</span></li>
+<li class="gone"><span>10:12</span><span>Botaniska trädgården</span></li>
+<div class="here"><i></i>Du är här</div>
+<li class="next"><span>10:15</span><span>Stora torget</span></li>
+<li><span>10:17</span><span>Uppsala Centralstation</span></li>
+</ol></div></li>
+<li class="row"><span class="time">10:21</span><span class="rail"><span class="dot" style="--dc:var(--green)"></span></span><div class="c"><div class="name">Rosendalsvägen</div><div class="chg">Byt från läge A till läge B<span>3 min att byta</span></div></div></li>
+<li class="row"><span class="time">10:24</span><span class="rail" style="--c:var(--yellow)"><span class="dot" style="--dc:var(--yellow)"></span></span><div class="c"><div class="name">Rosendalsvägen, läge B</div><div class="s"><span class="badge" style="background:var(--yellow);color:#1b1f24">🚌 107</span> mot Vreta västra Uppsala</div><div class="s" style="color:var(--accent);font-weight:700;margin-top:6px">16 min, 11 hållplatser ⌄</div></div></li>
+<li class="row"><span class="time">10:40</span><span class="rail" style="--c:repeating-linear-gradient(#8a939e 0 3px,transparent 3px 8px)"><span class="dot" style="--dc:var(--yellow)"></span></span><div class="c"><div class="name">Vreta västra Uppsala</div><div class="s">Gå 910 m, ca 15 min</div></div></li>
+<li class="row"><span class="time">10:55</span><span class="rail"><span class="dot" style="--dc:var(--accent)"></span></span><div class="c"><div class="name">Framme</div></div></li>
+</ol></div></div>
+<div class="label">Skiss – inte appen</div>
+</body></html>
