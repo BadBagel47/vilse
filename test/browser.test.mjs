@@ -279,6 +279,14 @@ try {
   await page.locator('.live [data-action="back"]').click();
   await page.locator('.live-bar').waitFor();
   assert.match(await page.locator('.live-bar').innerText(), /Resa pågår[\s\S]*Gå till Stora torget/);
+  // F-090: the list starts at half again (the map shows); the running trip's card opens the
+  // live view over the whole screen too (review finding).
+  await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top > 200, null, { timeout: 3000 });
+  await page.locator('.trip').first().click();
+  await page.locator('.live-title').waitFor();
+  await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top < 2, null, { timeout: 3000 });
+  await page.locator('.live [data-action="back"]').click();
+  await page.locator('.live-bar').waitFor();
   // The phone's back button from the list returns to the running trip.
   await page.goBack();
   await page.locator('.live-title').waitFor();

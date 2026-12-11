@@ -91,7 +91,10 @@ function sheetHeights() {
   return { peek, half, full };
 }
 function setSheet(mode, { animate = true, say = false } = {}) {
+  const wasFull = sheet.mode === 'full';
   sheet.mode = mode;
+  // F-090: the map was hidden under the panel: once it shows again, follow mode places it.
+  if (wasFull && mode !== 'full' && state.live && content.querySelector('.live')) setTimeout(refollow, animate && !reduceMotion() ? 260 : 0);
   document.documentElement.classList.toggle('sheet-full', mode === 'full');
   if (mode === 'full' && typeof closeMapMenu === 'function' && !$('#map-menu').hidden) closeMapMenu();
   if (say && mode) announce(`Panelen: ${SHEET_LABEL[mode]} höjd`, { force: true });
@@ -1806,11 +1809,10 @@ function startLive() {
     if (bar && document.visibilityState === 'visible') bar.outerHTML = liveBar();
   }, 15000);
   renderLive();
-  setSheet('full'); // F-090 (Q63): the live view over the whole screen; drag down for the map
-  sheet.liveFull = true;
 }
 
 function endLive() {
+  sheet.liveFull = false; // F-090: the next view keeps the height it gets
   followBtn.hidden = true;
   clearInterval(liveTimer);
   liveTimer = null;
@@ -1974,6 +1976,9 @@ function renderLive({ auto = false } = {}) {
       ${s.phase === 'arrived' ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="live-end">Avsluta</button></div>' : ''}
       ${ticketButton(t)}</div>
     </div>`, { keep: wasLive || morph });
+  // F-090 (Q63): the live view opens over the whole screen, however it is reached; drag
+  // down (or tap the handle) for the map.
+  if (!wasLive) { setSheet('full'); sheet.liveFull = true; }
   announce(s.title);
   followCamera(t, s);
 }
@@ -2020,6 +2025,7 @@ function followTarget(t, s) {
 function followCamera(t, s) {
   if (!state.live?.follow || !state.fix) { followBtn.hidden = !state.live || !!state.live?.follow; return; }
   followBtn.hidden = true;
+  if (map.getSize().y < 120) return; // hidden under the full panel (F-090): placed when it shows
   const target = followTarget(t, s);
   const me = [state.fix.lat, state.fix.lon];
   followMoving = true;
@@ -2031,6 +2037,12 @@ function followCamera(t, s) {
   setTimeout(() => { followMoving = false; }, 400); // moveend clears it sooner
 }
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+function refollow() {
+  const t = state.live?.trip;
+  if (!t || !content.querySelector('.live')) return;
+  map.invalidateSize();
+  followCamera(t, liveStatus(t, state.fix, new Date(), { missed: state.live.missedFor === t }));
+}
 
 
 // ---------- The transport map (F-019) ----------
@@ -3681,7 +3693,7 @@ panel.addEventListener('click', (e) => {
   else if (action === 'live') startLive();
   else if (action === 'live-open') {
     const k = state.trips?.indexOf(state.live?.trip);
-    if (k >= 0) { state.selected = k; drawTrip(state.trips[k]); renderLive(); setSheet('full'); sheet.liveFull = true; }
+    if (k >= 0) { state.selected = k; drawTrip(state.trips[k]); renderLive(); }
   }
   else if (action === 'live-end') { endLive(); renderDetail(state.selected); sheet.liveFull = false; setSheet('half'); }
   else if (action === 'lines-retry') { transitError = false; renderLines(); loadTransit().then(() => { if (content.querySelector('.lines-view')) renderLines(); drawStops(); }); }
