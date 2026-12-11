@@ -5,7 +5,7 @@
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
 - **A** – Opus 5.5, strong level – F-091: riding together on the same bus, boarding and getting off where it suits you
-- **Q64** – The same bus is no real help for the receiver's own trip: ride with it anyway from the best stop it offers, with a notice? Rec: yes (the bus can be unticked to plan freely)
+- **Q64** – owner 2026-12-11: "Q64 rek": when the same bus is no real help, ride with it anyway from the best stop it offers, with a notice that it is a detour (the bus can be unticked to plan freely)
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
