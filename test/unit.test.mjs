@@ -9,6 +9,7 @@ import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
 import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from '../js/platforms.js';
+import { validShared, encodeShare, decodeShare, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks } from '../js/share.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
 import worker, { isAllowedOrigin, simplifyLocations, simplifyDepartures, readVehicles } from '../worker/src/index.js';
 
@@ -735,4 +736,43 @@ test('platforms from the timetable (F-069)', () => {
   assert.equal(stationAt(stations, { lat: 59.855349, lon: 17.631721 }, 3)?.id, 'S65');
   assert.equal(stationAt(stations, { lat: 59.855349, lon: 17.631721 }, 4), null, 'only stations the line stops at');
   assert.equal(stationAt(stations, { lat: 59.9, lon: 17.7 }, 3), null);
+});
+
+test('shared trips and riding together (F-072, F-073)', () => {
+  const ride = (l, n, t, at, k) => ({ l, n, op: 'UL', d: '2026-12-11', t, at, f: { n: 'Trädgårdsgatan (Uppsala)', a: 59.85705, o: 17.63567, t: 'B' }, e: { n: 'Lyssnavägen (Uppsala)', a: 59.78666, o: 17.63436 }, dir: 'Uppsala Gottsunda torg', k });
+  const s = { v: 1, r: [ride('Buss 11', '11', '16:51', '17:18', 1)] };
+  assert.ok(validShared(s));
+  const code = encodeShare(s);
+  assert.match(code, /^[A-Za-z0-9_-]+$/, 'safe in a link');
+  assert.deepEqual(decodeShare(code), s, 'å, ä, ö survive');
+  assert.equal(decodeShare(code.slice(0, 20)), null, 'cut off');
+  assert.equal(decodeShare('!!'), null);
+  assert.equal(validShared({ v: 1, r: [{ ...s.r[0], t: '25:00' }] }), false);
+  assert.equal(validShared({ v: 1, r: [{ ...s.r[0], f: { n: 'x', a: 200, o: 1 } }] }), false);
+  assert.equal(validShared({ ...s, to: { n: 'Hem', a: 59.8, o: 17.6 } }), true);
+  // Runs of locked rides that follow each other.
+  assert.deepEqual(blocksOf([{ k: 1 }, { k: 1 }, { k: 0 }, { k: 1 }]), [[0, 1], [3]]);
+  assert.deepEqual(blocksOf([{ k: 0 }]), []);
+  // ResRobot-shaped legs: the shared bus found by line and planned time, else the next one.
+  const leg = (type, name, num, dep, arr, extra = {}) => ({ type, name, Product: [{ name, num, catCode: '7', operator: 'UL' }],
+    Origin: { name: 'A', date: '2026-12-11', time: `${dep}:00`, lat: 59.85, lon: 17.63 }, Destination: { name: 'B', date: '2026-12-11', time: `${arr}:00`, lat: 59.78, lon: 17.63 }, ...extra });
+  const walk = (dep, arr, dist) => ({ ...leg('WALK', 'Promenad', '', dep, arr), dist });
+  const trips = [
+    { legs: [walk('16:40', '16:45', 300), leg('JNY', 'Länstrafik - Buss 11', '11', '16:51', '17:18')] },
+    { legs: [walk('16:55', '17:00', 300), leg('JNY', 'Länstrafik - Buss 11', '11', '17:06', '17:33')] },
+  ];
+  const exact = matchBlock(trips, [s.r[0]], { exact: true });
+  assert.equal(exact.legs.length, 1, 'only the shared ride, not the walk to it');
+  assert.equal(exact.legs[0].Origin.time, '16:51:00');
+  const late = new Date('2026-12-11T16:55:00+01:00').getTime();
+  assert.equal(matchBlock(trips, [s.r[0]], { exact: true, earliest: late }), null, 'gone: not the same bus');
+  assert.equal(matchBlock(trips, [s.r[0]], { exact: false, earliest: late }).legs[0].Origin.time, '17:06:00', 'the next on the line (Q51)');
+  assert.equal(matchBlock(trips, [{ ...s.r[0], l: 'Buss 12' }]), null);
+  // To the shared stop in time; on from it.
+  const by = new Date('2026-12-11T17:20:00+01:00').getTime();
+  assert.equal(pickArriveBy(trips, by).legs[1].Origin.time, '16:51:00', 'the last that arrives in time');
+  assert.equal(pickArriveBy(trips, by, late), null, 'none leaves after you can and arrives in time');
+  assert.equal(pickFirstAfter(trips, late).legs[1].Origin.time, '17:06:00');
+  assert.equal(trimWalks({ legs: [walk('16:40', '16:41', 50), trips[0].legs[1]] }, { start: true }).length, 1, 'a short walk to the stop dropped');
+  assert.equal(trimWalks(trips[0], { start: true }).length, 2, 'a real walk stays');
 });

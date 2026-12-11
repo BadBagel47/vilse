@@ -2,6 +2,8 @@
 // localStorage may be missing or full (private mode, settings); everything works without it.
 // Nothing here is sent anywhere.
 
+import { validShared } from './share.js';
+
 const PREFIX = 'vilse.';
 
 function read(key, fallback) {
@@ -50,7 +52,8 @@ export function getTrips() {
   return data.trips.filter((t) => t && typeof t.id === 'string' && typeof t.name === 'string'
     && t.dest && Number.isFinite(t.dest.lat) && Number.isFinite(t.dest.lon) && typeof t.dest.label === 'string'
     && (t.when === null || (typeof t.when === 'object' && t.when)))
-    .map((t) => (t.plan && !validPlan(t.plan) ? { ...t, plan: undefined } : t)); // a damaged plan: the place stays
+    .map((t) => (t.plan && !validPlan(t.plan) ? { ...t, plan: undefined } : t)) // a damaged plan: the place stays
+    .map((t) => (t.shared && !validShared(t.shared) ? { ...t, shared: undefined } : t)); // F-072
 }
 
 /**

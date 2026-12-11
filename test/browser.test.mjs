@@ -583,6 +583,69 @@ try {
   assert.equal(await pf.locator('.stop-pin--on').count(), 0, 'gone with the board');
   assert.equal(await pf.locator('.map-tag--plat').count(), 0);
 
+  // F-072: share a trip by link; F-073: the receiver plans around the shared buses.
+  const ps = await newPage();
+  await start(ps);
+  const bs = await ps.locator('#map').boundingBox();
+  await ps.mouse.click(bs.x + bs.width / 2, bs.y + 80);
+  await ps.locator('.trip').first().click();
+  await ps.locator('.it').waitFor();
+  await ps.locator('[data-action="share"]').click();
+  assert.equal(await ps.locator('input[name="share-lock"]:checked').count(), 2, 'both rides locked by default (Q50)');
+  assert.equal(await ps.locator('input[name="share-to"]').isChecked(), false, 'no destination unless ticked (Q49)');
+  await ps.locator('form.shareform button[type="submit"]').click();
+  await ps.locator('.share-out:not([hidden])').waitFor();
+  const link = await ps.locator('input[name="share-url"]').inputValue();
+  assert.match(link, new RegExp(`^${base}/#dela=[A-Za-z0-9_-]+$`));
+  const sent = JSON.parse(Buffer.from(link.split('#dela=')[1].replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+  assert.equal(sent.to, undefined, 'no destination in the link');
+  assert.deepEqual(sent.r.map((r) => [r.l, r.t, r.k]), [['Buss 3', '14:05', 1], ['Tåg 40', '14:20', 1]]);
+  assert.deepEqual(Object.keys(sent).sort(), ['r', 'v'], 'only the rides: not where the sender starts');
+  // The receiver opens the link.
+  const pr = await newPage();
+  let tripCalls = 0;
+  pr.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) tripCalls++; });
+  await pr.goto(link);
+  await pr.locator('.shared').waitFor({ timeout: 15000 });
+  assert.equal(await pr.url(), `${base}/`, 'the address is cleaned');
+  assert.equal(await pr.locator('.shared-ride').count(), 2);
+  assert.match(await pr.locator('.shared-ride').first().innerText(), /14:05–14:12[\s\S]*Stora torget, läge B → Uppsala Centralstation/);
+  await pr.screenshot({ path: new URL('./out/17-shared.png', import.meta.url).pathname });
+  await pr.locator('[data-action="shared-go"]').click();
+  await pr.locator('.trip').first().waitFor({ timeout: 15000 });
+  assert.equal(await pr.locator('.trip').count(), 1, 'one trip, pieced together');
+  assert.match(await pr.locator('.trip').first().innerText(), /Tillsammans[\s\S]*14:05/);
+  assert.ok(tripCalls >= 1);
+  await pr.locator('.trip').first().click();
+  await pr.locator('.it').waitFor();
+  assert.equal(await pr.locator('.it-line .flag--plan').count(), 2, 'both shared rides marked');
+  await pr.screenshot({ path: new URL('./out/18-together.png', import.meta.url).pathname });
+  // Only the train together, and your own destination: to its stop in time, then onwards.
+  const pr2 = await newPage();
+  const asked = [];
+  pr2.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) asked.push(new URL(r.url()).searchParams); });
+  // "Arrive by" answers: a walk to the shared stop that arrives in time.
+  await pr2.route(`${WORKER}/trip**`, (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    if (q.get('searchForArrival') !== '1') return r.fallback();
+    const end = (lat, lon, time) => ({ name: 'x', lat: Number(lat), lon: Number(lon), date: '2026-12-08', time });
+    return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ Trip: [{ LegList: { Leg: [
+      { type: 'WALK', name: 'Promenad', dist: 600, Origin: end(q.get('originCoordLat'), q.get('originCoordLong'), '14:08:00'), Destination: end(q.get('destCoordLat'), q.get('destCoordLong'), '14:15:00') }] } }] }) });
+  });
+  await pr2.goto(link);
+  await pr2.locator('.shared').waitFor({ timeout: 15000 });
+  await pr2.locator('input[name="lock"]').first().uncheck();
+  assert.equal(await pr2.locator('input[name="lock"]:checked').count(), 1);
+  await pr2.locator('[data-action="shared-own"]').click();
+  await pr2.locator('.together-hint').waitFor();
+  await pr2.waitForFunction(() => !!document.querySelector('.leaflet-overlay-pane path, .leaflet-me-pane path'), null, { timeout: 15000 });
+  const b2b = await pr2.locator('#map').boundingBox();
+  await pr2.mouse.click(b2b.x + 60, b2b.y + 100);
+  await pr2.locator('.trip').first().waitFor({ timeout: 15000 });
+  assert.match(await pr2.locator('.trip').first().innerText(), /Tillsammans/);
+  assert.ok(asked.length >= 2, `pieced from several searches (${asked.length})`);
+  assert.ok(asked.every((q) => q.get('date') && q.get('time')), 'each at its own time');
+
   assert.deepEqual(errors, []);
   console.log('browser checks passed');
 } finally {

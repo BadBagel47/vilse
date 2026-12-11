@@ -697,3 +697,17 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
   font-size: .95rem; background: #fff; color: #0b1215; border: 3px solid var(--accent);
 }
 .theme-dark .map-tag--plat { background: #0b1215; color: #fff; border-color: #2dd4bf; }
+
+/* F-072 / F-073: sharing a trip, riding together. */
+.detail-links { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.choice--ride { align-items: flex-start; }
+.choice--ride input { margin-top: 2px; }
+.choice--ride span:last-child { min-width: 0; }
+.share-out { display: grid; gap: 8px; margin-top: 12px; }
+.share-out input { width: 100%; font-size: .85rem; padding: 10px; border: 1px solid var(--line, #c9ced6); border-radius: 10px; background: var(--surface); color: var(--text); }
+.shared-rides { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; }
+.shared-ride { padding: 10px 12px; border: 1px solid var(--line, #d9dde3); border-radius: 12px; }
+.shared-line { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.shared-stops { margin: 4px 0 2px; }
+.actions--col { display: grid; gap: 10px; }
+.together-hint { margin: 0 0 8px; }
