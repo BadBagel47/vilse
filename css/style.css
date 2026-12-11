@@ -776,3 +776,8 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 .share-out { margin-top: var(--s3); gap: var(--s2); }
 /* Long names wrap between syllables, not in the middle of a letter run without a hyphen */
 .dep-dir, .it-n, .shared-stops, .live-title { overflow-wrap: break-word; hyphens: auto; }
+
+/* B-031 / Q56: the chosen lines under the trip, paler while a trip is on the map */
+.leaflet-lines-pane { transition: opacity .2s; }
+.has-trip .leaflet-lines-pane { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .leaflet-lines-pane { transition: none; } }

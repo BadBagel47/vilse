@@ -2,11 +2,7 @@
 
 ## Proposed runs
 
-Prioritised for: what the owner sees on the phone (2026-12-11).
-
-- **A** – Sonnet, standard level – B-031: the trip always above the chosen lines, which are paler while a trip shows
-- **Q56** – While a trip is shown, draw the chosen lines paler? Rec: yes, about half strength; full again when the trip is closed
-- Parked: F-040 (Q27), F-023, F-012; idea F-070
+None open. "Kör rek a" (B-031, 2026-12-11) is done.
 
 ## Features
 
@@ -20,14 +16,13 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-031 | Medium | New (owner, 2026-12-11, phone screenshot of a trip list with 23 lines chosen in the stops view: "Gången ligger under linjen") | The trip's walking dots lie under the chosen lines' routes (F-032): the chosen lines are drawn on one canvas in the same map layer as the trip, and the canvas ends up on top. Fix: the chosen lines in a map layer of their own under the trip, so the trip (walks and rides) is always on top; and while a trip is shown, the chosen lines are drawn paler so the trip stands out (Q56) |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-031 | The trip's walks and rides always lie above the chosen lines' routes (their own map layer underneath), and the chosen lines are paler while a trip is on the map (Q56) | 2026-12-11, tested in Chromium; not on the phone |
 | B-030 | The stops stayed where they are when zooming (owner, 2026-12-11, two phone screenshots: "Platserna flyttar på sig vid inzoom"): F-078's style made the stop markers stack instead of being placed on the map, so each was pushed down by the ones before it. Fixed at once as a broken map after publishing (rule: restore a working site) | 2026-12-11, positions measured in Chromium against the map projection at zoom 16 and 17; not on the phone |
 | F-077 | Layout review: screenshots of the views at phone size, normal and large text, light and dark; one rhythm on the spacing steps (blocks 12 px apart, sections with a dividing line 16 px), notices and warnings with room above and below, room under the live view's progress row, long stop names broken between syllables with a hyphen; before/after images for the owner (Q54) | 2026-12-11, compared on screenshots in Chromium; not on the phone |
 | F-078 | The lines at each stop on the map: from zoom 16 a ring in the colours of the kinds of lines (green city, yellow regional, train), from 17 a small label with up to three line numbers ("6 · 9", "+2" for more) on the side with room; labels that would cover another label, a stop or the map's edge are left out (busy stops and those nearest the middle first); the line filter shows only the chosen lines; "Visa linjer vid hållplatser" in the stops view turns it off (Q55) | 2026-12-11, tested in Chromium with the real stop data; not on the phone |

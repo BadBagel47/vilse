@@ -1392,7 +1392,7 @@ function midpoint(points) {
 const ROUTE_WAIT_MS = 2500;
 let drawToken = 0;
 let paintedTrip = null; // the trip whose route is on the map now
-function clearRoute() { drawToken++; routeLayer.clearLayers(); paintedTrip = null; }
+function clearRoute() { drawToken++; routeLayer.clearLayers(); paintedTrip = null; map.getContainer().classList.remove('has-trip'); }
 
 async function routeOf(s) {
   if (s.walk) return walkRoute(s.points[0], s.points[s.points.length - 1]).catch(() => null);
@@ -1420,6 +1420,7 @@ const WALK_DARK = '#2dd4bf';
 function paintTrip(trip, routes) {
   routeLayer.clearLayers();
   paintedTrip = trip;
+  map.getContainer().classList.add('has-trip'); // Q56: the chosen lines paler while a trip shows
   trip.shapes.forEach((s, k) => {
     const pts = routes[k] && routes[k].length >= 2 ? routes[k] : s.points;
     const latlngs = pts.map((p) => [p.lat, p.lon]);
@@ -2203,7 +2204,10 @@ const groupChosen = (data, op, g) => {
 };
 
 // Many lines (a whole group) draw faster on one canvas than as separate shapes.
-const linesRenderer = L.canvas({ padding: 0.3 });
+// B-031: the chosen lines in a map layer of their own under the trip (vector layers sit at
+// 400), so a trip's walks and rides are always on top.
+map.createPane('lines').style.zIndex = 380;
+const linesRenderer = L.canvas({ padding: 0.3, pane: 'lines' });
 async function drawLines() {
   const token = ++linesToken;
   if (!stopChoice.show || !stopChoice.lines.length) { linesLayer.clearLayers(); return; }
