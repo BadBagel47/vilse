@@ -2,7 +2,11 @@
 
 ## Proposed runs
 
-None open. "Kör alla rek" (B-027, B-028, B-029, F-075, F-076, F-077, F-078, 2026-12-11) is done.
+Prioritised for: what the owner sees on the phone (2026-12-11).
+
+- **A** – Sonnet, standard level – B-031: the trip always above the chosen lines, which are paler while a trip shows
+- **Q56** – While a trip is shown, draw the chosen lines paler? Rec: yes, about half strength; full again when the trip is closed
+- Parked: F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
 
@@ -16,7 +20,9 @@ None open. "Kör alla rek" (B-027, B-028, B-029, F-075, F-076, F-077, F-078, 202
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-031 | Medium | New (owner, 2026-12-11, phone screenshot of a trip list with 23 lines chosen in the stops view: "Gången ligger under linjen") | The trip's walking dots lie under the chosen lines' routes (F-032): the chosen lines are drawn on one canvas in the same map layer as the trip, and the canvas ends up on top. Fix: the chosen lines in a map layer of their own under the trip, so the trip (walks and rides) is always on top; and while a trip is shown, the chosen lines are drawn paler so the trip stands out (Q56) |
 
 ## Done
 
