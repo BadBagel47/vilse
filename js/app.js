@@ -11,7 +11,7 @@ import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, sameVehicleFrom } from './share.js';
-import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -947,6 +947,7 @@ function badge(v) {
 // D-034: the times under the bar, when each ride leaves and arrives. Where two would
 // collide, the departure wins.
 let showTimes = getShowTimes();
+let listDetails = getListDetails(); // F-080 (Q58): every card unfolded
 let shortWalk = getShortWalk();
 function ticks(parts) {
   let acc = 0;
@@ -1249,15 +1250,20 @@ function renderList() {
       state.together ? `<span class="flag flag--plan">${shareIcon}Tillsammans</span>` : '',
       i === rec && i !== planAt && !state.together ? `<span class="flag">${starIcon}Rekommenderad</span>` : '', i === match && i !== planAt ? `<span class="flag">${clockIcon}Passar din tid</span>` : ''].join('');
     const late = (t.parts || []).find((p) => p.type === 'ride')?.late || 0;
-    const foot = [t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '',
-      late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
+    // F-080 (Q58): the recommended trip, the one that fits the time and the saved one are
+    // unfolded; the others folded to times, lines and when to leave, unless "Visa detaljer".
+    const open = listDetails || i === rec || i === match || i === planAt || i === planNext || (state.together && i === 0);
+    const more = [late ? `<span class="late">${firstRideLabel(t)} +${late} min</span>` : '',
       firstTrack(t) ? `från läge ${esc(firstTrack(t))}` : '',
-      t.vehicles.length ? esc(transfersText(t.changes)) : '', changeNote(ch)].filter(Boolean).join(' · ');
-    return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}" type="button" data-trip="${i}">
+      t.vehicles.length ? esc(transfersText(t.changes)) : '', changeNote(ch)].filter(Boolean);
+    const leaveSpan = t.dep ? `<span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span>` : '';
+    const foot = open ? [leaveSpan, ...more].filter(Boolean).join(' · ')
+      : [leaveSpan, late ? `<span class="late">+${late} min</span>` : ''].filter(Boolean).join(' · ');
+    return `<li class="trip-item${state.fresh?.has(t) ? ' trip-item--new' : ''}"><button class="trip${i === match ? ' trip--match' : ''}${i === drawnAt ? ' trip--drawn' : ''}${open ? '' : ' trip--folded'}" type="button" data-trip="${i}">
       ${flags ? `<span class="trip-flags">${flags}</span>` : ''}
       <span class="trip-times"><strong>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</strong><span>${esc(formatDuration(st.minutes))}</span></span>
       <span class="legs">${t.vehicles.length ? legBadges(t) : '<span class="badge badge--walk">Gå hela vägen</span>'}</span>
-      ${timeline({ timeline: st.timeline }, { withTimes: showTimes })}
+      ${open ? `<span class="fold-part">${timeline({ timeline: st.timeline }, { withTimes: showTimes })}</span>` : ''}
       <span class="trip-foot"><span>${foot}</span></span>
     </button>${mapBtn}</li>`;
   }).join('');
@@ -1274,6 +1280,7 @@ function renderList() {
       </select>${downIcon}</label>
       <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
+      <button class="cp" type="button" data-action="list-details" aria-pressed="${listDetails}">${listIcon}Visa detaljer</button>
     </div></div>
     ${liveBar()}
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
@@ -3540,6 +3547,13 @@ panel.addEventListener('click', (e) => {
     e.target.closest('[data-action]').remove();
     const head = content.querySelector('.sticky-top')?.offsetHeight || 0;
     if (first) sheetBody.scrollTo({ top: Math.max(0, sheetBody.scrollTop + first.getBoundingClientRect().top - sheetBody.getBoundingClientRect().top - head - 12), behavior: reduceMotion() ? 'auto' : 'smooth' });
+  }
+  else if (action === 'list-details') {
+    listDetails = !listDetails;
+    setListDetails(listDetails);
+    content.querySelector('ul.trips')?.classList.add('trips--fold');
+    renderList();
+    content.querySelector('ul.trips')?.classList.add('trips--fold'); // the unfolded parts come in softly
   }
   else if (action === 'share') renderShareForm();
   else if (action === 'share-copy') copyShare(e.target.closest('form'));

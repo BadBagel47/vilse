@@ -108,7 +108,14 @@ try {
   assert.match(first, /25 min/);
   assert.match(first, /1 byte/);
   assert.match(first, /Buss\s*3/);
+  // F-080 (Q58): the other trips folded: times, lines, when to leave; "Visa detaljer" unfolds all.
+  assert.equal(await page.locator('.trip').nth(1).evaluate((b) => b.classList.contains('trip--folded')), true);
+  assert.doesNotMatch(await page.locator('.trip').nth(1).innerText(), /inga byten/);
+  await page.locator('[data-action="list-details"]').click();
   assert.match(await page.locator('.trip').nth(1).innerText(), /inga byten/);
+  assert.equal(await page.evaluate(() => localStorage.getItem('vilse.details')), '1');
+  await page.locator('[data-action="list-details"]').click();
+  assert.equal(await page.locator('.trip--folded').count(), 1);
   // D-016: a timeline bar per trip; the bus part carries its line number.
   assert.equal(await page.locator('.trip').first().locator('.tl').count(), 3, 'ride, wait, ride');
   // F-038: an icon in the ride part, the number is in the badge above.
