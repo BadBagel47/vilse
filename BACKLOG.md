@@ -2,7 +2,10 @@
 
 ## Proposed runs
 
-None open. "Kör a rek" (F-079, 2026-12-11) is done.
+Prioritised for: what the owner sees on the phone (2026-12-11).
+
+- **A** – Sonnet, standard level – B-032: the time to change on the trip card and in the shared trip view
+- Parked: F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
 
@@ -16,7 +19,9 @@ None open. "Kör a rek" (F-079, 2026-12-11) is done.
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-032 | Medium | New (owner, 2026-12-11, phone screenshot of a trip list where the card says "1 byte · byte på samma hållplats" and the map "Byte 12 min": "Läget skulle behöva visa bytestiden. Kanske saknas på fler ställen?") | The time to change is missing in some places. Checked 2026-12-11: the trip card's change text has no minutes ("byte på samma hållplats", "byte: läge A → C", "byte: gå 300 m"), and with two or more changes only their number; the shared trip view (F-072) lists the rides without the time between them. Present already: the details ("8 min att byta"), the map tag ("Byte 12 min") and the live view (the minutes to the next bus). Fix: minutes in the card's change text ("byte på samma hållplats, 12 min"; with a walk the minutes left over), with two or more changes the shortest ("2 byten, kortast 4 min", marked when tight), and "Byte 12 min" between rides in the shared trip view |
 
 ## Done
 
