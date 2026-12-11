@@ -431,6 +431,8 @@ export function changeInfo(parts) {
         short = 'byte på samma hållplats';
       }
       text = `${what} · ${wait}`;
+      // B-032: the minutes to change in the short text too (the trip card).
+      short = `${short}, ${waitMin < 0 ? 'hinns inte' : `${waitMin} min`}`;
       out.push({ after: i, kind, from, to, meters: 0, walkMin: 0, waitMin, spareMin: waitMin, what, when: wait, text, short, risky: waitMin < 0 });
       return;
     }
@@ -441,7 +443,7 @@ export function changeInfo(parts) {
     const spare = spareMin < 0 ? 'bytet hinns troligen inte' : `${spareMin} min över`;
     what = `Gå ${dist}till ${where}${walkNeed ? ` (ca ${walkNeed} min)` : ''}`;
     text = `${what} · ${spare}`;
-    short = meters ? `byte: gå ${fmtMeters(meters)}` : 'byte: annan hållplats';
+    short = `${meters ? `byte: gå ${fmtMeters(meters)}` : 'byte: annan hållplats'}, ${spareMin < 0 ? 'hinns troligen inte' : `${spareMin} min över`}`;
     out.push({ after: i, kind: 'walk', from, to, meters, walkMin: walkNeed, waitMin, spareMin, what, when: spare, text, short, risky: spareMin < 0 });
   });
   return out;

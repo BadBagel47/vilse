@@ -258,3 +258,22 @@ export function setStopLines(on) {
     return false;
   }
 }
+
+/** F-080: "Visa detaljer" in the trip list unfolds every card: off by default. */
+export function getListDetails() {
+  try {
+    return window.localStorage.getItem(PREFIX + 'details') === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setListDetails(on) {
+  try {
+    if (on) window.localStorage.setItem(PREFIX + 'details', '1');
+    else window.localStorage.removeItem(PREFIX + 'details');
+    return true;
+  } catch {
+    return false;
+  }
+}
