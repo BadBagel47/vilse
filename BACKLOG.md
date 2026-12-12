@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **Running 2026-12-12 ("Kör alla"):** A: B-049; B: B-048
+- Nothing ready to run (runs of 2026-12-12 done).
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -21,15 +21,14 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-| ID | Priority | Status | Description |
-|---|---|---|---|
-| B-048 | Medium | In progress 2026-12-12 (claude/confident-turing-bved6e); new (owner, 2026-12-12, phone screenshot of a trip with bus 1 and 107: "De gula bussarnas rutter går inte längs vägarna?") | A ride is drawn along the line's road shape only when its first and last stop lie within 150 m of the shape and the stops between fit it; else straight lines between the stops. Checked with a real 107 trip (Uppsala Centralstation → Vreta, 2026-12-14): Uppsala Centralstation's position is 151 m from the shape and Uppsala Science Park 337 m (a route variant the stored shapes lack), so neither direction fits and the ride falls back to straight lines; from Rosendalsvägen the shape fits. The shape itself follows the roads (checked on the map). Fix: a little more room at the ends (e.g. 250 m, big stations), keep the line's route variants that the trips use (not only the most common), and when none fits, follow the shape for the part that does and straight lines only for the rest |
-| B-049 | Low | In progress 2026-12-12 (claude/confident-turing-bved6e); new (owner, 2026-12-12, phone screenshot of folded cards: "Karta och texten till vänster ligger lite långt ner i layouten. Var det justering som gjordes nu?") | Yes, from B-047: the folded card's foot was made as tall as the 44 px map button (so the lines row could have the whole width), which put "Gå 11:52, om …" and the button low with extra room above them. Fix: a smaller map button on folded cards (about 36 px to the eye, 44 px to tap) and the foot only as tall as that, so the card is about as compact as before |
+None open.
 
 ## Done
 
 | ID | Description | Done |
 |---|---|---|
+| B-048 | Bus routes along the roads more often: 250 m room at the ride's first and last stop (big stations), the route variant passing the most stops chosen, and when a shape passes over a stop (a variant not stored) the ride goes piece by piece – along a shape between stops where one fits, straight to and from the others; the transit data keeps up to six route variants per line and direction (each at least 5 % of the trips) | 2026-12-12, unit tests; checked with a real 107 trip (Uppsala Centralstation → Vreta): now along the roads, with Uppsala Science Park reached; the rebuilt transit data (more variants) comes with the "Transit data" run on main; not tried on a phone |
+| B-049 | Folded cards compact again: the map button smaller to the eye (36 px, 44 px to tap), the foot no taller than its text | 2026-12-12, tested in Chromium (browser tests); not tried on a phone |
 | F-094 | The list's choices at the top smaller (D-036): 34 px to the eye, 44 px to tap, smaller text, light teal when chosen; the same in the "Val" panel | 2026-12-12, tested in Chromium (browser test: height and the tap just above); not tried on a phone |
 | B-047 | The lines row on a folded card has the whole width again (on one line); the map button sits beside the foot only | 2026-12-12, same run as F-094 |
 | F-091 | Riding together on the same bus with your own stops: a locked ride means the same vehicle (line, departure and direction); the receiver boards it where it suits them and, on the last shared bus, gets off where it suits their own destination; when it is no real help, to the sender's stop with a notice (Q64) | 2026-12-11, tested in Chromium (unit and browser tests), reviewed by a second model (Fable; fixed: ResRobot has no extra-minutes setting, so minChangeTime (at least N min) is used; the page's grey showed when the panel was dragged down; the new searches could fail the whole joint trip; the same line the other way could count as the same bus; the map's credits under the panel's corners; the panel above the top with the keyboard up; refits skipped during a slide; follow mode timing); not tried on a phone |

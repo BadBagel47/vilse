@@ -72,31 +72,61 @@ const at = (pts, l) => {
  * between in order. null when the ends are not on the shape, it runs the wrong way, or the
  * stretch is so much longer than the stops' own line that it is likely another route.
  */
-export function sliceShape(pts, stops, { endM = 150, midM = 80 } = {}) {
+export function sliceShape(pts, stops, { endM = 250, midM = 80 } = {}) { // B-048: 250 m at the ends (big stations)
   if (!pts || pts.length < 2 || !stops || stops.length < 2) return null;
   const first = locate(pts, stops[0], 0, endM);
   if (!first) return null;
   let pos = first.pos;
+  let missed = 0;
   for (const s of stops.slice(1, -1)) {
     const l = locate(pts, s, pos, midM);
     if (l) pos = l.pos; // a stop off the shape is passed over
+    else missed++;
   }
   const last = locate(pts, stops[stops.length - 1], pos, endM);
   if (!last || last.pos <= first.pos) return null;
   const out = [at(pts, first), ...pts.slice(first.i, last.i), at(pts, last)];
-  return pathLen(out) > pathLen(stops) * 2.5 + 300 ? null : out;
+  if (pathLen(out) > pathLen(stops) * 2.5 + 300) return null;
+  out.missed = missed; // stops the shape passes over: another route variant may fit better
+  return out;
 }
 
-/** The best of a line's shapes for a ride (the shortest that fits): { pts, dir } or null. */
+/** The best of a line's shapes for a ride (the one passing most stops, then the shortest): { pts, dir } or null. */
 export function rideMatch(shapes, stops) {
   let best = null;
   for (const s of shapes || []) {
     const pts = sliceShape(s.pts, stops);
-    if (pts && (!best || pathLen(pts) < best.len)) best = { pts, dir: s.dir, len: pathLen(pts) };
+    // B-048: the variant that passes the most stops, then the shortest.
+    if (pts && (!best || pts.missed < best.missed || (pts.missed === best.missed && pathLen(pts) < best.len))) best = { pts, dir: s.dir, len: pathLen(pts), missed: pts.missed };
   }
   return best ? { pts: best.pts, dir: best.dir } : null;
 }
-export const rideAlong = (shapes, stops) => rideMatch(shapes, stops)?.pts || null;
+/**
+ * B-048: when no shape fits the whole ride (a route variant the shapes lack, a stop placed
+ * away from the road): along a shape between each two stops where one fits, a straight line
+ * between the others. null when no stretch fits at all.
+ */
+export function ridePieces(shapes, stops) {
+  if (!shapes?.length || !stops || stops.length < 2) return null;
+  const out = [stops[0]];
+  let along = 0;
+  for (let k = 1; k < stops.length; k++) {
+    let best = null;
+    for (const sh of shapes) {
+      const p = sliceShape(sh.pts, [stops[k - 1], stops[k]]);
+      if (p && (!best || pathLen(p) < pathLen(best))) best = p;
+    }
+    if (best) { out.push(...best.slice(1)); along++; } else out.push(stops[k]);
+  }
+  return along ? out : null;
+}
+export function rideAlong(shapes, stops) {
+  const m = rideMatch(shapes, stops);
+  // A shape that passes over stops is another route variant: piece by piece instead, so the
+  // ride still goes to the stops it makes (along the shape where it can).
+  if (m && !m.pts.missed) return m.pts;
+  return ridePieces(shapes, stops) || m?.pts || null;
+}
 
 /** A line's trip-id file → [Set of direction 0, Set of direction 1]. */
 export function readTripIds(json) {

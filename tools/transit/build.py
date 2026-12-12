@@ -5,7 +5,7 @@ Output under data/transit/<operator>/:
   lines.json     {"v":1, "l": [[short name, route_type, file, group], ...]}
   shapes/<file>.json  per line: {"v":1, "line": name, "d": [{"dir": 0|1, "p": [lat, lon, dlat, dlon, ...]}]}
                  the route shapes in each direction that at least a tenth of the trips use
-                 (at most four), simplified to about 4 m and in 1e-5 degrees (delta-coded);
+                 (at most six, B-048), simplified to about 4 m and in 1e-5 degrees (delta-coded);
                  lines.json's third field names the file ("" when the line has none).
   groups/<group>.json  all routes of a quick-choice group ("city", "regional", "rail"; F-045):
                  {"v":1, "l": [{"line": name, "d": [as in shapes/]}]}
@@ -145,7 +145,8 @@ def write_shapes(z, trips, routes, names, out):
         total[(line, d)] += n
     chosen = collections.defaultdict(list)
     for (line, d, sid), n in sorted(use.items(), key=lambda x: (-x[1], x[0])):
-        if len(chosen[(line, d)]) < 4 and (not chosen[(line, d)] or n * 10 >= total[(line, d)]):
+        # B-048: up to six route variants, each used by at least 5 % of the line's trips that way
+        if len(chosen[(line, d)]) < 6 and (not chosen[(line, d)] or n * 20 >= total[(line, d)]):
             chosen[(line, d)].append(sid)
     wanted = {sid for v in chosen.values() for sid in v}
     shutil.rmtree(out, ignore_errors=True)  # no files left from lines that are gone

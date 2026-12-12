@@ -799,8 +799,13 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) { .trips--fold .fold-part { animation: none; } }
 /* Folded: the map button beside the lines and the foot, the foot only as high as its text.
    B-034: only those rows leave room for it, so the duration stays at the right edge. */
-/* B-047: the lines row gets the whole width; the map button sits beside the foot only, which is as high as the button */
-.trip--folded .trip-foot { padding-right: 52px; min-height: 44px; margin: -4px 0 -2px; }
+/* B-047: the lines row gets the whole width; the map button sits beside the foot only.
+   B-049: on folded cards the button is smaller to the eye (36 px, 44 px to tap), so the foot
+   needs no extra height and the card stays compact */
+.trip--folded .trip-foot { padding-right: 48px; min-height: 32px; margin-top: 0; }
+.trip-item:has(.trip--folded) .trip-map { width: 36px; height: 36px; bottom: 9px; }
+.trip-item:has(.trip--folded) .trip-map::after { content: ""; position: absolute; inset: -4px; }
+.trip-item:has(.trip--folded) .trip-map svg { width: 18px; height: 18px; }
 
 /* B-039: the live view's bar in parts (walks, rides, waits) like the cards, the part already
    travelled paler and a dot where you are now */

@@ -7,7 +7,7 @@ import { parseCoords, formatDDM } from '../js/coords.js';
 import { route, buildGraph, decodeEdge } from '../js/walk.js';
 import { liveStatus, alternatives, inText } from '../js/live.js';
 import { kindOfRouteType, readTransit, filterStations, cluster } from '../js/stops.js';
-import { decodeShapes, sliceShape, rideAlong, rideMatch, readTripIds, busesFor } from '../js/shapes.js';
+import { decodeShapes, sliceShape, rideAlong, rideMatch, ridePieces, readTripIds, busesFor } from '../js/shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from '../js/platforms.js';
 import { validShared, encodeShare, decodeShare, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, shareFromTrip, sharedTimes, sameVehicleFrom, legDep, rideStops, sameRide, withSameRide } from '../js/share.js';
 import { nextOccurrence, describeWhen, describeDays, describeSearchTime, validateTrip, swedishNow } from '../js/saved.js';
@@ -592,6 +592,13 @@ test('line routes: decode and ride along the street (F-032, F-018)', () => {
   const back = { dir: 1, pts: [...dir0.pts].reverse() };
   assert.ok(rideAlong([dir0, back], [...stops].reverse()));
   assert.equal(rideAlong([], stops), null);
+  // B-048: a stop off every shape (a route variant): along the shape where it fits, a straight
+  // line to and from that stop; with no stretch fitting at all, nothing.
+  const off = { lat: (stops[0].lat + stops.at(-1).lat) / 2 + 0.01, lon: (stops[0].lon + stops.at(-1).lon) / 2 };
+  const pieces = rideAlong([dir0], [stops[0], stops[1], off, stops[2]]);
+  assert.ok(pieces && pieces.some((p) => p.lat === off.lat && p.lon === off.lon), 'goes to the stop the shape misses');
+  assert.ok(pieces.some((p) => p.lat === 59.81 && p.lon === 17.6), 'along the shape before it (the corner)');
+  assert.equal(ridePieces([dir0], [{ lat: 59.9, lon: 17.7 }, { lat: 59.95, lon: 17.75 }]), null);
 });
 
 // A tiny protobuf writer for test feeds.
