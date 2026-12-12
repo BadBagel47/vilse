@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **A** – Sonnet, standard level – B-050: the position dot on the live bar inside the margins; F-095: no bus positions fetched while the map is hidden
+- **A** – Sonnet, standard level – B-051: the shared bus reached the way that leaves latest; B-050: the position dot on the live bar inside the margins; F-095: no bus positions fetched while the map is hidden
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -24,6 +24,7 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 | ID | Priority | Status | Description |
 |---|---|---|---|
+| B-051 | Medium | New (owner, 2026-12-13, four phone screenshots: a trip 10:01 bus 1 → 3 min change → 107 shared with only the 107 locked, then opened as the receiver at the same place: 09:41 bus 9 → 24 min change → 107: "Jag är på samma ställe, men den visar olika lösningar. Den borde väl ha visat samma förslag i detta fall när jag inte flyttat på mig?") | Riding together (F-091): to board the shared bus, the receiver's search arrives with it and takes a trip that rides the same vehicle – but the first such trip in ResRobot's answer, which is the one that leaves earliest (here bus 9 and a 24 min wait), not the one that leaves latest (bus 1 and 3 min, the sender's own). Fix: of the trips that ride the same vehicle, the one that leaves latest (least waiting), then the fewest changes; at the same place and time the receiver then gets the sender's own way |
 | B-050 | Low | New (owner, 2026-12-13, phone screenshot of the live view before the trip has started: "Gåpricken i linjen börjar utanför marginalerna") | The blue "you are here" dot on the live view's bar (B-039) is centred on the progress point; at the start (0 %) half of it sits outside the bar's left end, past the panel's margin (and at the end past the right). Fix: the dot moves within the bar (its centre from 8 px in to 8 px before the end), so it always stays inside the margins |
 
 ## Done
