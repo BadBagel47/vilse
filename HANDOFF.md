@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-13 (B-051, B-050, F-095 published):** the shared bus reached the way that leaves latest; the live bar's dot inside the margins; no bus positions while the map is hidden. Not tried on a phone.
 0. **2026-12-13, sent to the Geo Kit session (owner's request):** a GPS standby proposal for geo-kit (`standby()`/`wake()`, optional idle time and stop when hidden) to save battery outside trips; when geo-kit releases it, Vilse calls wake on search, trip start, locate and during live trips, standby otherwise (F-095 note). Geo-kit recorded it as geo-kit F-034, in its run group A for 0.8.0 with geo-kit B-010 and F-033, waiting for the owner's "Kör" in that session; standby when hidden and after idleAfterMs are options off by default that Vilse turns on; drawing an old fix paler is Vilse's own UI (geo-kit gives the fix's age).
 0. **2026-12-12 (B-048, B-049 published):** routes along the roads more often (wider end margin, the variant passing most stops, piece by piece otherwise); the transit build keeps up to six shape variants per line and direction, rebuilt by the "Transit data" workflow on this push. Folded cards compact again.
 0. **2026-12-12 (F-094, B-047 published):** smaller list choices; the lines row on one line. Not tried on a phone.

@@ -187,13 +187,21 @@ export function sameRide(leg, label, ref, dir = '') {
  * times) → { trip, before: the legs up to it, ride, after: the legs after it }, or null.
  */
 export function withSameRide(trips, label, ref, { from = 0, dir = '' } = {}) {
+  // B-051: of the trips that ride it, the one that leaves latest (the least waiting for it),
+  // then the fewest rides before it; not simply the first one in the answer.
+  let best = null;
   for (const t of trips || []) {
     const legs = legsOf(t);
-    if (from && (legDep(legs[0]) || 0) < from - 60000) continue;
+    const leave = legDep(legs[0])?.getTime() || 0;
+    if (from && leave < from - 60000) continue;
     const k = legs.findIndex((l) => sameRide(l, label, ref, dir));
-    if (k >= 0) return { trip: t, before: legs.slice(0, k), ride: legs[k], after: legs.slice(k + 1) };
+    if (k < 0) continue;
+    const rides = legs.slice(0, k).filter(isRide).length;
+    if (!best || leave > best.leave || (leave === best.leave && rides < best.rides)) {
+      best = { trip: t, before: legs.slice(0, k), ride: legs[k], after: legs.slice(k + 1), leave, rides };
+    }
   }
-  return null;
+  return best && { trip: best.trip, before: best.before, ride: best.ride, after: best.after };
 }
 
 /**

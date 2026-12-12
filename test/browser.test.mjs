@@ -275,6 +275,8 @@ try {
   assert.equal(await page.locator('.live-title').innerText(), 'Gå till Stora torget');
   await page.waitForTimeout(1200);
   await page.screenshot({ path: new URL('./out/13a-live-start.png', import.meta.url).pathname });
+  // B-050: before the trip starts the position dot stays inside the bar (and the margins).
+  assert.ok(await page.evaluate(() => { const d = document.querySelector('.prog-you').getBoundingClientRect(); const b = document.querySelector('.prog--track').getBoundingClientRect(); return d.left >= b.left - 0.5 && d.right <= b.right + 0.5; }), 'dot inside the bar');
   // F-090 (Q63): the live view over the whole screen; the handle brings the map back.
   await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top < 2, null, { timeout: 3000 }); // the panel reaches the top
   await page.locator('#sheet-handle').click();

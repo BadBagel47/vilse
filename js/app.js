@@ -138,6 +138,7 @@ function settle(h, final = true) {
   document.documentElement.classList.remove('sheet-moving');
   if (was) panelResized();
   if (final && sheet.refollow) { sheet.refollow = false; refollow(); } // F-090: the map shows again
+  if (final && was && sheet.mode !== 'full' && typeof updateVehicles === 'function') updateVehicles(); // F-095: buses at once
 }
 function slideTo(h) {
   if (sheet.tall && sheet.slideTimer && Math.abs(sheet.vis - h) < 2) return; // already going there
@@ -2020,7 +2021,7 @@ function renderLive({ auto = false } = {}) {
   }
   const pct = Math.round(s.progress * 100);
   const now = new Date();
-  const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--track" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">${liveTrack(t)}<i class="prog-done" style="width:${pct}%"></i><em class="prog-you" style="left:${pct}%"></em></div>
+  const summary = s.phase === 'arrived' ? '' : `<div class="prog prog--track" role="progressbar" aria-label="Hur långt du har kommit" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}">${liveTrack(t)}<i class="prog-done" style="width:${pct}%"></i><em class="prog-you" style="left:calc(8px + (100% - 16px) * ${(pct / 100).toFixed(3)})"></em></div>
     <p class="prog-meta"><span>Nu ${esc(hm(now))}</span><span>${s.remaining ? `${esc(s.remaining)} kvar` : ''}</span></p>`;
   // Q43: the title says what to do, the box when: stops left on board, else minutes, or
   // the clock time when more than an hour away.
@@ -2284,6 +2285,9 @@ async function updateVehicles() {
     vehiclesLayer.clearLayers();
     return;
   }
+  // F-095: nothing fetched or drawn while the panel covers the map (the live view opens so);
+  // the map's own size says so, and it is asked again as soon as the map shows.
+  if (map.getSize().y < 120) return;
   if (vehiclesBusy) { vehiclesAgain = true; return; }
   vehiclesBusy = true;
   try {

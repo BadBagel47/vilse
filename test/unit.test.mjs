@@ -818,4 +818,9 @@ test('shared trips and riding together (F-072, F-073)', () => {
   assert.equal(hit.ride, later);
   assert.equal(hit.after.length, 1, 'the walk on to your own destination');
   assert.equal(withSameRide([{ legs: [walk('16:50', '16:55', 400), later] }], 'Buss 11', ref, { from: new Date('2026-12-11T17:00:00+01:00').getTime() }), null, 'leaves before you can');
+  // B-051: of two ways to the same bus, the one that leaves latest (the least waiting).
+  const byNine = { legs: [walk('16:20', '16:25', 200), leg('JNY', 'Länstrafik - Buss 9', '9', '16:26', '16:32'), walk('16:32', '16:35', 100), later] };
+  const direct = { legs: [walk('16:50', '16:55', 400), later] };
+  assert.equal(withSameRide([byNine, direct], 'Buss 11', ref).trip, direct);
+  assert.equal(withSameRide([direct, byNine], 'Buss 11', ref).trip, direct);
 });
