@@ -4,7 +4,8 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- Nothing ready to run (run of 2026-12-12 done).
+- **A** – Sonnet, standard level – B-049: the folded card's foot and map button less low
+- **B** – Opus 5.5, strong level – B-048: bus routes along the roads also from big stations and on route variants
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -21,7 +22,10 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-048 | Medium | New (owner, 2026-12-12, phone screenshot of a trip with bus 1 and 107: "De gula bussarnas rutter går inte längs vägarna?") | A ride is drawn along the line's road shape only when its first and last stop lie within 150 m of the shape and the stops between fit it; else straight lines between the stops. Checked with a real 107 trip (Uppsala Centralstation → Vreta, 2026-12-14): Uppsala Centralstation's position is 151 m from the shape and Uppsala Science Park 337 m (a route variant the stored shapes lack), so neither direction fits and the ride falls back to straight lines; from Rosendalsvägen the shape fits. The shape itself follows the roads (checked on the map). Fix: a little more room at the ends (e.g. 250 m, big stations), keep the line's route variants that the trips use (not only the most common), and when none fits, follow the shape for the part that does and straight lines only for the rest |
+| B-049 | Low | New (owner, 2026-12-12, phone screenshot of folded cards: "Karta och texten till vänster ligger lite långt ner i layouten. Var det justering som gjordes nu?") | Yes, from B-047: the folded card's foot was made as tall as the 44 px map button (so the lines row could have the whole width), which put "Gå 11:52, om …" and the button low with extra room above them. Fix: a smaller map button on folded cards (about 36 px to the eye, 44 px to tap) and the foot only as tall as that, so the card is about as compact as before |
 
 ## Done
 
