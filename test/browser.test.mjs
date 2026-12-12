@@ -129,6 +129,13 @@ try {
   // F-093 (Q66): the choices row holds the time and "Val", with no sideways scrolling; "Val"
   // opens the other choices, which wrap.
   assert.equal(await page.locator('.toolbar > *').count(), 2);
+  // F-094: smaller choices: 34 px to the eye, still 44 px to tap.
+  {
+    const r = await page.locator('.toolbar .cp').first().boundingBox();
+    assert.ok(r.height <= 36, `small chip (${r.height})`);
+    const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('.cp') != null, { x: r.x + r.width / 2, y: r.y - 4 });
+    assert.ok(hit, 'a tap just above the chip still hits it');
+  }
   assert.ok(await page.locator('.toolbar').evaluate((t) => t.scrollWidth <= t.clientWidth), 'the row fits');
   assert.equal(await page.locator('#list-opts').isHidden(), true);
   await page.locator('[data-action="list-opts"]').click();
@@ -536,6 +543,10 @@ try {
     assert.match(await card.locator('.legs .badge--chg [aria-hidden="true"]').last().innerText(), /^\d+$/);
     assert.match(await card.locator('.legs .badge--chg .sr-only').textContent(), /^\d+ min att byta$/);
     assert.doesNotMatch(await card.locator('.trip-foot').innerText(), /byte/);
+    // B-047: the lines row has the whole width: one line, not under the map button.
+    const lr = await card.evaluate((b) => { const l = b.querySelector('.legs').getBoundingClientRect(); const m = b.parentElement.querySelector('.trip-map').getBoundingClientRect(); return { h: l.height, overlap: l.bottom > m.top + 1 && l.right > m.left }; });
+    assert.ok(lr.h < 40, `one line (${lr.h})`);
+    assert.equal(lr.overlap, false, 'the map button beside the foot only');
     // In order: bus 3, the change, train 40.
     assert.deepEqual(await card.locator('.legs .badge').evaluateAll((els) => els.map((e) => (e.classList.contains('badge--chg') ? 'chg' : e.classList.contains('badge--walk') ? 'walk' : 'ride'))), ['walk', 'ride', 'chg', 'ride', 'walk']);
   }

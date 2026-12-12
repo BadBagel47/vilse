@@ -799,8 +799,8 @@ html .gk-root .gk-bar > span:last-child { text-wrap: balance; }
 @media (prefers-reduced-motion: reduce) { .trips--fold .fold-part { animation: none; } }
 /* Folded: the map button beside the lines and the foot, the foot only as high as its text.
    B-034: only those rows leave room for it, so the duration stays at the right edge. */
-.trip--folded .legs, .trip--folded .trip-foot { padding-right: 52px; }
-.trip--folded .trip-foot { min-height: 0; margin-top: 2px; }
+/* B-047: the lines row gets the whole width; the map button sits beside the foot only, which is as high as the button */
+.trip--folded .trip-foot { padding-right: 52px; min-height: 44px; margin: -4px 0 -2px; }
 
 /* B-039: the live view's bar in parts (walks, rides, waits) like the cards, the part already
    travelled paler and a dot where you are now */
@@ -895,3 +895,15 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 /* B-044: the map buttons step aside while the panel slides, and come back where it stops */
 .fab, .zoom-btns { transition: opacity .12s; }
 .sheet-moving .fab, .sheet-moving .zoom-btns, .sheet-moving .map-menu { opacity: 0; pointer-events: none; }
+
+/* F-094 (D-036): the list's choices smaller: 34 px to the eye, 44 px to tap (an invisible
+   edge above and below), smaller text; a light teal look when chosen instead of black */
+.toolbar { flex-wrap: wrap; overflow: visible; padding-bottom: 0; row-gap: 10px; }
+.toolbar .cp, .opts .cp { min-height: 34px; padding: 0 11px 0 10px; gap: 5px; font-size: .875rem; }
+.toolbar .cp::after, .opts .cp::after { content: ""; position: absolute; inset: -5px 0; }
+.toolbar .cp .btn-icon, .opts .cp .btn-icon, .toolbar .cp .mode-icon, .opts .cp .mode-icon { width: 15px; height: 15px; }
+.toolbar .cp-down, .opts .cp-down { width: 14px; height: 14px; }
+.toolbar .cp--sel, .toolbar .cp[aria-pressed="true"], .opts .cp--sel, .opts .cp[aria-pressed="true"] { background: var(--pressed-accent); color: var(--accent-ink); border-color: transparent; }
+.theme-dark .toolbar .cp--sel, .theme-dark .toolbar .cp[aria-pressed="true"], .theme-dark .opts .cp--sel, .theme-dark .opts .cp[aria-pressed="true"] { background: #1f3533; color: #5eead4; }
+.toolbar .cp--sel .cp-down, .opts .cp--sel .cp-down { color: inherit; }
+.opts { row-gap: 10px; }

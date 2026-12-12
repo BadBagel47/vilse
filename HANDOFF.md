@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-12 (F-094, B-047 published):** smaller list choices; the lines row on one line. Not tried on a phone.
 0. **2026-12-11 (F-091, F-092, F-093, B-044, B-045, B-046 published):** reviewed by a second model (Fable; findings fixed). F-092 uses ResRobot's `minChangeTime` (the v2.1 spec has no extra-minutes setting: https://raw.githubusercontent.com/trafiklab/openApi-docs/master/resrobot-v21.yaml), so the choice reads "minst N min". Not tried on a phone: the sliding panel, riding together with your own stops.
 0. **2026-12-11 (B-041, B-042, B-043 published):** forms open tall enough for their buttons, shorter position notices, room around a dragged saved trip. Not tried on a phone. geo-kit F-026 (the bar too wide when its text wraps) still applies to geo-kit's other bars.
 0. **2026-12-11 (F-089, B-040, F-090 published):** reviewed by a second model (Fable; fixed: follow mode on a hidden map, the live view at half from its card). Not tried on a phone: the full-screen live view, dragging down for the map, the change times in the row.
