@@ -23,7 +23,13 @@ body[data-view=a] .col--a,body[data-view=b] .col--b,body[data-view=c] .col--c{di
 .grip{width:40px;height:5px;border-radius:9px;background:var(--muted);opacity:.5;margin:0 auto 10px}
 .title{font-size:21px;font-weight:800;margin:0}.sub{color:var(--muted);font-size:14px;margin:0 0 10px}
 .bar{display:flex;gap:8px;margin-bottom:12px}
-.cp{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 14px;border-radius:999px;font-size:15px;font-weight:600;background:var(--ink);color:var(--panel)}
+.cp{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;min-height:48px;padding:4px 16px;border-radius:999px;font-size:17px;font-weight:600;background:var(--ink);color:var(--panel)}
+.cp svg{width:18px;height:18px}
+/* smaller choices: 34 px to the eye, still 44 px to the finger (the invisible edge around), lighter when chosen */
+.bar--s{gap:6px;margin:4px 0 14px}
+.bar--s .cp{position:relative;min-height:34px;padding:2px 12px;gap:5px;font-size:14.5px;background:var(--soft);color:var(--accent-ink);border:1px solid transparent}
+.bar--s .cp::after{content:"";position:absolute;inset:-5px 0}
+.bar--s .cp svg{width:15px;height:15px}
 svg{width:16px;height:16px;flex:none}
 .badge{display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:2px 8px;font-weight:800;color:#fff;font-size:15px}
 .g{background:var(--green)}.y{background:var(--yellow);color:#1b1f24}
@@ -67,7 +73,7 @@ svg{width:16px;height:16px;flex:none}
 <body data-view="b">
 <header>
   <h1>Lista med linjer – skiss</h1>
-  <p class="lead">Samma sex resor tre gånger: som i dag, med bara en linje mellan resorna och kartknappen under, och med en stor siffra för när du ska gå. Resorna är påhittade, tidtabellen ritas som om klockan är 09:50.</p>
+  <p class="lead">Samma sex resor tre gånger: som i dag, med bara en linje mellan resorna och kartknappen under, och med en stor siffra för när du ska gå. De två nya har också mindre val överst. Resorna är påhittade, tidtabellen ritas som om klockan är 09:50.</p>
   <div class="tabs" role="group" aria-label="Variant">
     <button type="button" data-v="a" aria-pressed="false">I dag</button>
     <button type="button" data-v="b" aria-pressed="true">Linjer</button>
@@ -77,8 +83,8 @@ svg{width:16px;height:16px;flex:none}
 <main>
   <section class="col col--a"><h2>I dag</h2><p class="what">Inramade kort, kartknappen till höger.</p><div class="phone" id="pa"></div>
     <div class="notes"><p>Kartknappen tar plats till höger, så raden med bussar bryts på 11:52-resan (B-047), och kortens ramar och luft tar plats.</p></div></section>
-  <section class="col col--b"><h2>Linjer</h2><p class="what">Bara en linje mellan resorna, kartknappen under.</p><div class="phone" id="pb"></div>
-    <div class="notes"><p>Ingen ram: den rekommenderade resan har en svag bakgrund i stället. Kartknappen ligger på samma rad som när du ska gå, så raden med bussar får hela bredden och bryts inte.</p></div></section>
+  <section class="col col--b"><h2>Linjer</h2><p class="what">Bara en linje mellan resorna, kartknappen under, mindre val överst.</p><div class="phone" id="pb"></div>
+    <div class="notes"><p>Ingen ram: den rekommenderade resan har en svag bakgrund i stället. Kartknappen ligger på samma rad som när du ska gå, så raden med bussar får hela bredden och bryts inte.</p><p>Valen överst är mindre (34 px höga i stället för 48, mindre text) och ljusa i stället för svarta när de är valda. Ytan att trycka på är fortfarande 44 px hög.</p></div></section>
   <section class="col col--c"><h2>Linjer + tid till avgång</h2><p class="what">Som "Linjer", med en stor siffra till vänster.</p><div class="phone" id="pc"></div>
     <div class="notes"><p>Den stora siffran säger hur länge tills du ska gå, över en timme i timmar och minuter. Restiden flyttar upp bredvid tiderna. Det mesta som syns först är det du behöver nu.</p></div></section>
 </main>
@@ -103,15 +109,18 @@ svg{width:16px;height:16px;flex:none}
   const bar = (l) => `<div class="tl" aria-hidden="true">${l.map(([k, v]) => `<i class="${k === 'w' ? 'wk' : k === 'c' ? 'wt' : ''}" style="flex:${k === 'w' || k === 'c' ? v : 14};${k === 'g' ? 'background:var(--green)' : k === 'y' ? 'background:var(--yellow)' : ''}"></i>`).join('')}</div>`;
   const inText = (m) => (m < 60 ? `om ${m} min` : `om ${Math.floor(m / 60)} h ${m % 60} min`);
   const leave = (t) => `Gå ${t[0]}, ${inText(t[4])}${t[5] ? ` · från ${t[6]} · 1 byte · byte: läge A → B, 3 min` : ''}`;
-  const head = '<div class="grip"></div><p class="title">Till platsen på kartan</p><p class="sub">Från din position</p><div class="bar"><span class="cp">Avgår nu</span><span class="cp">Val (1)</span></div>';
-  document.getElementById('pa').innerHTML = head + `<div class="cards">${trips.map((t) => `<div class="card${t[5] ? ' rec' : ''}">${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
+  const clockI = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  const tuneI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
+  const downI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const head = (small) => `<div class="grip"></div><p class="title">Till platsen på kartan</p><p class="sub">Från din position</p><div class="bar${small ? ' bar--s' : ''}"><span class="cp">${clockI}Framme i morgon 11:00${downI}</span><span class="cp">${tuneI}Val (1)${downI}</span></div>`;
+  document.getElementById('pa').innerHTML = head(false) + `<div class="cards">${trips.map((t) => `<div class="card${t[5] ? ' rec' : ''}">${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
     <div class="times"><b>${t[0]} – ${t[1]}</b><span>${t[2]}</span></div>${legs(t[3])}${t[5] ? bar(t[3]) : ''}<div class="foot">${leave(t)}</div><span class="mapb${t[5] ? ' on' : ''}">${mapI}</span></div>`).join('')}</div>`;
   const under = (t) => `<div class="under"><span class="foot">${leave(t)}</span><span class="maplink${t[5] ? ' on' : ''}">${mapI}Karta</span></div>`;
-  document.getElementById('pb').innerHTML = head + `<div class="rows">${trips.map((t) => `<div class="row${t[5] ? ' rec' : ''}">${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
+  document.getElementById('pb').innerHTML = head(true) + `<div class="rows">${trips.map((t) => `<div class="row${t[5] ? ' rec' : ''}">${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
     <div class="times"><b>${t[0]} – ${t[1]}</b><span>${t[2]}</span></div>${legs(t[3])}${t[5] ? bar(t[3]) : ''}${under(t)}</div>`).join('')}</div>`;
   const lft = (m) => (m < 60 ? `<div class="lft${m <= 15 ? ' soon' : ''}"><b>${m}</b><span>min</span></div>` : `<div class="lft"><b>${Math.floor(m / 60)} h</b><span>${m % 60} min</span></div>`);
   const underC = (t) => `<div class="under"><span class="foot">${t[5] ? `Från ${t[6]} · byte: läge A → B, 3 min` : '&nbsp;'}</span><span class="maplink${t[5] ? ' on' : ''}">${mapI}Karta</span></div>`;
-  document.getElementById('pc').innerHTML = head + `<div class="rows">${trips.map((t) => `<div class="row c3${t[5] ? ' rec' : ''}">${lft(t[4])}${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
+  document.getElementById('pc').innerHTML = head(true) + `<div class="rows">${trips.map((t) => `<div class="row c3${t[5] ? ' rec' : ''}">${lft(t[4])}${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
     <div class="times"><b>${t[0]} – ${t[1]}</b><span>${t[2]}</span></div>${legs(t[3])}${t[5] ? bar(t[3]) : ''}${underC(t)}</div>`).join('')}</div>`;
   const btns = [...document.querySelectorAll('.tabs button')];
   const set = (v) => { document.body.dataset.view = v; btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
