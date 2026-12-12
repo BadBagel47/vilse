@@ -4,7 +4,7 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- Nothing ready to run (runs of 2026-12-12 done).
+- **A** – Sonnet, standard level – B-050: the position dot on the live bar inside the margins
 - Parked: F-085 (own address), F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
@@ -21,7 +21,9 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-050 | Low | New (owner, 2026-12-13, phone screenshot of the live view before the trip has started: "Gåpricken i linjen börjar utanför marginalerna") | The blue "you are here" dot on the live view's bar (B-039) is centred on the progress point; at the start (0 %) half of it sits outside the bar's left end, past the panel's margin (and at the end past the right). Fix: the dot moves within the bar (its centre from 8 px in to 8 px before the end), so it always stays inside the margins |
 
 ## Done
 
