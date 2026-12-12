@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skiss: lista med linjer</title>
+<meta name="claude:search" content="En skiss av en reseapps resultatlista i tre varianter: inramade kort som i dag, resor åtskilda bara av tunna linjer med kartknappen under, och samma lista med en stor kolumn för tiden tills man ska gå. Påhittade bussresor i Uppsala.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9ecef,#0b0d10);--panel:light-dark(#fff,#16191e);--ink:light-dark(#1b1f24,#eef1f5);--muted:light-dark(#5b636e,#a3abb6);--line:light-dark(#e3e6ea,#2a2f37);--accent:#0f766e;--accent-ink:light-dark(#0f766e,#5eead4);--soft:light-dark(#e6f4f2,#1f3533);--green:#3f9a35;--yellow:#f5b700;--late:light-dark(#9a5b00,#f5b74a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:20px 16px 6px}
+h1{margin:0;font-size:clamp(24px,5vw,34px);line-height:1.1}
+.lead{margin:6px 0 0;color:var(--muted);max-width:68ch}
+.tabs{display:flex;gap:6px;margin:14px 0 4px;flex-wrap:wrap}
+.tabs button{font:inherit;font-weight:650;min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:8px 16px 32px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.col{display:none}
+body[data-view=a] .col--a,body[data-view=b] .col--b,body[data-view=c] .col--c{display:block}
+@media(min-width:1000px){.tabs{display:none}main{grid-template-columns:repeat(3,minmax(0,1fr))}.col{display:block}}
+.col h2{margin:0 0 2px;font-size:18px}.col .what{margin:0 0 10px;color:var(--muted);font-size:14px}
+.phone{background:var(--panel);border-radius:22px;box-shadow:0 2px 14px rgba(0,0,0,.12);overflow:hidden;max-width:412px;margin:0 auto;padding:10px 16px 18px}
+.grip{width:40px;height:5px;border-radius:9px;background:var(--muted);opacity:.5;margin:0 auto 10px}
+.title{font-size:21px;font-weight:800;margin:0}.sub{color:var(--muted);font-size:14px;margin:0 0 10px}
+.bar{display:flex;gap:8px;margin-bottom:12px}
+.cp{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 14px;border-radius:999px;font-size:15px;font-weight:600;background:var(--ink);color:var(--panel)}
+svg{width:16px;height:16px;flex:none}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:7px;padding:2px 8px;font-weight:800;color:#fff;font-size:15px}
+.g{background:var(--green)}.y{background:var(--yellow);color:#1b1f24}
+.legs{display:flex;align-items:center;gap:5px;flex-wrap:wrap;color:var(--muted);font-size:14.5px;font-weight:650}
+.legs .w,.legs .c{display:inline-flex;align-items:center;gap:2px}
+.sep{opacity:.55}
+.times{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.times b{font-size:19px;font-variant-numeric:tabular-nums;font-weight:750}.times span{font-weight:650;white-space:nowrap}
+.flag{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;font-weight:700;color:var(--accent-ink);background:var(--soft);border-radius:7px;padding:2px 8px;justify-self:start}
+.foot{color:var(--muted);font-size:14px}
+.tl{display:flex;gap:2px;height:5px}.tl i{border-radius:3px}
+.tl .wk{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 6px);opacity:.55}
+.tl .wt{background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 6px)}
+/* A: today's framed cards */
+.cards{display:grid;gap:8px}
+.card{border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:6px;position:relative}
+.card.rec{border:2px solid var(--accent)}
+.card .legs,.card .foot{padding-right:52px}
+.card .mapb{position:absolute;right:10px;bottom:10px}
+.mapb{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--ink)}
+.mapb.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* B and C: rows with a line between them, the map button under */
+.rows{margin:0 -16px}
+.row{padding:12px 16px;border-top:1px solid var(--line);display:grid;gap:6px}
+.row:first-child{border-top:0}
+.row.rec{background:var(--soft)}
+.under{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.maplink{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:2px 12px;border-radius:999px;border:1px solid var(--line);font-size:14px;font-weight:650;color:var(--accent-ink)}
+.maplink.on{background:var(--accent);border-color:var(--accent);color:#fff}
+/* C: a column with the time until you leave */
+.row.c3{grid-template-columns:64px minmax(0,1fr);column-gap:12px}
+.row.c3>.lft{grid-row:1/span 4;text-align:left;padding-top:2px}
+.lft b{display:block;font-size:28px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
+.lft span{font-size:13px;font-weight:650;color:var(--muted)}
+.lft.soon b{color:var(--accent-ink)}
+.row.c3>:not(.lft){grid-column:2}
+.notes{max-width:412px;margin:12px auto 0;font-size:15px}
+.notes p{margin:0 0 6px}
+.label{max-width:1240px;margin:0 auto;padding:0 16px 24px;color:var(--muted);font-size:13px}
+</style></head>
+<body data-view="b">
+<header>
+  <h1>Lista med linjer – skiss</h1>
+  <p class="lead">Samma sex resor tre gånger: som i dag, med bara en linje mellan resorna och kartknappen under, och med en stor siffra för när du ska gå. Resorna är påhittade, tidtabellen ritas som om klockan är 09:50.</p>
+  <div class="tabs" role="group" aria-label="Variant">
+    <button type="button" data-v="a" aria-pressed="false">I dag</button>
+    <button type="button" data-v="b" aria-pressed="true">Linjer</button>
+    <button type="button" data-v="c" aria-pressed="false">Linjer + tid till avgång</button>
+  </div>
+</header>
+<main>
+  <section class="col col--a"><h2>I dag</h2><p class="what">Inramade kort, kartknappen till höger.</p><div class="phone" id="pa"></div>
+    <div class="notes"><p>Kartknappen tar plats till höger, så raden med bussar bryts på 11:52-resan (B-047), och kortens ramar och luft tar plats.</p></div></section>
+  <section class="col col--b"><h2>Linjer</h2><p class="what">Bara en linje mellan resorna, kartknappen under.</p><div class="phone" id="pb"></div>
+    <div class="notes"><p>Ingen ram: den rekommenderade resan har en svag bakgrund i stället. Kartknappen ligger på samma rad som när du ska gå, så raden med bussar får hela bredden och bryts inte.</p></div></section>
+  <section class="col col--c"><h2>Linjer + tid till avgång</h2><p class="what">Som "Linjer", med en stor siffra till vänster.</p><div class="phone" id="pc"></div>
+    <div class="notes"><p>Den stora siffran säger hur länge tills du ska gå, över en timme i timmar och minuter. Restiden flyttar upp bredvid tiderna. Det mesta som syns först är det du behöver nu.</p></div></section>
+</main>
+<p class="label">Skiss med påhittade resor – inte appen. Färger och former som i Vilse.</p>
+<script>
+{
+  const walk = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4" r="2" fill="currentColor"/><path d="M10 22l2-7 3 3v6M8 12l2-4 4 1 2 4 3 1M10 8l-1 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const bus = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11h14M8 21v-3M16 21v-3" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="14.5" r="1" fill="currentColor"/><circle cx="15.5" cy="14.5" r="1" fill="currentColor"/></svg>';
+  const swap = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const mapI = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  const star = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
+  // [dep, arr, duration, legs, leave in minutes, rec, first stop]
+  const trips = [
+    ['10:01', '10:58', '57 min', [['w', 6], ['g', 1], ['c', 3], ['y', 107], ['w', 15]], 11, true, 'läge A'],
+    ['11:33', '12:33', '1 h', [['w', 6], ['y', 108], ['w', 29]], 103],
+    ['11:52', '12:56', '1 h 4 min', [['w', 2], ['g', 9], ['c', 12], ['y', 107], ['w', 15]], 122],
+    ['11:57', '12:56', '59 min', [['w', 18], ['y', 107], ['w', 15]], 127],
+    ['13:33', '14:33', '1 h', [['w', 6], ['y', 108], ['w', 29]], 223],
+    ['13:51', '14:58', '1 h 7 min', [['w', 2], ['g', 9], ['c', 12], ['y', 107], ['w', 15]], 241],
+  ];
+  const legs = (l) => `<div class="legs">${l.map(([k, v]) => (k === 'w' ? `<span class="w">${walk}${v}</span>` : k === 'c' ? `<span class="c">${swap}${v}</span>` : `<span class="badge ${k}">${bus}${v}</span>`)).join('<span class="sep">›</span>')}</div>`;
+  const bar = (l) => `<div class="tl" aria-hidden="true">${l.map(([k, v]) => `<i class="${k === 'w' ? 'wk' : k === 'c' ? 'wt' : ''}" style="flex:${k === 'w' || k === 'c' ? v : 14};${k === 'g' ? 'background:var(--green)' : k === 'y' ? 'background:var(--yellow)' : ''}"></i>`).join('')}</div>`;
+  const inText = (m) => (m < 60 ? `om ${m} min` : `om ${Math.floor(m / 60)} h ${m % 60} min`);
+  const leave = (t) => `Gå ${t[0]}, ${inText(t[4])}${t[5] ? ` · från ${t[6]} · 1 byte · byte: läge A → B, 3 min` : ''}`;
+  const head = '<div class="grip"></div><p class="title">Till platsen på kartan</p><p class="sub">Från din position</p><div class="bar"><span class="cp">Avgår nu</span><span class="cp">Val (1)</span></div>';
+  document.getElementById('pa').innerHTML = head + `<div class="cards">${trips.map((t) => `<div class="card${t[5] ? ' rec' : ''}">${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
+    <div class="times"><b>${t[0]} – ${t[1]}</b><span>${t[2]}</span></div>${legs(t[3])}${t[5] ? bar(t[3]) : ''}<div class="foot">${leave(t)}</div><span class="mapb${t[5] ? ' on' : ''}">${mapI}</span></div>`).join('')}</div>`;
+  const under = (t) => `<div class="under"><span class="foot">${leave(t)}</span><span class="maplink${t[5] ? ' on' : ''}">${mapI}Karta</span></div>`;
+  document.getElementById('pb').innerHTML = head + `<div class="rows">${trips.map((t) => `<div class="row${t[5] ? ' rec' : ''}">${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
+    <div class="times"><b>${t[0]} – ${t[1]}</b><span>${t[2]}</span></div>${legs(t[3])}${t[5] ? bar(t[3]) : ''}${under(t)}</div>`).join('')}</div>`;
+  const lft = (m) => (m < 60 ? `<div class="lft${m <= 15 ? ' soon' : ''}"><b>${m}</b><span>min</span></div>` : `<div class="lft"><b>${Math.floor(m / 60)} h</b><span>${m % 60} min</span></div>`);
+  const underC = (t) => `<div class="under"><span class="foot">${t[5] ? `Från ${t[6]} · byte: läge A → B, 3 min` : '&nbsp;'}</span><span class="maplink${t[5] ? ' on' : ''}">${mapI}Karta</span></div>`;
+  document.getElementById('pc').innerHTML = head + `<div class="rows">${trips.map((t) => `<div class="row c3${t[5] ? ' rec' : ''}">${lft(t[4])}${t[5] ? `<span class="flag">${star}Rekommenderad</span>` : ''}
+    <div class="times"><b>${t[0]} – ${t[1]}</b><span>${t[2]}</span></div>${legs(t[3])}${t[5] ? bar(t[3]) : ''}${underC(t)}</div>`).join('')}</div>`;
+  const btns = [...document.querySelectorAll('.tabs button')];
+  const set = (v) => { document.body.dataset.view = v; btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+  btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.v)));
+}
+</script>
+</body></html>
