@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="sv"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Skiss: kompaktare lista</title>
+<meta name="claude:search" content="En skiss av en reseapps resultatlista för kollektivtrafik i två varianter: dagens inramade kort och en kompaktare lista med streck mellan resorna och liknande avgångar samlade på en rad. En tredje vy visar resans detaljer med nästa avgångar och status i realtid.">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9ecef,#0b0d10);--panel:light-dark(#fff,#16191e);--ink:light-dark(#1b1f24,#eef1f5);--muted:light-dark(#5b636e,#a3abb6);--line:light-dark(#e3e6ea,#2a2f37);--accent:#0f766e;--accent-ink:light-dark(#0f766e,#5eead4);--chip:light-dark(#f1f3f4,#23272e);--green:#3f9a35;--purple:#7c3aed;--late:light-dark(#9a5b00,#f5b74a);--blue:#2563eb}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:20px 16px 8px}
+h1{margin:0;font-size:clamp(24px,5vw,34px);line-height:1.1}
+.lead{margin:6px 0 0;color:var(--muted);max-width:68ch}
+.tabs{display:flex;gap:6px;margin:14px 0 4px;flex-wrap:wrap}
+.tabs button{font:inherit;font-weight:650;min-height:44px;padding:8px 16px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+main{max-width:1240px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.col{display:none}
+body[data-view=now] .col--now,body[data-view=compact] .col--compact,body[data-view=detail] .col--detail{display:block}
+@media(min-width:1000px){.tabs{display:none}main{grid-template-columns:repeat(3,minmax(0,1fr))}.col{display:block}}
+.col h2{margin:0 0 8px;font-size:18px}
+.phone{background:var(--panel);border-radius:22px;box-shadow:0 2px 14px rgba(0,0,0,.12);overflow:hidden;max-width:412px;margin:0 auto}
+.map{height:70px;background:linear-gradient(135deg,light-dark(#dfe9d8,#1d2a22),light-dark(#eef1e6,#202a26))}
+.sheet{border-radius:22px 22px 0 0;margin-top:-18px;background:var(--panel);position:relative;padding:8px 14px 16px}
+.grip{width:40px;height:5px;border-radius:9px;background:var(--muted);opacity:.5;margin:0 auto 10px}
+.title{font-size:20px;font-weight:800;margin:0}.sub{color:var(--muted);font-size:14px;margin:0 0 10px}
+.bar{display:flex;gap:8px;margin-bottom:10px}
+.cp{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:4px 14px;border:1px solid var(--line);border-radius:999px;font-size:15px}
+.badge{display:inline-flex;align-items:center;gap:4px;border-radius:6px;padding:1px 7px;font-weight:800;color:#fff;font-size:14px;line-height:1.5}
+.b9{background:var(--green)}.b40{background:var(--purple)}.b5{background:var(--green)}.b865{background:#f5b700;color:#1b1f24}
+.legs{display:flex;align-items:center;gap:4px;flex-wrap:wrap;color:var(--muted);font-size:14px;font-weight:600}
+.legs .sep{opacity:.6}
+.times{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.times b{font-size:19px;font-variant-numeric:tabular-nums}.times span{font-weight:650;white-space:nowrap}
+.flag{display:inline-flex;gap:4px;align-items:center;font-size:12.5px;font-weight:700;color:var(--accent-ink);background:light-dark(#e6f4f2,#1f3533);border-radius:7px;padding:2px 8px}
+.foot{color:var(--muted);font-size:14px}
+.tl{display:flex;gap:2px;height:6px;margin:6px 0 2px}.tl i{border-radius:3px}
+.tl .w{background:repeating-linear-gradient(90deg,var(--muted) 0 3px,transparent 3px 6px);height:3px;margin-top:1.5px;opacity:.6}
+.tl .wt{background:repeating-linear-gradient(135deg,var(--line) 0 3px,transparent 3px 6px)}
+/* today: framed cards */
+.cards{display:grid;gap:8px}
+.card{border:1px solid var(--line);border-radius:16px;padding:12px 14px;display:grid;gap:6px;position:relative}
+.card.rec{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.mapbtn{position:absolute;right:10px;bottom:10px;width:40px;height:40px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);font-size:16px}
+/* compact: rows with a line between them */
+.rows{margin:0 -14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 14px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .times{grid-column:1/-1}
+.row .meta{color:var(--muted);font-size:14px}
+.row .also{color:var(--ink);font-size:14px}
+.row.rec .times b::after{content:"";}
+.mini{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center;color:var(--muted);font-size:14px;align-self:end;grid-column:2;grid-row:2/4}
+.num{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#e8590c;color:#fff;font-size:12px;font-weight:800;margin-left:4px;vertical-align:1px;flex:none}
+/* details */
+.it{list-style:none;margin:0;padding:0}
+.it>li{display:grid;grid-template-columns:44px 18px minmax(0,1fr);column-gap:10px}
+.t{font-weight:700;padding-top:6px;font-variant-numeric:tabular-nums;font-size:15px}
+.rail{position:relative}.rail::before{content:"";position:absolute;left:7px;top:16px;bottom:-16px;width:4px;border-radius:2px;background:var(--c,transparent)}
+.rail.walk::before{background:repeating-linear-gradient(var(--muted) 0 3px,transparent 3px 8px)}
+.dot{position:absolute;left:1px;top:8px;width:16px;height:16px;border-radius:50%;background:var(--panel);border:4px solid var(--dc,var(--muted));z-index:1}
+.c{padding:6px 0 12px}.n{font-weight:700}.s{color:var(--muted);font-size:14.5px;margin-top:3px;display:grid;gap:4px;justify-items:start}
+.line{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--ink)}
+.status{font-size:13px;font-weight:700;border-radius:7px;padding:1px 7px;background:light-dark(#e6f4f2,#1f3533);color:var(--accent-ink)}
+.status.gone{background:var(--chip);color:var(--muted)}
+.alsoD{color:var(--accent-ink);font-weight:650;font-size:14.5px}
+.chg{background:var(--chip);border-radius:12px;padding:6px 12px;font-weight:650;font-size:14px;color:var(--ink)}.chg span{display:block;color:var(--muted);font-weight:500}
+.stops{color:var(--accent-ink);font-weight:650}
+.notes{max-width:412px;margin:12px auto 0;padding:0 4px;color:var(--ink);font-size:15px}
+.notes ol{margin:6px 0 0;padding-left:22px;display:grid;gap:6px}.notes li::marker{color:#e8590c;font-weight:800}
+.notes p{margin:0;color:var(--muted)}
+.label{max-width:1240px;margin:0 auto;padding:0 16px 24px;color:var(--muted);font-size:13px}
+</style></head>
+<body data-view="compact">
+<header>
+  <h1>Kompaktare lista – skiss</h1>
+  <p class="lead">Dagens lista bredvid en kompaktare variant med idéer från Google Maps, och resans detaljer med nästa avgångar och status i realtid. De orange siffrorna hör till listan under varje telefon.</p>
+  <div class="tabs" role="group" aria-label="Vy">
+    <button type="button" data-v="now" aria-pressed="false">I dag</button>
+    <button type="button" data-v="compact" aria-pressed="true">Kompakt</button>
+    <button type="button" data-v="detail" aria-pressed="false">Detaljer</button>
+  </div>
+</header>
+<main>
+  <section class="col col--now" aria-labelledby="h-now">
+    <h2 id="h-now">I dag</h2>
+    <div class="phone"><div class="map"></div><div class="sheet"><div class="grip"></div>
+      <p class="title">Till Upplands Väsby</p><p class="sub">Från din position</p>
+      <div class="bar"><span class="cp">◷ Avgår nu ▾</span><span class="cp">⚙ Val ▾</span></div>
+      <div class="cards">
+        <div class="card rec"><span><span class="flag">☆ Rekommenderad</span></span>
+          <div class="times"><b>18:52 – 19:54</b><span>1 h 2 min</span></div>
+          <div class="legs">🚶1 <span class="sep">›</span> <span class="badge b9">🚌 9</span> <span class="sep">›</span> ⇅24 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="tl"><i class="w" style="flex:1"></i><i style="flex:9;background:var(--green)"></i><i class="wt" style="flex:24"></i><i style="flex:28;background:var(--purple)"></i></div>
+          <div class="foot">Gå 18:52, om 9 min · från läge A · 1 byte · byte 24 min</div><span class="mapbtn">⌖</span></div>
+        <div class="card"><div class="times"><b>18:59 – 19:54</b><span>55 min</span></div>
+          <div class="legs">🚶6 <span class="sep">›</span> <span class="badge b5">🚌 5</span> <span class="sep">›</span> ⇅12 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="foot">Gå 18:59, om 16 min</div><span class="mapbtn">⌖</span></div>
+        <div class="card"><div class="times"><b>19:02 – 19:54</b><span>52 min</span></div>
+          <div class="legs">🚶24 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="foot">Gå 19:02, om 19 min</div><span class="mapbtn">⌖</span></div>
+        <div class="card"><div class="times"><b>19:12 – 20:24</b><span>1 h 12 min</span></div>
+          <div class="legs">🚶1 <span class="sep">›</span> <span class="badge b9">🚌 9</span> <span class="sep">›</span> ⇅44 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="foot">Gå 19:12, om 29 min</div><span class="mapbtn">⌖</span></div>
+      </div>
+    </div></div>
+    <div class="notes"><p>Inramade kort med luft runt varje: ungefär fyra resor syns.</p></div>
+  </section>
+
+  <section class="col col--compact" aria-labelledby="h-compact">
+    <h2 id="h-compact">Kompakt</h2>
+    <div class="phone"><div class="map"></div><div class="sheet"><div class="grip"></div>
+      <p class="title">Till Upplands Väsby</p><p class="sub">Från din position</p>
+      <div class="bar"><span class="cp">◷ Avgår nu ▾</span><span class="cp">⚙ Val ▾</span></div>
+      <div class="rows">
+        <div class="row rec"><div class="times"><b>18:52 – 19:54</b><span>1 h 2 min</span></div>
+          <div class="legs">🚶1 <span class="sep">›</span> <span class="badge b9">🚌 9</span> <span class="sep">›</span> ⇅24 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="meta"><span class="flag">☆ Rekommenderad</span> 18:53 från Odensgatan, läge A<span class="num">3</span></div>
+          <div class="also">Även 19:13, 19:33<span class="num">2</span></div><span class="mini">⌖</span></div>
+        <div class="row"><div class="times"><b>18:59 – 19:54</b><span>55 min</span></div>
+          <div class="legs">🚶6 <span class="sep">›</span> <span class="badge b5">🚌 5</span> <span class="sep">›</span> ⇅12 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="meta">19:05 från Ekonomikum</div>
+          <div class="also">Även 19:25, 19:45</div><span class="mini">⌖</span></div>
+        <div class="row"><div class="times"><b>19:02 – 19:54</b><span>52 min</span></div>
+          <div class="legs">🚶24 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="meta">19:26 från Uppsala C</div>
+          <div class="also">Även 19:54, 20:26</div><span class="mini">⌖</span></div>
+        <div class="row"><div class="times"><b>19:12 – 20:39</b><span>1 h 27 min</span></div>
+          <div class="legs">🚶1 <span class="sep">›</span> <span class="badge b9">🚌 9</span> <span class="sep">›</span> <span class="badge b865">🚌 865</span> <span class="sep">›</span> <span class="badge b40">🚆 41</span></div>
+          <div class="meta">19:13 från Odensgatan, läge A</div><span class="mini">⌖</span></div>
+        <div class="row"><div class="times"><b>19:33 – 20:24</b><span>51 min</span></div>
+          <div class="legs">🚶1 <span class="sep">›</span> <span class="badge b9">🚌 9</span> <span class="sep">›</span> ⇅4 <span class="sep">›</span> <span class="badge b40">🚆 40</span></div>
+          <div class="meta">19:33 från Odensgatan, läge A · <span style="color:var(--late);font-weight:700">byte 4 min</span></div><span class="mini">⌖</span></div>
+      </div>
+    </div></div>
+    <div class="notes"><ol>
+      <li>Streck mellan resorna i stället för ramar: inget tomrum runt varje kort, ungefär fem resor syns. Den rekommenderade resan märks med sin flagga i stället för en ram.</li>
+      <li>Samma bussar från samma hållplats senare samlas på en rad: "Även 19:13, 19:33". Listan blir kortare och du ser direkt nästa chans.</li>
+      <li>Påstigningen på en rad: "18:53 från Odensgatan, läge A". När du ska gå visas i detaljerna och i resevyn.</li>
+    </ol></div>
+  </section>
+
+  <section class="col col--detail" aria-labelledby="h-detail">
+    <h2 id="h-detail">Detaljer</h2>
+    <div class="phone"><div class="map"></div><div class="sheet"><div class="grip"></div>
+      <p class="title">18:52 – 19:54</p><p class="sub">1 h 2 min · 1 byte · till Upplands Väsby</p>
+      <ol class="it">
+        <li><span class="t">18:52</span><span class="rail walk"><span class="dot"></span></span><div class="c"><div class="n">Din position</div><div class="s">Gå 60 m, ca 1 min</div></div></li>
+        <li><span class="t">18:53</span><span class="rail" style="--c:var(--green)"><span class="dot" style="--dc:var(--green)"></span></span><div class="c"><div class="n">Uppsala Odensgatan, läge A</div>
+          <div class="s"><span class="line"><span class="badge b9">🚌 9</span>mot Nyckelaxet <span class="status">Om 9 min</span><span class="num">5</span></span>
+          <span class="alsoD">Även 19:13, 19:33<span class="num">4</span></span><span class="stops">9 min, 4 hållplatser ⌄</span></div></div></li>
+        <li><span class="t">19:02</span><span class="rail walk"><span class="dot" style="--dc:var(--green)"></span></span><div class="c"><div class="n">Uppsala Centralstation</div><div class="s"><span class="chg">Gå till Uppsala C, ca 3 min<span>21 min över</span></span></div></div></li>
+        <li><span class="t">19:26</span><span class="rail" style="--c:var(--purple)"><span class="dot" style="--dc:var(--purple)"></span></span><div class="c"><div class="n">Uppsala C, spår 3</div>
+          <div class="s"><span class="line"><span class="badge b40">🚆 40</span>mot Södertälje centrum <span class="status">I tid</span></span>
+          <span class="alsoD">Även 19:54</span><span class="stops">28 min, 3 hållplatser ⌄</span></div></div></li>
+        <li><span class="t">19:54</span><span class="rail"><span class="dot" style="--dc:var(--accent)"></span></span><div class="c"><div class="n">Upplands Väsby</div></div></li>
+      </ol>
+    </div></div>
+    <div class="notes"><ol start="4">
+      <li>Nästa avgångar med samma buss eller tåg direkt vid påstigningen: "Även 19:13, 19:33". Ett tryck kunde byta resan till den senare.</li>
+      <li>Status i realtid vid påstigningen: "Om 9 min", "I tid", "+3 min", "Avgått" – samma uppgift som i dag ligger i textraden längre upp.</li>
+    </ol></div>
+  </section>
+</main>
+<p class="label">Skiss med påhittade tider – inte appen. Färger och former som i Vilse; idéerna är allmänna mönster, inte Google Maps utseende.</p>
+<script>
+{
+  const btns = [...document.querySelectorAll('.tabs button')];
+  const set = (v) => { document.body.dataset.view = v; btns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v))); };
+  btns.forEach((b) => b.addEventListener('click', () => set(b.dataset.v)));
+  document.querySelector('.tabs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const i = btns.findIndex((b) => b.dataset.v === document.body.dataset.view);
+    const n = btns[(i + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length];
+    set(n.dataset.v); n.focus();
+  });
+}
+</script>
+</body></html>
