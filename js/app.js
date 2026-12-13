@@ -1,4 +1,5 @@
-import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.8.0/dist/index.js';
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/index.js';
+import { attachMapControls } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/map.js'; // F-101
 import { WORKER_URL } from './config.js';
 import { parseResponse, parseTrip, vehicle as legVehicle, toDate, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
@@ -476,83 +477,33 @@ function setDest(dest, label = '', notice = null, { plan = null, origin = null, 
   search({ notice });
 }
 
-// A tap sets the destination after a short wait (Q28), so that a double tap (zoom in) or
-// double tap and drag (zoom with one finger, F-041) does not set one too.
-const TAP_WAIT_MS = 250;
+// F-101 (Q68): the map's gestures from geo-kit's map part (its model was Vilse's F-041):
+// double tap zooms in around the finger, double tap-hold-swipe zooms with one hand (down in,
+// up out), a two-finger tap zooms out, a mouse double click zooms in (Shift out); pinching
+// stays Leaflet's. Vilse keeps its own zoom buttons, locate button and remembered view.
+// A single tap (onTap, once a double tap is ruled out, never just after a gesture) sets the
+// destination, or opens a stop when it is just beside a stop dot (B-007).
+const TAP_WAIT_MS = 250; // a stop marker's own click waits as long, so a double tap on it zooms instead
 let tapTimer = null;
 let lastGestureAt = 0;
-map.on('click', (e) => {
-  clearTimeout(tapTimer);
-  if (Date.now() - lastGestureAt < 400) return;
-  // A tap just beside a stop dot opens the stop (B-007): the dot is small for a finger.
-  const st = stopNear(e.containerPoint);
-  tapTimer = setTimeout(() => {
+attachMapControls(map, {
+  lang: 'sv',
+  buttons: false,
+  remember: false,
+  onTap: ({ point, latlng }) => {
+    if (Date.now() - lastGestureAt < 400) return; // e.g. the tap that closed the map menu
+    const st = stopNear(point);
     if (st) return openStopFromMap(st);
     state.when = null;
-    setDest({ lat: e.latlng.lat, lon: e.latlng.lng });
-  }, TAP_WAIT_MS);
+    setDest({ lat: latlng.lat, lon: latlng.lng });
+  },
 });
-// Mouse double click: zoom in (Leaflet's own is off, the touch gesture below handles fingers).
-map.on('dblclick', (e) => {
-  clearTimeout(tapTimer);
-  if (Date.now() - lastGestureAt < 600) return;
-  map.setZoomAround(e.containerPoint, map.getZoom() + 1);
-});
+// A zoom (a double tap on a stop dot too) cancels a waiting stop tap.
+map.on('zoomstart', () => clearTimeout(tapTimer));
 
-// ---------- One-finger zoom (F-041) ----------
 window.__vilseZoom = () => map.getZoom(); // read by the browser test
 window.__vilseMap = map; // read by the browser test (F-102)
 window.__vilseKit = () => kit.getState(); // read by the browser test
-// Double tap and hold, then drag down to zoom in and up to zoom out, around the finger, as
-// in Google Maps. A double tap without dragging zooms in one step.
-{
-  const el = map.getContainer();
-  let lastTap = null; // { t, x, y } of the last single-finger tap
-  let g = null;       // the running gesture
-  const pt = (e) => ({ x: e.touches[0].clientX, y: e.touches[0].clientY });
-  el.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) { if (g) stop(false); return; } // a second finger: Leaflet's pinch
-    const p = pt(e);
-    const now = Date.now();
-    if (lastTap && now - lastTap.t < 300 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40) {
-      const rect = el.getBoundingClientRect();
-      g = { y: p.y, zoom: map.getZoom(), at: L.point(p.x - rect.left, p.y - rect.top), moved: false };
-      map.options.zoomSnap = 0; // smooth while the finger moves, whole steps again after
-      clearTimeout(tapTimer);
-      map.dragging.disable();
-      e.preventDefault();
-      e.stopPropagation();
-      lastTap = null;
-      return;
-    }
-    lastTap = { t: now, x: p.x, y: p.y };
-  }, { passive: false, capture: true });
-  el.addEventListener('touchmove', (e) => {
-    if (!g) return;
-    const dy = pt(e).y - g.y;
-    if (Math.abs(dy) > 8) g.moved = true;
-    if (g.moved) {
-      const z = Math.max(map.getMinZoom(), Math.min(map.getMaxZoom(), g.zoom + dy / 120));
-      map.setZoomAround(g.at, z, { animate: false });
-    }
-    e.preventDefault();
-    e.stopPropagation();
-  }, { passive: false, capture: true });
-  // Ends the gesture: a tap without dragging zooms in one step; the zoom ends on a whole
-  // step so the map tiles stay sharp.
-  function stop(zoomIn) {
-    const { at, moved, zoom } = g;
-    g = null;
-    map.options.zoomSnap = 1;
-    if (!moved && zoomIn) map.setZoomAround(at, Math.min(map.getMaxZoom(), zoom + 1));
-    else map.setZoomAround(at, Math.round(map.getZoom()));
-    lastGestureAt = Date.now();
-    clearTimeout(tapTimer);
-    map.dragging.enable();
-  }
-  el.addEventListener('touchend', (e) => { if (g) { stop(true); e.preventDefault(); } }, { capture: true });
-  el.addEventListener('touchcancel', () => { if (g) stop(false); }, { capture: true });
-}
 
 function clearAll() {
   state.request++;

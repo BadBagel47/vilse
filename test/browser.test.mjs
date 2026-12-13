@@ -639,6 +639,18 @@ try {
   const z1 = await gz.evaluate(() => window.__vilseZoom?.() ?? null);
   assert.ok(z1 - z0 > 0.9 && z1 - z0 < 1.1, `zoomed in about one step (${z0} → ${z1})`);
   assert.equal(await gz.locator('.dest-pin').count(), 0, 'no destination from the gesture');
+  // F-101 (geo-kit's map part): a two-finger tap zooms out one step.
+  {
+    const before = await gz.evaluate(() => window.__vilseZoom());
+    const cdp = await gz.context().newCDPSession(gz);
+    const two = [{ x: cx - 30, y: cy }, { x: cx + 30, y: cy }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: two });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await gz.waitForTimeout(600);
+    const after = await gz.evaluate(() => window.__vilseZoom());
+    assert.ok(before - after > 0.9 && before - after < 1.1, `two-finger tap zooms out (${before} → ${after})`);
+    assert.equal(await gz.locator('.dest-pin').count(), 0, 'and sets no destination');
+  }
   // Zoom buttons: one step in and out.
   const z2 = await gz.evaluate(() => window.__vilseZoom());
   await gz.locator('#zoom-in').click();
