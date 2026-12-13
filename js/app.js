@@ -2132,6 +2132,21 @@ function followCamera(t, s) {
   setTimeout(() => { followMoving = false; }, 400); // moveend clears it sooner
 }
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+// F-097: things open and close softly (height and fade, the panel's easing); at once with
+// reduced motion. `done` runs when it has closed.
+const EASE = 'cubic-bezier(.2, .8, .2, 1)';
+function openSoftly(el, ms = 220) {
+  if (!el || reduceMotion()) return;
+  const h = el.scrollHeight;
+  el.style.overflow = 'hidden';
+  el.animate([{ height: '0px', opacity: 0 }, { height: `${h}px`, opacity: 1 }], { duration: ms, easing: EASE }).onfinish = () => { el.style.overflow = ''; };
+}
+function closeSoftly(el, done, ms = 180) {
+  if (!el || reduceMotion()) { done?.(); return; }
+  el.style.overflow = 'hidden';
+  const a = el.animate([{ height: `${el.offsetHeight}px`, opacity: 1 }, { height: '0px', opacity: 0 }], { duration: ms, easing: EASE, fill: 'forwards' });
+  a.onfinish = () => { el.style.overflow = ''; done?.(); a.cancel(); };
+}
 function refollow() {
   const t = state.live?.trip;
   if (!t || !content.querySelector('.live')) return;
@@ -3175,7 +3190,9 @@ panel.addEventListener('keydown', (e) => {
   [ids[k], ids[to]] = [ids[to], ids[k]];
   setOrder(ids);
   renderSaved();
-  content.querySelector(`[data-drag="${CSS.escape(h.dataset.drag)}"]`)?.focus();
+  const moved = content.querySelector(`[data-drag="${CSS.escape(h.dataset.drag)}"]`);
+  moved?.closest('li')?.classList.add('saved-item--moved'); // F-097
+  moved?.focus();
   announce(`${trips[to].name} flyttad till plats ${to + 1} av ${trips.length}`, { force: true });
 });
 
@@ -3346,11 +3363,13 @@ async function doShare(form) {
   if (navigator.share) {
     try { await navigator.share({ url }); out.hidden = true; return; } catch { /* closed or refused: the link to copy below */ }
     out.hidden = false;
+    openSoftly(out); // F-097
     form.querySelector('[data-action="share-copy"]').focus();
     announce('Inte delad. Länken finns här att kopiera.', { force: true });
     return;
   }
   out.hidden = false;
+  openSoftly(out); // F-097
   copyShare(form);
 }
 async function copyShare(form) {
@@ -3605,7 +3624,9 @@ panel.addEventListener('change', (e) => {
     state.live.alert = e.target.checked;
     if (e.target.checked) unlock();
     keepScreenOn(state.live.alert && state.live.screen);
-    return renderLive();
+    renderLive();
+    if (e.target.checked) content.querySelector('[name="screen-live"]')?.closest('.sw')?.classList.add('fade-in'); // F-097
+    return;
   }
   if (e.target.name === 'screen-live' && state.live) {
     state.live.screen = e.target.checked;
@@ -3629,9 +3650,11 @@ panel.addEventListener('change', (e) => {
   const form = e.target.closest('form.tripform');
   if (form && e.target.name === 'kind') {
     const kind = e.target.value;
+    const shown = ['.when', '.once', '.days'].filter((c) => form.querySelector(c).hidden);
     form.querySelector('.when').hidden = kind === 'none';
     form.querySelector('.once').hidden = kind !== 'once';
     form.querySelector('.days').hidden = kind !== 'repeat';
+    for (const c of shown) if (!form.querySelector(c).hidden) openSoftly(form.querySelector(c)); // F-097
   }
 });
 
@@ -3687,6 +3710,20 @@ addEventListener('pointerdown', () => { document.documentElement.dataset.input =
 addEventListener('keydown', () => { document.documentElement.dataset.input = 'key'; }, true);
 
 // ---------- Panel actions ----------
+// F-097: a ride's stop list ("14 min, 8 hållplatser") unfolds and folds softly.
+panel.addEventListener('click', (e) => {
+  const sum = e.target.closest('details.pass > summary');
+  if (!sum || reduceMotion()) return;
+  const d = sum.parentElement;
+  const list = d.querySelector('.pass-list');
+  if (!list) return;
+  e.preventDefault();
+  // Remembered at once (F-088), so a live redraw during the animation keeps the choice.
+  const kept = d.closest('.live') && state.live && (state.live.passOpen || (state.live.passOpen = new Set()));
+  if (d.open) { kept?.delete(Number(d.dataset.pass)); closeSoftly(list, () => { d.open = false; }); }
+  else { kept?.add(Number(d.dataset.pass)); d.open = true; openSoftly(list); }
+});
+
 panel.addEventListener('click', (e) => {
   const showTrip = e.target.closest('[data-show-trip]');
   if (showTrip) {
@@ -3782,6 +3819,16 @@ panel.addEventListener('click', (e) => {
     const inSuggest = recentDel.closest('.suggest-box');
     const k = [...homeRecent.querySelectorAll('[data-recent-del]')].indexOf(recentDel);
     removeRecent(recentDel.dataset.recentDel);
+    const row = !inSuggest && recentDel.closest('li');
+    if (row && !reduceMotion()) {
+      closeSoftly(row, () => {
+        renderHome();
+        const left = homeRecent.querySelectorAll('[data-recent-del]');
+        (left[Math.min(k, left.length - 1)] || $('#home-search')).focus();
+      });
+      announce('Borttagen från senaste', { force: true });
+      return;
+    }
     renderHome();
     if (inSuggest) {
       const input = inSuggest.previousElementSibling?.querySelector('input');
@@ -3969,7 +4016,12 @@ panel.addEventListener('click', (e) => {
     search();
   } else if (action === 'list-opts') {
     state.optsOpen = !state.optsOpen;
-    renderList();
+    // F-097: the panel opens and closes softly, the list stays as it is
+    const o = content.querySelector('#list-opts');
+    const b = e.target.closest('[data-action]');
+    if (!o) return renderList();
+    b.setAttribute('aria-expanded', String(state.optsOpen));
+    if (state.optsOpen) { o.hidden = false; openSoftly(o); } else closeSoftly(o, () => { o.hidden = !state.optsOpen; });
   } else if (action === 'chg-extra') {
     chgExtra = { ...chgExtra, on: !chgExtra.on };
     setChgExtra(chgExtra);

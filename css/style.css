@@ -917,3 +917,18 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 .leaflet-me-pane path { transition: opacity .3s; }
 .gps-rest .leaflet-me-pane path { opacity: .45; }
 @media (prefers-reduced-motion: reduce) { .leaflet-me-pane path { transition: none; } }
+
+/* F-097: things that appear fade in softly; chips change colour softly; the map-style menu
+   opens from its button; a moved saved trip glows a moment. All off with reduced motion. */
+@keyframes fade-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes pop-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes glow { from { background: var(--pressed-accent); } to { background: var(--surface); } }
+.fade-in { animation: fade-in .2s ease-out; }
+.map-menu:not([hidden]) { animation: pop-in .16s ease-out; transform-origin: bottom right; }
+.fab:not([hidden]) { animation: fade-in .2s ease-out; }
+.cp, .chip, .quick-chip { transition: background-color .15s, color .15s, border-color .15s; }
+.saved-item--moved { animation: glow 1s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .fade-in, .map-menu:not([hidden]), .fab:not([hidden]), .saved-item--moved { animation: none; }
+  .cp, .chip, .quick-chip { transition: none; }
+}

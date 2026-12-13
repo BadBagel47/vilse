@@ -140,6 +140,7 @@ try {
   assert.equal(await page.locator('#list-opts').isHidden(), true);
   await page.locator('[data-action="list-opts"]').click();
   assert.equal(await page.locator('[data-action="list-opts"]').getAttribute('aria-expanded'), 'true');
+  assert.ok(await page.evaluate(() => document.querySelector('#list-opts').getAnimations().length > 0), 'opens softly (F-097)');
   assert.ok(await page.locator('#list-opts').evaluate((o) => o.scrollWidth <= o.clientWidth), 'the choices wrap');
   await page.screenshot({ path: new URL('./out/3d-val.png', import.meta.url).pathname });
   await page.locator('[data-action="list-details"]').click();
@@ -707,6 +708,7 @@ try {
   assert.deepEqual(await prc.locator('.quick-chip').allInnerTexts(), ['Hem', 'Jobbet', 'Gymmet', 'Sparade resor'], 'only saved trips as chips');
   assert.equal(await prc.locator('#home-recent .recent-go').count(), 3);
   await prc.locator('[data-recent-del="Uppsala Centralstation"]').click();
+  await prc.waitForFunction(() => document.querySelectorAll('#home-recent .recent-go').length === 2); // F-097: the row closes softly first
   assert.deepEqual(await prc.locator('#home-recent .recent-go').allInnerTexts(), ['Stora torget', 'Flogsta']);
   assert.equal(await prc.evaluate(() => JSON.parse(localStorage.getItem('vilse.recent')).list.length), 2);
   // In the suggestions: under "Senaste", with the same ×.
