@@ -970,7 +970,23 @@ function announce(text, { force = false } = {}) {
   announcer.textContent = text;
 }
 
-const closeButton = '<button class="icon-btn" type="button" data-action="close" aria-label="Stäng och ta bort resmålet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>';
+// B-052: while a trip runs, the × also ends it, and says so.
+const closeButton = () => `<button class="icon-btn" type="button" data-action="close" aria-label="${state.live ? 'Stäng och avsluta resan' : 'Stäng och ta bort resmålet'}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>`;
+// B-052 (Q67): a question before something that cannot be undone, in a real dialog (focus kept
+// inside, Escape closes it). → Promise<boolean>.
+function confirmFirst(text, yes, no = 'Avbryt') {
+  return new Promise((resolve) => {
+    const d = document.createElement('dialog');
+    d.className = 'confirm';
+    d.innerHTML = `<p>${esc(text)}</p><div class="actions"><button class="btn btn--primary" type="button" value="yes">${esc(yes)}</button><button class="btn" type="button" value="no">${esc(no)}</button></div>`;
+    const done = (v) => { d.close(); d.remove(); resolve(v); };
+    d.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) done(b.value === 'yes'); else if (e.target === d) done(false); });
+    d.addEventListener('cancel', (e) => { e.preventDefault(); done(false); });
+    document.body.append(d);
+    d.showModal();
+    d.querySelector('[value="no"]').focus();
+  });
+}
 const liveBackButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Till alla resor – resan fortsätter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 const backButton = '<button class="icon-btn" type="button" data-action="back" aria-label="Tillbaka till alla resor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
 
@@ -1037,7 +1053,7 @@ const lastWhen = (at) => {
 
 function renderMessage({ error = false, title, text, code, retry = true, extra = '' }) {
   announce(title);
-  show(`<div class="message${error ? ' message--error' : ''}"><div class="head"><h2>${esc(title)}</h2>${closeButton}</div>
+  show(`<div class="message${error ? ' message--error' : ''}"><div class="head"><h2>${esc(title)}</h2>${closeButton()}</div>
     <p>${esc(text)}</p>${code ? `<p class="trip-meta">Felkod: ${esc(code)}</p>` : ''}
     ${retry ? '<div class="actions"><button class="btn btn--primary" type="button" data-action="retry">Försök igen</button></div>' : ''}${extra}</div>`);
 }
@@ -1284,7 +1300,7 @@ const CHANGE_CHOICES = [[null, 'Alla byten'], [0, 'Utan byten'], [1, 'Högst 1 b
 // F-093 (Q66): the list's choices under one "Val" chip, with the number changed from the start.
 // F-092 (Q65): at least this many minutes at each change, off until chosen (5 the first time), remembered.
 let chgExtra = getChgExtra();
-const optsChanged = () => [state.maxChange != null, chgExtra.on, shortWalk && !state.walkAll, walkTimes, listDetails].filter(Boolean).length;
+const optsChanged = () => (state.together ? [chgExtra.on] : [state.maxChange != null, chgExtra.on, shortWalk && !state.walkAll, walkTimes, listDetails]).filter(Boolean).length; // F-100: around shared buses only the longer changes apply
 const tuneIcon = '<svg class="btn-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg>';
 
 // F-058: chosen among the trips that suit the search: the next ones from now or from the
@@ -1404,20 +1420,20 @@ function renderList() {
   show(`<div class="sticky-top"><div class="head"><div class="head-text"><h2>${esc(title)}</h2><p class="head-sub">${esc(sub)}</p></div>
       ${state.together ? '' : `<button class="icon-btn icon-btn--accent" type="button" data-action="save-trip" aria-label="Spara resan">${starIcon}</button>`}
       <button class="icon-btn" type="button" data-action="retry" aria-label="Sök igen från där du är nu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-      ${closeButton}</div>
-    <div class="toolbar"${state.together ? ' hidden' : ''}>
-      <button class="cp${state.when ? ' cp--sel' : ''}" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}${downIcon}</button>
+      ${closeButton()}</div>
+    <div class="toolbar">
+      ${state.together ? '' : `<button class="cp${state.when ? ' cp--sel' : ''}" type="button" data-action="time" aria-label="Ändra tid: ${esc(describeSearchTime(state.when))}">${clockIcon}${esc(describeSearchTime(state.when))}${downIcon}</button>`}
       <button class="cp${optsChanged() ? ' cp--sel' : ''}" type="button" data-action="list-opts" aria-expanded="${!!state.optsOpen}" aria-controls="list-opts">${tuneIcon}Val${optsChanged() ? ` (${optsChanged()})` : ''}${downIcon}</button>
     </div>
-    ${state.together ? '' : `<div class="opts" id="list-opts"${state.optsOpen ? '' : ' hidden'}>
-      <label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
+    <div class="opts" id="list-opts"${state.optsOpen ? '' : ' hidden'}>
+      ${state.together ? '' : `<label class="cp${state.maxChange != null ? ' cp--sel' : ''}">${swapIcon}<select name="changes" aria-label="Antal byten">
         ${CHANGE_CHOICES.map(([v, label]) => `<option value="${v ?? ''}"${(state.maxChange ?? null) === v ? ' selected' : ''}>${label}</option>`).join('')}
-      </select>${downIcon}</label>
+      </select>${downIcon}</label>`}
       <span class="opts-pair"><button class="cp" type="button" data-action="chg-extra" aria-pressed="${chgExtra.on}">${clockIcon}Längre byten</button>${chgExtra.on ? `<label class="cp cp--sel"><select name="chg-min" aria-label="Minsta tid vid varje byte">${[3, 5, 10].map((m) => `<option value="${m}"${chgExtra.min === m ? ' selected' : ''}>minst ${m} min</option>`).join('')}</select>${downIcon}</label>` : ''}</span>
-      <button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
+      ${state.together ? '' : `<button class="cp" type="button" data-action="short-walk" aria-pressed="${shortWalk && !state.walkAll}">${walkIcon}Mindre gång</button>
       <button class="cp" type="button" data-action="walk" aria-pressed="${walkTimes}">${clockIcon}Med gångtid</button>
-      <button class="cp" type="button" data-action="list-details" aria-pressed="${listDetails}">${listIcon}Visa detaljer</button>
-    </div>`}</div>
+      <button class="cp" type="button" data-action="list-details" aria-pressed="${listDetails}">${listIcon}Visa detaljer</button>`}
+    </div></div>
     ${liveBar()}
     ${state.notice ? `<p class="notice">${esc(state.notice)}</p>` : ''}
     ${hiddenEarlier || state.earlier ? `<div class="more more--top"><button class="btn btn--small" type="button" data-action="earlier">Visa tidigare${hiddenEarlier ? ` (${hiddenEarlier})` : ''}</button></div>` : ''}
@@ -1445,7 +1461,7 @@ function renderDetail(i, { keep = false } = {}) {
   const fromPlan = state.plan && planIndex(state.trips, state.plan) === i; // Q53: opened straight from a saved trip
   const sameView = !!content.querySelector('.tripview');
   show(`<div class="tripview"><div class="trip-top${sameView && !keep ? ' trip-top--in' : ''}">
-    <div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton}</div>
+    <div class="head">${backButton}<div class="head-text"><h2>${esc(st.depTime)} – ${esc(st.arrTime)}${esc(dayNote(t))}</h2><p class="head-sub">${esc(sum)}</p></div>${closeButton()}</div>
     ${t.vehicles.length ? `<div class="start-row"><button class="btn btn--primary btn--big" type="button" data-action="live">Starta resan</button>${leave ? `<p class="start-leave"><span class="leave" data-leave="${t.dep.getTime()}" data-time="${esc(t.depTime)}">${leaveHtml(t.dep.getTime(), t.depTime)}</span></p>` : ''}</div>
       <div class="detail-links">${fromPlan ? `<button class="link-btn" type="button" data-action="back">${listIcon}Fler resor</button>` : `<button class="link-btn" type="button" data-action="save-plan">${starIcon}Spara den här resan</button>`}
       <button class="link-btn" type="button" data-action="share">${shareIcon}Dela resan</button></div>` : ''}
@@ -1819,7 +1835,7 @@ function renderBoard() {
   }).join('');
   const keep = !!content.querySelector('.board');
   show(`<div class="board">
-      <div class="sticky-top"><div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton}</div>
+      <div class="sticky-top"><div class="head">${backTo()}<div class="head-text"><h2><span class="sr-only">Avgångar från </span>${esc(cleanStopName(b.stop.name))}</h2><p class="head-sub">Hållplats${state.fix && Number.isFinite(b.stop.lat) ? ` · ${esc(formatKm(distanceMeters(state.fix, b.stop)))} bort` : ''}</p></div>${closeButton()}</div>
       ${b.note ? `<p class="trip-meta">${esc(b.note)}</p>` : ''}
       ${dirChips}
       ${chips}</div>
@@ -2811,7 +2827,7 @@ function renderResults() {
     </button>
     ${r.id ? `<button class="icon-btn" type="button" data-board-result="${i}" aria-label="Avgångar från ${esc(r.name)}">${clockIcon.replace('btn-icon', 'btn-icon btn-icon--solo')}</button>` : ''}
     <button class="icon-btn" type="button" data-peek="${i}" aria-label="Visa ${esc(r.name)} på kartan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5z M9 4v13.5 M15 6.5V20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button></li>`).join('');
-  show(`<div class="head"><h2>Sökresultat</h2>${closeButton}</div>
+  show(`<div class="head"><h2>Sökresultat</h2>${closeButton()}</div>
     ${searchForm(query)}
     ${list.length ? `<ul class="results">${items}</ul>` : `<p class="trip-meta">Inget hittades för "${esc(query)}". Prova en annan stavning eller en del av namnet.</p>`}`);
 }
@@ -3487,6 +3503,7 @@ async function fetchLeg(from, to, ms, { arrive = false } = {}) {
   });
   if (arrive) url.searchParams.set('searchForArrival', '1');
   if (shortWalk) url.searchParams.set('walk', 'short');
+  if (chgExtra.on) url.searchParams.set('minChangeTime', String(chgExtra.min)); // F-100
   const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT_MS), cache: 'no-store' });
   const body = await res.json().catch(() => null);
   if (!body) throw Object.assign(new Error(`HTTP ${res.status}`), { type: 'server', code: `HTTP ${res.status}` });
@@ -3494,6 +3511,7 @@ async function fetchLeg(from, to, ms, { arrive = false } = {}) {
 }
 
 const CHANGE_MARGIN_MS = 2 * 60000; // be at the shared stop this long before the bus
+const changeMargin = () => Math.max(CHANGE_MARGIN_MS, chgExtra.on ? chgExtra.min * 60000 : 0); // F-100: at least the longer changes
 /**
  * F-073: your trip around the shared buses: to the first shared stop in time, the shared
  * buses (the same ones, or the next on the same line if they are gone: Q51), between shared
@@ -3520,8 +3538,8 @@ async function togetherSearch(id, from) {
       let toStop = []; // let: replaced when the shared bus is taken from further back
       if (!nearPlace(at, stop)) {
         let t = null;
-        if (planned - CHANGE_MARGIN_MS > ready) {
-          t = pickArriveBy(await fetchLeg(at, stop, planned - CHANGE_MARGIN_MS, { arrive: true }), planned - CHANGE_MARGIN_MS, ready);
+        if (planned - changeMargin() > ready) {
+          t = pickArriveBy(await fetchLeg(at, stop, planned - changeMargin(), { arrive: true }), planned - changeMargin(), ready);
           if (id !== state.request) return;
         }
         const pick = t || pickFirstAfter(await fetchLeg(at, stop, ready), ready);
@@ -3875,7 +3893,14 @@ panel.addEventListener('click', (e) => {
     return t && renderEdit(structuredClone(t));
   }
   const action = e.target.closest('[data-action]')?.dataset.action;
-  if (action === 'close') { state.results = null; clearPeek(); clearAll(); }
+  if (action === 'close') {
+    if (state.live) {
+      // B-052 (Q67): the × would also end the running trip: ask first.
+      confirmFirst('Det avslutar också din pågående resa.', 'Avsluta resan').then((yes) => { if (yes) { state.results = null; clearPeek(); clearAll(); } });
+      return;
+    }
+    state.results = null; clearPeek(); clearAll();
+  }
   else if (action === 'settings') renderSettings();
   else if (action === 'live') startLive();
   else if (action === 'live-open') {

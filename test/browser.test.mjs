@@ -329,6 +329,14 @@ try {
   await page.waitForFunction(() => document.querySelector('#panel').getBoundingClientRect().top < 2, null, { timeout: 3000 });
   await page.locator('.live [data-action="back"]').click();
   await page.locator('.live-bar').waitFor();
+  // B-052 (Q67): with a trip running, the × asks first; Avbryt keeps everything.
+  assert.equal(await page.locator('.head [data-action="close"]').first().getAttribute('aria-label'), 'Stäng och avsluta resan');
+  await page.locator('.head [data-action="close"]').first().click();
+  await page.locator('dialog.confirm[open]').waitFor();
+  assert.match(await page.locator('dialog.confirm').innerText(), /avslutar också din pågående resa/);
+  await page.locator('dialog.confirm [value="no"]').click();
+  assert.equal(await page.locator('dialog.confirm').count(), 0);
+  assert.equal(await page.locator('.live-bar').count(), 1, 'the trip goes on');
   // The phone's back button from the list returns to the running trip.
   await page.goBack();
   await page.locator('.live-title').waitFor();
@@ -921,6 +929,18 @@ try {
   await pr.locator('.trip').first().waitFor({ timeout: 15000 });
   assert.equal(await pr.locator('.trip').count(), 1, 'one trip, pieced together');
   assert.match(await pr.locator('.trip').first().innerText(), /Tillsammans[\s\S]*14:05/);
+  // F-100: around shared buses "Val" shows only the longer changes (no time chip).
+  assert.equal(await pr.locator('.toolbar [data-action="time"]').count(), 0);
+  await pr.locator('[data-action="list-opts"]').click();
+  assert.equal(await pr.locator('#list-opts [data-action="chg-extra"]').count(), 1);
+  assert.equal(await pr.locator('#list-opts [data-action="short-walk"], #list-opts select[name="changes"]').count(), 0);
+  const askedLonger = [];
+  pr.on('request', (r) => { if (r.url().startsWith(`${WORKER}/trip`)) askedLonger.push(r.url()); });
+  await pr.locator('#list-opts [data-action="chg-extra"]').click();
+  await pr.locator('.trip').first().waitFor({ timeout: 15000 });
+  assert.ok(askedLonger.length && askedLonger.every((u) => /minChangeTime=5/.test(u)), 'every joint search asks for the longer changes');
+  await pr.locator('#list-opts [data-action="chg-extra"]').click(); // off again for the next checks
+  await pr.locator('.trip').first().waitFor({ timeout: 15000 });
   assert.ok(tripCalls >= 1);
   await pr.locator('.trip').first().click();
   await pr.locator('.it').waitFor();

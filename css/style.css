@@ -949,3 +949,11 @@ button, [role="button"], .cp, summary, .sheet-grip { -webkit-user-select: none; 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* B-052 (Q67): a question before something that cannot be undone */
+dialog.confirm { border: 0; border-radius: var(--r-l); padding: 20px; max-width: min(92vw, 360px); background: var(--surface); color: var(--text); box-shadow: 0 12px 40px rgba(0, 0, 0, .3); }
+dialog.confirm p { margin: 0 0 16px; font-size: 1.0625rem; font-weight: 600; }
+dialog.confirm .actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
+dialog.confirm::backdrop { background: rgba(0, 0, 0, .4); }
+dialog.confirm[open] { animation: pop-in .18s ease-out; }
+dialog.confirm[open]::backdrop { animation: fade-in .18s ease-out; }
