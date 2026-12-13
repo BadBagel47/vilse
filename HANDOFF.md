@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-13 (F-085 step 1 and web basics published):** the app Worker's config is in the repo (wrangler.app.toml, .assetsignore; about 13,900 files, mostly data/walk – Workers static assets allow 20,000 on the free plan, so the walking tiles must not grow much more); the API Worker allows https://vilse.trythis.one. Security review (rules v1.15) of this change: the allowed origin is matched exactly (https only, no prefix or suffix tricks, unit-tested); the published files are only the app's own (the API Worker's code, docs, tests and tools are excluded; no secrets are in the repo; the keys live in Cloudflare). Next: the owner connects vilse-app in Workers Builds with INFRA's steps; INFRA adds the address; then step 2 (data move, forwarding).
 0. **2026-12-13, sent to the INFRA session (owner's request):** Vilse moves to vilse.trythis.one (F-085, Q61). Asked INFRA to serve it (preferably through Cloudflare from GitHub Pages so the old origin can still run the one-time data move; a plain Pages custom domain would redirect server-side), keep the old address a while, decide on the Sweden-only rule for the app, and reply here. Vilse then: allowed origin in the Worker, the transfer step on the old address, forwarding.
 0. **2026-12-13 (F-096, F-097, F-098 published):** geo-kit v0.8.0 (pinned in js/app.js and sw.js); the battery saver as a choice; animations where things open and close. Geo-kit F-026 (weak-GPS texts, the bar's look) still to come there: keep Vilse's overrides until then.
 0. **2026-12-13 (B-051, B-050, F-095 published):** the shared bus reached the way that leaves latest; the live bar's dot inside the margins; no bus positions while the map is hidden. Not tried on a phone.
@@ -47,7 +48,7 @@
 
 ## Pending adaptation
 
-- **1.1 (rules v1.16, WEB.md points 3–9):** go through the new web basics and fix what Vilse lacks: arrows and symbols centred on the text (e.g. "läge A → B", "›" in the lines row) or as SVG icons, text centred in badges; numbers of equal width, number and unit kept together, hyphenation; mobile basics (16 px fields, dvh, safe areas, hover only with a mouse, keyboards and autofill, theme-color per theme, no text selection on long press of buttons); 44 px tap targets and reduced motion; the professional quality bar and screenshot review (point 8). Point 9: Vilse already has its own design, so it keeps it (no base design question); new work follows Chrome's Modern Web Guidance. Changes the product: waits for the owner's go-ahead ("Kör anpassning").
+None (1.1 done 2026-12-13).
 
 ## Decisions
 

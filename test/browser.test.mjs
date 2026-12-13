@@ -120,7 +120,7 @@ try {
   const first = await page.locator('.trip').first().innerText();
   // F-042: by default the vehicles' own times (Buss 3 14:05 → Tåg 40 14:30).
   assert.match(first, /14:05 – 14:30/);
-  assert.match(first, /25 min/);
+  assert.match(first, /25\smin/);
   assert.match(first, /1 byte/);
   assert.match(first, /Buss\s*3/);
   // F-080 (Q58): the other trips folded: times, lines, when to leave; "Visa detaljer" unfolds all.
@@ -154,16 +154,23 @@ try {
   // F-038: an icon in the ride part, the number is in the badge above.
   assert.equal(await page.locator('.trip').first().locator('.tl--ride .mode-icon').count(), 2);
   await page.screenshot({ path: new URL('./out/3-list.png', import.meta.url).pathname });
+  // WEB.md 8: the list at computer width too.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: new URL('./out/3w-list-wide.png', import.meta.url).pathname });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scrolling at computer width');
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.waitForTimeout(400);
   // F-042: "Räkna med gångtid" shows door to door, and is kept on the phone.
   await page.locator('[data-action="walk"]').click();
-  assert.match(await page.locator('.trip').first().innerText(), /14:01 – 14:38[\s\S]*37 min/);
+  assert.match(await page.locator('.trip').first().innerText(), /14:01 – 14:38[\s\S]*37\smin/);
   assert.equal(await page.evaluate(() => localStorage.getItem('vilse.walk')), '1');
   await page.locator('[data-action="walk"]').click();
   assert.match(await page.locator('.trip').first().innerText(), /14:05 – 14:30/);
   // D-034: when each ride leaves and arrives, under the bar.
   assert.deepEqual((await page.locator('.trip').first().locator('.ticks span').allInnerTexts()), ['14:05', '14:12', '14:20', '14:30']);
   // F-055: the parts in order, and when to leave.
-  assert.match(first, /Gå 14:01, om 6 min/);
+  assert.match(first, /Gå 14:01, om 6\smin/);
   // Where to board: the platform on the card and on the map.
   assert.match(first, /från läge B/);
   await page.screenshot({ path: new URL('./out/3b-times.png', import.meta.url).pathname });
@@ -208,16 +215,16 @@ try {
   await page.locator('.it').waitFor();
   // F-055: one line from top to bottom; F-056: the change says where.
   assert.deepEqual(await page.locator('.it-n').allInnerTexts(), ['Din position', 'Stora torget, läge B', 'Uppsala Centralstation', 'Uppsala Centralstation', 'Gamla Uppsala station', 'Framme']);
-  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats\n8 min att byta');
-  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01,\s+om 6 min/);
+  assert.equal(await page.locator('.chg').innerText(), 'Byt på samma hållplats\n8\u00a0min att byta');
+  assert.match(await page.locator('.start-leave').innerText(), /Gå 14:01,\s+om 6\smin/);
   // F-067: a ride opens to the stops it passes, with their times.
   const pass = page.locator('.pass').first();
-  assert.match(await pass.locator('summary').innerText(), /^7 min, \d+ hållplats/);
+  assert.match(await pass.locator('summary').innerText(), /^7\smin, \d+ hållplats/);
   await pass.locator('summary').click();
   assert.ok((await pass.locator('.pass-list li').count()) >= 1);
   assert.match(await pass.locator('.pass-list li').first().innerText(), /Kungsgatan/);
   // D-016: line names and the transfer time on the map.
-  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Läge B', 'Byte 8 min']);
+  assert.deepEqual(await page.locator('.map-tag').allInnerTexts(), ['3', '40', 'Läge B', 'Byte 8\u00a0min']);
   assert.equal(await page.locator('.map-tag .mode-icon').count(), 2);
   // F-017: the trip has a UL bus, so the ticket button shows.
   assert.equal(await page.locator('.btn--ticket').innerText(), 'Köp biljett i UL-appen');
@@ -253,7 +260,7 @@ try {
   await openBoardFrom(page);
   await page.locator('.dep').first().waitFor();
   assert.equal(await page.locator('.dep').count(), 3);
-  assert.match(await page.locator('.dep').first().innerText(), /14:07[\s\S]*14:05[\s\S]*\+2 min/);
+  assert.match(await page.locator('.dep').first().innerText(), /14:07[\s\S]*14:05[\s\S]*\+2\smin/);
   // F-044: "mot" before the end stop, a chip per direction.
   assert.match(await page.locator('.dep').first().innerText(), /mot Gottsunda/);
   assert.equal(await page.locator('[data-board-dir]').count(), 2);
@@ -544,7 +551,7 @@ try {
     const card = page.locator('.trip--folded').filter({ hasText: /Buss\s*3/ }).first();
     assert.equal(await card.locator('.legs .badge--chg').count(), 1);
     assert.match(await card.locator('.legs .badge--chg [aria-hidden="true"]').last().innerText(), /^\d+$/);
-    assert.match(await card.locator('.legs .badge--chg .sr-only').textContent(), /^\d+ min att byta$/);
+    assert.match(await card.locator('.legs .badge--chg .sr-only').textContent(), /^\d+\smin att byta$/);
     assert.doesNotMatch(await card.locator('.trip-foot').innerText(), /byte/);
     // B-047: the lines row has the whole width: one line, not under the map button.
     const lr = await card.evaluate((b) => { const l = b.querySelector('.legs').getBoundingClientRect(); const m = b.parentElement.querySelector('.trip-map').getBoundingClientRect(); return { h: l.height, overlap: l.bottom > m.top + 1 && l.right > m.left }; });
@@ -577,7 +584,7 @@ try {
   assert.equal(await pa.evaluate(() => window.__spoken), 'Nästa hållplats: Uppsala Centralstation. Dags att gå av.');
   assert.equal(await pa.locator('.live-title').innerText(), 'Kliv av vid nästa hållplats');
   // F-087: when to get off, also in minutes.
-  assert.match(await pa.locator('.live-sub').innerText(), /^Buss 3 mot Gottsunda · Uppsala Centralstation kl\. 14:12, om \d+ min$/);
+  assert.match(await pa.locator('.live-sub').innerText(), /^Buss 3 mot Gottsunda · Uppsala Centralstation kl\. 14:12, om \d+\smin$/);
   // F-088: the ride's stop list opened by itself, passed stops grey, "Du är här" before the next.
   assert.equal(await pa.locator('.live details.pass[open]').count(), 1, 'the ride you are on opens');
   assert.ok(await pa.locator('.pass-here').count() === 1, '"Du är här" in the stop list');
@@ -907,7 +914,8 @@ try {
   await pr.locator('.shared').waitFor({ timeout: 15000 });
   assert.equal(await pr.url(), `${base}/`, 'the address is cleaned');
   assert.equal(await pr.locator('.shared-ride').count(), 2);
-  assert.match(await pr.locator('.shared-ride').first().innerText(), /14:05–14:12[\s\S]*Stora torget, läge B → Uppsala Centralstation/);
+  assert.match(await pr.locator('.shared-ride').first().innerText(), /14:05–14:12[\s\S]*Stora torget, läge B\s+till\s+Uppsala Centralstation/);
+  assert.equal(await pr.locator(".shared-ride .icon-inline").count(), 2, "the arrow as an icon (WEB.md 4)");
   await pr.screenshot({ path: new URL('./out/17-shared.png', import.meta.url).pathname });
   await pr.locator('[data-action="shared-go"]').click();
   await pr.locator('.trip').first().waitFor({ timeout: 15000 });

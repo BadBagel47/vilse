@@ -31,7 +31,7 @@
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 html, body { margin: 0; height: 100%; overflow: hidden; }
-#app { background: var(--app-bg); position: fixed; inset: 0; display: flex; flex-direction: column; height: 100dvh; }
+#app { background: var(--app-bg); position: fixed; inset: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; } /* WEB.md 6: 100vh where dvh is missing */
 #map { flex: 1; min-height: 0; background: var(--app-bg); }
 
 /* The panel is a sheet (F-046): a handle on top to drag or tap between three heights
@@ -931,4 +931,21 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   .fade-in, .map-menu:not([hidden]), .fab:not([hidden]), .saved-item--moved { animation: none; }
   .cp, .chip, .quick-chip { transition: none; }
+}
+
+/* Web basics v1.16 (WEB.md points 4–7) */
+/* 4: icons inline with text, centred on it; text centred in badges */
+.icon-inline { width: 1em; height: 1em; vertical-align: -0.125em; flex: none; }
+.badge { justify-content: center; text-box: trim-both cap alphabetic; }
+/* 5: long words wrap and hyphenate; numbers of equal width in times */
+body { overflow-wrap: break-word; }
+p, li, .it-n, .trip-meta, .head-sub { hyphens: auto; -webkit-hyphens: auto; }
+/* 6: choices in the Val panel: 16 px in their select, so iPhone does not zoom when tapped */
+.opts .cp select, .toolbar .cp select { font-size: 16px; }
+.opts .cp:has(select) { min-width: 11.5em; }
+/* 6: a long press on a button selects no text and opens no system menu */
+button, [role="button"], .cp, summary, .sheet-grip { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* 7: reduced motion everywhere, smooth scrolling included */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }

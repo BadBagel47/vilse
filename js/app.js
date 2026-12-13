@@ -30,7 +30,15 @@ const locateBtn = $('#locate');
 $('#zoom-in').addEventListener('click', () => { if (state.live?.follow) pauseFollow(); map.zoomIn(1); });
 $('#zoom-out').addEventListener('click', () => { if (state.live?.follow) pauseFollow(); map.zoomOut(1); });
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+  // WEB.md 5: a number and its unit stay on one line ("12 min", "300 m", "1 h").
+  .replace(/(\d) (min|h|m|km|kr|s)(?![\wåäö])/g, '$1\u00a0$2');
+// WEB.md 4: an arrow drawn as an icon, centred on the text (a text arrow sits too high or low
+// depending on the phone's font), with words for screen readers.
+const arrowSvg = '<svg class="icon-inline" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const arrow = (say = 'till') => `${arrowSvg}<span class="sr-only"> ${say} </span>`;
+// Already escaped text: its " → " as the icon.
+const arrows = (html, say) => html.replace(/ → /g, ` ${arrow(say)} `);
 
 // ---------- Light or dark (F-024, F-026) ----------
 const darkScheme = window.matchMedia('(prefers-color-scheme: dark)');
@@ -981,7 +989,7 @@ function renderNoGps() {
   renderMessage({
     error: true,
     title: 'Ingen GPS-position',
-    text: 'Appen får inte veta var du är, så den kan inte söka en resa. Tillåt plats för sidan i webbläsaren (hänglåset bredvid adressen → Behörigheter → Plats) och ladda om sidan.',
+    text: 'Appen får inte veta var du är, så den kan inte söka en resa. Tillåt plats för sidan i webbläsaren (hänglåset bredvid adressen, sedan Behörigheter och Plats) och ladda om sidan.',
     retry: false,
   });
 }
@@ -1099,7 +1107,7 @@ function ticketButton(t) {
 // B-032: one change: what and how long; more: the shortest time to change (tight or missed marked).
 function changeNote(ch) {
   if (!ch.length) return '';
-  if (ch.length === 1) return `<span${ch[0].risky ? ' class="late"' : ''}>${esc(ch[0].short)}</span>`;
+  if (ch.length === 1) return `<span${ch[0].risky ? ' class="late"' : ''}>${arrows(esc(ch[0].short))}</span>`;
   const min = Math.min(...ch.map((c) => c.spareMin));
   return min < 0 ? '<span class="late">ett byte hinns troligen inte</span>' : `<span${min <= 2 ? ' class="late"' : ''}>kortast byte ${min} min</span>`;
 }
@@ -2025,7 +2033,7 @@ function renderLive({ auto = false } = {}) {
       : !L1.alts.length ? (L1.altsError
         ? '<p class="trip-meta">Kunde inte söka nya förslag just nu.</p><div class="actions"><button class="btn btn--primary" type="button" data-action="alts-retry">Försök igen</button></div>'
         : '<p class="trip-meta">Hittade inga nya förslag just nu.</p>')
-      : `<ul class="alts">${L1.alts.map((a, k) => `<li class="alt"><div><b>${esc(a.trip.depTime)} → ${esc(a.trip.arrTime)}</b> <span class="trip-meta">${esc(a.why)}</span>
+      : `<ul class="alts">${L1.alts.map((a, k) => `<li class="alt"><div><b>${esc(a.trip.depTime)} ${arrow()} ${esc(a.trip.arrTime)}</b> <span class="trip-meta">${esc(a.why)}</span>
           <div class="badges">${a.trip.vehicles.map(badge).join('')}</div></div>
           <button class="btn btn--primary" type="button" data-alt="${k}">Byt</button></li>`).join('')}</ul>`;
   }
@@ -2692,11 +2700,14 @@ function renderSettings() {
     ${mapNote ? `<p class="trip-meta" role="status">${esc(mapNote)}</p>` : ''}
     <fieldset class="choices"><legend>Under resan</legend>
       <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
-      <label class="choice"><input type="checkbox" name="battery-saver"${batterySaver ? ' checked' : ''}> Spara batteri: GPS:en vilar mellan resorna</label>
     </fieldset>
     <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
     <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
     ${alertTestResult ? `<p class="trip-meta" role="status">${esc(alertTestResult)}</p>` : ''}
+    <fieldset class="choices"><legend>Batteri</legend>
+      <label class="choice"><input type="checkbox" name="battery-saver"${batterySaver ? ' checked' : ''}> Spara batteri</label>
+    </fieldset>
+    <p class="trip-meta">GPS:en vilar mellan resorna och när Vilse inte syns. Den vaknar när du söker, startar en resa eller trycker på Hitta mig. Din prick är blekare medan den vilar.</p>
     <fieldset class="choices"><legend>Resorna</legend>
       <label class="choice"><input type="checkbox" name="show-times"${showTimes ? ' checked' : ''}> Visa tider under tidslinjen</label>
     </fieldset>
@@ -3110,7 +3121,7 @@ function renderSaved() {
         <span class="result-name">${esc(t.name)}</span>
         <span class="trip-meta">${esc(describeWhen(t.when))}${esc(nextText)}${next?.past ? ' · passerad' : ''}</span>
         <span class="trip-meta">${esc(t.dest.label)}</span>
-        ${t.plan ? `<span class="trip-meta">${esc(t.plan.rides.map((r) => `${r.label} ${r.time}`).join(' → '))}</span>` : ''}
+        ${t.plan ? `<span class="trip-meta">${arrows(esc(t.plan.rides.map((r) => `${r.label} ${r.time}`).join(' → ')), 'sedan')}</span>` : ''}
       </button>
       <button class="icon-btn" type="button" data-edit="${esc(t.id)}" aria-label="Ändra ${esc(t.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>
     </li>`;
@@ -3330,7 +3341,7 @@ function renderShareForm() {
   show(`<div class="head">${backTo()}<div class="head-text"><h2>Dela resan</h2><p class="head-sub">Skicka en länk. Inget sparas på någon server.</p></div></div>
     <form class="shareform">
       <fieldset class="choices"><legend>Bussar ni åker tillsammans</legend>
-        ${rides.map((p, i) => `<label class="choice choice--ride"><input type="checkbox" name="share-lock" value="${i}" checked> ${badge(p.vehicle)}<span>${esc(plannedStart(p))} ${esc(p.from.name)} → ${esc(p.to.name)}</span></label>`).join('')}
+        ${rides.map((p, i) => `<label class="choice choice--ride"><input type="checkbox" name="share-lock" value="${i}" checked> ${badge(p.vehicle)}<span>${esc(plannedStart(p))} ${esc(p.from.name)} ${arrow()} ${esc(p.to.name)}</span></label>`).join('')}
       </fieldset>
       <label class="choice"><input type="checkbox" name="share-to"> Ta med målet (${esc(shareDestName())})</label>
       <p class="trip-meta">Länken innehåller bussarna med hållplatser och tider, och målet om du kryssar i det. Aldrig var du startar. Den som får länken kan planera sin egen resa runt bussarna ni åker tillsammans.</p>
@@ -3446,7 +3457,7 @@ function renderShared({ keep = false } = {}) {
     ${passed ? '<p class="notice">Den här resan har redan gått. Du kan ändå planera med nästa bussar på samma linjer.</p>' : ''}
     <ul class="shared-rides">${s.r.map((r, i) => `<li class="shared-ride">
       <div class="shared-line">${badge(v(r))}<span class="tn">${esc(r.t)}–${esc(r.at)}</span></div>
-      <div class="shared-stops">${esc(r.f.n)}${r.f.t ? `, läge ${esc(r.f.t)}` : ''} → ${esc(r.e.n)}</div>
+      <div class="shared-stops">${esc(r.f.n)}${r.f.t ? `, läge ${esc(r.f.t)}` : ''} ${arrow()} ${esc(r.e.n)}</div>
       <label class="choice"><input type="checkbox" name="lock" value="${i}"${r.k ? ' checked' : ''}> Åk tillsammans</label>
     </li>${sharedChange(r, s.r[i + 1])}`).join('')}</ul>
     ${anyLocked ? '<p class="trip-meta">Med Åk tillsammans tar du samma buss, men kliver på och av där det passar din resa.</p>' : ''}

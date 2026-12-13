@@ -1,0 +1,17 @@
+# F-085: the app itself at https://vilse.trythis.one, served by Cloudflare from this repo's
+# files (Workers static assets; no code). Built by Workers Builds with this file
+# (deploy command: npx wrangler deploy --config wrangler.app.toml). The address and its
+# route are connected by trythis-infra after the first deploy (no routes here, no
+# workers.dev or preview URLs), behind the Sweden-only rule like every trythis.one address.
+# GitHub Pages keeps serving https://badbagel47.github.io/vilse/ for the one-time data move.
+name = "vilse-app"
+compatibility_date = "2025-06-01"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "."
+# What is not published is listed in .assetsignore (the API Worker, docs, tests, tools).
+
+[observability]
+enabled = false

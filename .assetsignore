@@ -1,0 +1,16 @@
+# F-085: files not published by the vilse-app Worker (wrangler.app.toml). Only the app's own
+# files are served: index.html, manifest, sw.js, css/, js/, icons/ and data/.
+.git
+.github
+.gitignore
+.assetsignore
+.wrangler
+node_modules
+worker
+docs
+test
+tools
+*.md
+package.json
+package-lock.json
+wrangler.app.toml

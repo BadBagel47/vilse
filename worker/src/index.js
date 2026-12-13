@@ -10,7 +10,8 @@
 // to Trafiklab.
 
 const BASE = 'https://api.resrobot.se/v2.1';
-const ALLOWED_ORIGINS = ['https://badbagel47.github.io'];
+// F-085: the app's own address too (vilse.trythis.one, served by the vilse-app Worker).
+const ALLOWED_ORIGINS = ['https://badbagel47.github.io', 'https://vilse.trythis.one'];
 // ResRobot error codes look like H895, SVC_NO_RESULT, API_AUTH: anything else is not passed on.
 const ERROR_CODE = /^[A-Za-z0-9_.-]{1,40}$/;
 const COORDS = {

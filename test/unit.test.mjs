@@ -196,6 +196,9 @@ const req = (path, origin = APP, method = 'GET') => new Request(`https://vilse.e
 
 test('worker: origin check', async () => {
   assert.ok(isAllowedOrigin(APP));
+  assert.ok(isAllowedOrigin('https://vilse.trythis.one'), 'the own address (F-085)');
+  assert.ok(!isAllowedOrigin('https://vilse.trythis.one.evil.example'));
+  assert.ok(!isAllowedOrigin('http://vilse.trythis.one'), 'https only');
   assert.ok(!isAllowedOrigin('http://localhost:8080'));
   assert.ok(!isAllowedOrigin('https://evil.example'));
   assert.ok(!isAllowedOrigin(null));
