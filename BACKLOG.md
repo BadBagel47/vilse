@@ -4,7 +4,8 @@
 
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
-- **A** – Sonnet, standard level – F-100: longer changes also when planning around shared buses
+- **A** – Sonnet, standard level – B-052: the × says that it ends a running trip, with undo; F-100: longer changes also when planning around shared buses
+- **Q67** – Ending a running trip with the ×: undo for a few seconds ("Resan avslutades · Ångra") rather than a question first? Rec: undo (one tap as before, nothing lost by mistake)
 - **B** – Sonnet, standard level – F-099: a side panel on wide screens
 - Waiting: F-085 step 2 (the data move and forwarding) for the address vilse.trythis.one
 - Parked: F-040 (Q27), F-023, F-012; idea F-070
@@ -25,7 +26,9 @@ Prioritised for: what the owner sees on the phone (2026-12-11).
 
 ## Bugs
 
-None open.
+| ID | Priority | Status | Description |
+|---|---|---|---|
+| B-052 | Medium | New (owner, 2026-12-13: "Det framgår inte att resan även kommer avslutas om man trycker på krysset") | The × in the list and the details ("Stäng och ta bort resmålet") also ends a running trip (clearAll → endLive) without saying so. WEB.md 8: destructive actions can be undone or ask first. Proposal (Q67): while a trip runs, the × ends everything at once but a notice "Resan avslutades" with "Ångra" shows for a few seconds and brings the destination, the list and the running trip back; the ×'s label for screen readers says "Stäng och avsluta resan" while a trip runs |
 
 ## Done
 
