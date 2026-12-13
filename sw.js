@@ -14,7 +14,7 @@ const LIBS = /^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\//;
 const LIB_URLS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js',
+  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.8.0/dist/index.js',
 ];
 const NET_WAIT_MS = 4000; // a network that answers slower than this: use the copy
 

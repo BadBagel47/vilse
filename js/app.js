@@ -1,4 +1,4 @@
-import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.6.0/dist/index.js';
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.8.0/dist/index.js';
 import { WORKER_URL } from './config.js';
 import { parseResponse, parseTrip, vehicle as legVehicle, toDate, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
@@ -11,7 +11,7 @@ import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, rideStops, withSameRide } from './share.js';
-import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn, getChgExtra, setChgExtra } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn, getChgExtra, setChgExtra, getBatterySaver, setBatterySaver } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -300,24 +300,10 @@ const state = {
 // F-059 (Q42): the compass on, to show which way you face as a cone on your dot. The map
 // itself is not turned (Leaflet cannot rotate it).
 const kit = new GeoKit({ heading: window.__vilseNoCompass ? false : 'map' }); // the browser test has no compass
-// geo-kit's screens and bars see no compass (F-059): the cone is a quiet extra, so no
-// compass cards, calibration or "hold the phone flatter" bars in a trip planner. To be
-// replaced by a quiet-compass option in geo-kit (suggested to its session).
-const quietState = new WeakMap();
-const uiKit = new Proxy(kit, {
-  get(target, key) {
-    if (key === 'getState') {
-      return () => {
-        const st = target.getState();
-        if (!quietState.has(st)) quietState.set(st, { ...st, compass: null, direction: { ...st.direction, heading: null, source: null } });
-        return quietState.get(st);
-      };
-    }
-    const v = target[key];
-    return typeof v === 'function' ? v.bind(target) : v;
-  },
-});
-mountGeoKitUI(uiKit, {
+// F-098 (geo-kit F-033): the compass is a quiet extra (the cone on your dot): no compass
+// cards, calibration or "hold the phone flatter" bars in a trip planner.
+mountGeoKitUI(kit, {
+  compassUi: false,
   lang: 'sv',
   noGps: 'warn',
   waitForFix: false,
@@ -330,18 +316,12 @@ mountGeoKitUI(uiKit, {
     introPrivacy: PRIVACY,
     desktopBody: '{app} fungerar bäst i en telefon med GPS. Här kan du ändå titta på kartan.',
     noGpsBody: 'Den vet bara ungefär var du är (±{accuracy} m), utifrån wifi eller internetanslutningen. Resorna utgår från den ungefärliga positionen.',
-    // B-008: shown while the position is asked for, also when it is already allowed.
-    requestingTitle: 'Hämtar din plats',
-    requestingBody: 'Om webbläsaren frågar om din plats, tryck Tillåt.',
     // B-011: calmer words when the position is uncertain.
     // B-017: kept on one line (no-break spaces).
     // B-042: one short line each, so the bar fits its text.
     barWeak: 'Osäker\u00a0position\u00a0(±{accuracy}\u00a0m)',
     barStale: 'Söker GPS igen…',
     barCoarse: 'Ungefärlig\u00a0position\u00a0(±{accuracy}\u00a0m)',
-    introCompassMap: 'Kompass, för att visa åt vilket håll du tittar.',
-    continueWithoutCompass: 'Fortsätt utan kompass',
-    barNoCompass: 'Utan kompass.',
     waitingBody: 'Det kan ta upp till en minut. Det går fortare utomhus.',
   },
 });
@@ -350,6 +330,7 @@ kit.subscribe(() => {
   const { location, direction, compass } = kit.getState();
   showHeading(direction, compass, false);
   state.locStatus = location.status;
+  document.documentElement.classList.toggle('gps-rest', location.status === 'standby'); // F-096: a paler dot
   if (location.fix && location.fix !== state.fix) {
     state.fix = location.fix;
     showMe(location.fix);
@@ -363,6 +344,31 @@ kit.subscribe(() => {
   if (!location.fix && (location.status === 'denied' || location.status === 'blocked' || location.status === 'unsupported' || location.status === 'insecure') && state.pending) {
     renderNoGps();
   }
+});
+
+// F-096: the battery saver (a choice in Inställningar, off by default): outside a trip the GPS
+// rests a few minutes after it was last needed, and while Vilse is not on screen; it wakes on
+// a search, a started trip and the locate button (geo-kit F-034). The dot is paler meanwhile.
+const GPS_IDLE_MS = 3 * 60000;
+const OLD_FIX_MS = 2 * 60000; // with the saver on, an older position is fetched again before a search
+let batterySaver = getBatterySaver();
+let gpsNeededAt = Date.now();
+let gpsWasAwake = true;
+function wakeGps() {
+  gpsNeededAt = Date.now();
+  if (state.locStatus === 'standby') kit.wake();
+}
+function restGps() {
+  if (!batterySaver || state.live || state.locStatus === 'standby' || !state.fix) return;
+  kit.standby();
+}
+setInterval(() => {
+  if (batterySaver && document.visibilityState === 'visible' && Date.now() - gpsNeededAt > GPS_IDLE_MS) restGps();
+}, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (!batterySaver) return;
+  if (document.visibilityState === 'hidden') { gpsWasAwake = state.locStatus !== 'standby'; restGps(); }
+  else if (gpsWasAwake || state.live) wakeGps();
 });
 
 // B-020: the dot in a pane of its own above the routes (vector layers sit at 400), below the
@@ -412,7 +418,8 @@ function showHeading(direction, compass, moved) {
 locateBtn.addEventListener('click', () => {
   // Where the compass needs a tap (iPhone), the "show my position" tap starts it (F-059).
   const c = kit.getState().compass;
-  if (c && c.needsGesture && c.status === 'off') kit.retryCompass();
+  if (c && c.needsGesture && c.status === 'off') kit.startCompass();
+  wakeGps(); // F-096
   if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), LOCATE_ZOOM));
 });
 
@@ -565,7 +572,9 @@ async function search({ notice = null } = {}) {
   state.notice = notice;
   clearRoute();
 
-  if (!state.fix && !state.originOverride) {
+  wakeGps(); // F-096
+  const oldFix = batterySaver && state.fix && Date.now() - (state.fix.timestamp || 0) > OLD_FIX_MS;
+  if ((!state.fix || oldFix) && !state.originOverride) {
     state.pending = true;
     const blocked = ['denied', 'blocked', 'unsupported', 'insecure'].includes(state.locStatus);
     return blocked ? renderNoGps() : renderWaitingForGps();
@@ -1879,6 +1888,7 @@ let liveTimer = null;
 let lastLiveRender = 0;
 
 function startLive() {
+  wakeGps(); // F-096: the GPS stays awake during a trip
   unlock(); // this tap lets the alert make sound later
   const alert = getAlertOn();
   // F-074: the trip itself is kept, so the trip goes on while the list is shown (Q52).
@@ -2667,6 +2677,7 @@ function renderSettings() {
     ${mapNote ? `<p class="trip-meta" role="status">${esc(mapNote)}</p>` : ''}
     <fieldset class="choices"><legend>Under resan</legend>
       <label class="choice"><input type="checkbox" name="alert-default"${getAlertOn() ? ' checked' : ''}> Säg till när det är dags att gå av</label>
+      <label class="choice"><input type="checkbox" name="battery-saver"${batterySaver ? ' checked' : ''}> Spara batteri: GPS:en vilar mellan resorna</label>
     </fieldset>
     <p class="trip-meta">En signal, vibration och en uppläst rad en hållplats innan. Skärmen hålls tänd medan larmet är på. Fungerar när Vilse är öppen.</p>
     <div class="actions"><button class="btn" type="button" data-action="alert-test">Prova larmet</button></div>
@@ -3589,6 +3600,7 @@ panel.addEventListener('change', (e) => {
     return;
   }
   if (e.target.name === 'alert-default') { setAlertOn(e.target.checked); if (e.target.checked) unlock(); return; }
+  if (e.target.name === 'battery-saver') { batterySaver = e.target.checked; setBatterySaver(batterySaver); if (!batterySaver) wakeGps(); else gpsNeededAt = Date.now(); return; }
   if (e.target.name === 'alert-live' && state.live) {
     state.live.alert = e.target.checked;
     if (e.target.checked) unlock();

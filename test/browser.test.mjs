@@ -747,6 +747,26 @@ try {
   await prc.locator('[data-action="reorder-done"]').click();
   assert.deepEqual(await prc.locator('.quick-chip').allInnerTexts(), ['Hem', 'Gymmet', 'Jobbet', 'Sparade resor'], 'the chips follow the order');
 
+  // F-096: the battery saver (off by default): the GPS rests a few minutes after it was last
+  // needed (the dot paler), and a search wakes it.
+  {
+    const pg = await newPage();
+    await start(pg);
+    assert.equal(await pg.evaluate(() => document.documentElement.classList.contains('gps-rest')), false);
+    await pg.locator('[data-action="settings"]').click();
+    assert.equal(await pg.locator('input[name="battery-saver"]').isChecked(), false, 'off by default');
+    await pg.locator('input[name="battery-saver"]').check();
+    assert.equal(await pg.evaluate(() => localStorage.getItem('vilse.saver')), '1');
+    await pg.locator('[data-action="restore"]').first().click();
+    await pg.clock.runFor(4 * 60000);
+    await pg.waitForFunction(() => document.documentElement.classList.contains('gps-rest'), null, { timeout: 5000 });
+    const bg = await pg.locator('#map').boundingBox();
+    await pg.waitForFunction(() => !document.documentElement.classList.contains('sheet-moving'));
+    await pg.mouse.click(bg.x + bg.width / 2, bg.y + 80);
+    await pg.waitForFunction(() => !document.documentElement.classList.contains('gps-rest'), null, { timeout: 10000 });
+    await pg.locator('.trip').first().waitFor({ timeout: 15000 });
+  }
+
   // F-054: three tips the first time, then never again.
   const pt = await newPage();
   await pt.addInitScript(() => { window.__vilseNoTips = false; });

@@ -292,3 +292,11 @@ export function getChgExtra() {
 export function setChgExtra(v) {
   return write('chgextra', { on: !!v.on, min: [3, 5, 10].includes(v.min) ? v.min : 5 });
 }
+
+/** F-096: the battery saver (the GPS rests outside trips): off by default. */
+export function getBatterySaver() {
+  try { return window.localStorage.getItem(PREFIX + 'saver') === '1'; } catch { return false; }
+}
+export function setBatterySaver(on) {
+  try { window.localStorage.setItem(PREFIX + 'saver', on ? '1' : '0'); return true; } catch { return false; }
+}

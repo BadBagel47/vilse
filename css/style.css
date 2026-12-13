@@ -912,3 +912,8 @@ html[data-input="pointer"] .cp:has(select:focus-visible) { outline: none; }
 .theme-dark .toolbar .cp--sel, .theme-dark .toolbar .cp[aria-pressed="true"], .theme-dark .opts .cp--sel, .theme-dark .opts .cp[aria-pressed="true"] { background: #1f3533; color: #5eead4; }
 .toolbar .cp--sel .cp-down, .opts .cp--sel .cp-down { color: inherit; }
 .opts { row-gap: 10px; }
+
+/* F-096: while the GPS rests (battery saver), the position dot is paler: it is the last known place */
+.leaflet-me-pane path { transition: opacity .3s; }
+.gps-rest .leaflet-me-pane path { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .leaflet-me-pane path { transition: none; } }
