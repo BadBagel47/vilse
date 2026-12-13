@@ -11,7 +11,7 @@ import { readTransit, filterStations, cluster, GROUPS } from './stops.js';
 import { decodeShapes, rideAlong, rideMatch, readTripIds, busesFor } from './shapes.js';
 import { readPlatforms, stationAt, platformAt, platformPos } from './platforms.js';
 import { validShared, encodeShare, decodeShare, shareFromTrip, blocksOf, matchBlock, pickArriveBy, pickFirstAfter, trimWalks, legDep, legArr, near as nearPlace, sharedTimes, rideStops, withSameRide } from './share.js';
-import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn, getChgExtra, setChgExtra, getBatterySaver, setBatterySaver } from './store.js';
+import { getShortWalk, setShortWalk, getTipsSeen, setTipsSeen, getLastSearch, setLastSearch, getRecent, addRecent, removeRecent, clearRecent, getNearOn, setNearOn, getStopLines, setStopLines, getListDetails, setListDetails, getMapStyle, setMapStyle, getTheme, setTheme, getTrips, setTrips, getStopChoice, setStopChoice, getWalkTimes, setWalkTimes, getShowTimes, setShowTimes, getAlertOn, setAlertOn, getChgExtra, setChgExtra, getBatterySaver, setBatterySaver, getMapView, setMapView } from './store.js';
 import { nextOccurrence, describeWhen, describeSearchTime, describeDate, dateChoices, validateTrip, newId, swedishNow, DATE_RE, TIME_RE } from './saved.js';
 
 const L = window.L;
@@ -52,7 +52,17 @@ function applyTheme() {
 applyTheme();
 
 // ---------- Map ----------
-const map = L.map('map', { zoomControl: false, attributionControl: false, doubleClickZoom: false }).setView([62.0, 15.0], 5);
+// F-102: the map opens where it was left (kept on the phone), else all of Sweden.
+const savedView = getMapView();
+const map = L.map('map', { zoomControl: false, attributionControl: false, doubleClickZoom: false })
+  .setView(savedView ? [savedView.lat, savedView.lon] : [62.0, 15.0], savedView ? savedView.z : 5);
+let viewSaveTimer = null;
+let viewTouched = false;
+map.getContainer().addEventListener('pointerdown', () => { viewTouched = true; }, { once: true });
+map.on('moveend', () => {
+  clearTimeout(viewSaveTimer);
+  viewSaveTimer = setTimeout(() => { const c = map.getCenter(); setMapView(c.lat, c.lng, map.getZoom()); }, 800);
+});
 L.control.attribution({ position: 'bottomleft', prefix: false }).addTo(map);
 const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
@@ -68,6 +78,8 @@ const mapLeft = () => (wide() ? panel.offsetWidth + 16 : 0); // the part of the 
 function panelResized() {
   document.documentElement.style.setProperty('--panel-height', `${wide() ? 0 : panel.offsetHeight}px`);
   map.invalidateSize({ pan: false });
+  // F-102: while the page settles, the remembered place stays in the middle of the map
+  if (savedView && !viewTouched && performance.now() < 3000) map.setView([savedView.lat, savedView.lon], savedView.z, { animate: false });
 }
 new ResizeObserver(() => { if (!sheet.tall) panelResized(); }).observe(panel);
 
@@ -402,7 +414,7 @@ function showMe(fix) {
     meRing.setLatLng(ll).setRadius(fix.accuracy);
   }
   locateBtn.hidden = false;
-  if (!state.centered && !state.dest) {
+  if (!state.centered && !state.dest && !savedView) { // F-102: a remembered place stays
     state.centered = true;
     map.setView(ll, 15);
   }
@@ -438,7 +450,7 @@ locateBtn.addEventListener('click', () => {
   const c = kit.getState().compass;
   if (c && c.needsGesture && c.status === 'off') kit.startCompass();
   wakeGps(); // F-096
-  if (state.fix) map.setView([state.fix.lat, state.fix.lon], Math.max(map.getZoom(), LOCATE_ZOOM));
+  if (state.fix) map.panTo([state.fix.lat, state.fix.lon], { animate: !reduceMotion() }); // F-103: your place, at the zoom you have
 });
 
 // ---------- Destination ----------
@@ -489,6 +501,7 @@ map.on('dblclick', (e) => {
 
 // ---------- One-finger zoom (F-041) ----------
 window.__vilseZoom = () => map.getZoom(); // read by the browser test
+window.__vilseMap = map; // read by the browser test (F-102)
 window.__vilseKit = () => kit.getState(); // read by the browser test
 // Double tap and hold, then drag down to zoom in and up to zoom out, around the finger, as
 // in Google Maps. A double tap without dragging zooms in one step.
@@ -2591,7 +2604,6 @@ function stopNear(pt) {
 
 // Q44: fewer dots at the start: all stops show from this zoom (chosen lines from 10).
 const STOPS_FROM_ZOOM = 15; // F-079 (Q57): small plain dots from 15, rings from 16, labels from 17
-const LOCATE_ZOOM = 16;      // "Visa min position" zooms in this far
 const RING_FROM_ZOOM = 16;
 const stopIconSmall = L.divIcon({ className: 'stop-pin stop-pin--small', iconSize: [44, 44], iconAnchor: [22, 22], html: '<span></span>' });
 function drawStops() {
@@ -2741,9 +2753,9 @@ function renderSettings() {
       <label class="choice"><input type="checkbox" name="near-on"${getNearOn() ? ' checked' : ''}> Visa avgångar nära dig</label>
     </fieldset>
     <p class="trip-meta">Avgångarna hämtas från de närmaste hållplatserna när Vilse öppnas. Bara hållplatsens läge skickas, inte din exakta position.</p>
-    ${getRecent().length || getLastSearch() ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
+    ${getRecent().length || getLastSearch() || getMapView() ? '<div class="actions"><button class="btn" type="button" data-action="clear-recent">Rensa senaste resmål</button></div>' : ''}
     <div class="actions"><button class="btn" type="button" data-action="tips-again">Visa tipsen igen</button></div>
-    <p class="trip-meta">Valen, dina sparade resor, senaste resmål och den senaste sökningen (för att kunna läsas utan nät) finns bara i den här telefonen.</p>`, { keep: !!content.querySelector('.choices') });
+    <p class="trip-meta">Valen, dina sparade resor, senaste resmål, var kartan senast visades och den senaste sökningen (för att kunna läsas utan nät) finns bara i den här telefonen. "Rensa senaste resmål" tar också bort var kartan visades.</p>`, { keep: !!content.querySelector('.choices') });
 }
 let alertTestResult = '';
 

@@ -789,6 +789,25 @@ try {
     await pg.locator('.trip').first().waitFor({ timeout: 15000 });
   }
 
+  // F-102: the map opens where it was left; F-103: the locate button keeps the zoom.
+  {
+    const pv = await newPage();
+    await start(pv);
+    await pv.evaluate(() => window.__vilseMap?.setView([59.80, 17.60], 13));
+    await pv.waitForTimeout(1200); // saved a moment after the map stops
+    const saved = await pv.evaluate(() => JSON.parse(localStorage.getItem('vilse.view')));
+    assert.deepEqual([saved.lat, saved.lon, saved.z], [59.8, 17.6, 13]);
+    await pv.reload();
+    await pv.waitForFunction(() => window.__vilseZoom?.() != null);
+    await pv.waitForTimeout(1500); // the position arrives meanwhile: it must not move the map
+    assert.equal(await pv.evaluate(() => window.__vilseZoom()), 13, 'the zoom kept');
+    assert.ok(await pv.evaluate(() => { const c = window.__vilseMap.getCenter(); return Math.abs(c.lat - 59.8) < 0.001 && Math.abs(c.lng - 17.6) < 0.001; }), 'the place kept');
+    await pv.locator('#locate').click();
+    await pv.waitForTimeout(800);
+    assert.equal(await pv.evaluate(() => window.__vilseZoom()), 13, 'locate keeps the zoom (F-103)');
+    assert.ok(await pv.evaluate(() => { const c = window.__vilseMap.getCenter(); return Math.abs(c.lat - 59.858) < 0.002 && Math.abs(c.lng - 17.639) < 0.002; }), 'locate shows your place');
+  }
+
   // F-054: three tips the first time, then never again.
   const pt = await newPage();
   await pt.addInitScript(() => { window.__vilseNoTips = false; });
@@ -1112,6 +1131,7 @@ try {
   const pl = await newPage();
   await start(pl);
   await pl.locator('#locate').click();
+  await pl.evaluate(() => window.__vilseMap.setZoom(16, { animate: false })); // F-103: locate keeps the zoom, so zoom in here
   await pl.waitForTimeout(600);
   await pl.locator('.stop-ring').first().waitFor({ timeout: 10000 });
   // F-079: one step further out the stops are small plain dots.

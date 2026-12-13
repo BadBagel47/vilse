@@ -178,7 +178,7 @@ export function removeRecent(name) {
 }
 
 export function clearRecent() {
-  try { window.localStorage.removeItem(PREFIX + 'recent'); window.localStorage.removeItem(PREFIX + 'last'); return true; } catch { return false; }
+  try { window.localStorage.removeItem(PREFIX + 'recent'); window.localStorage.removeItem(PREFIX + 'last'); window.localStorage.removeItem(PREFIX + 'view'); return true; } catch { return false; }
 }
 
 /** "Nära dig" on the start view (F-047): on by default. */
@@ -299,4 +299,13 @@ export function getBatterySaver() {
 }
 export function setBatterySaver(on) {
   try { window.localStorage.setItem(PREFIX + 'saver', on ? '1' : '0'); return true; } catch { return false; }
+}
+
+/** F-102: where the map was left (centre and zoom), kept on the phone only. */
+export function getMapView() {
+  const v = read('view', null);
+  return v && Number.isFinite(v.lat) && Number.isFinite(v.lon) && Number.isFinite(v.z) && Math.abs(v.lat) <= 90 && Math.abs(v.lon) <= 180 ? v : null;
+}
+export function setMapView(lat, lon, z) {
+  return write('view', { lat: Math.round(lat * 1e5) / 1e5, lon: Math.round(lon * 1e5) / 1e5, z: Math.round(z * 10) / 10 });
 }
