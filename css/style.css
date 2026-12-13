@@ -957,3 +957,14 @@ dialog.confirm .actions { display: flex; gap: var(--s2); flex-wrap: wrap; }
 dialog.confirm::backdrop { background: rgba(0, 0, 0, .4); }
 dialog.confirm[open] { animation: pop-in .18s ease-out; }
 dialog.confirm[open]::backdrop { animation: fade-in .18s ease-out; }
+
+/* F-099: on a wide screen (900 px and more) the panel is a side panel on the left with the map
+   beside it; no sheet heights, no handle */
+@media (min-width: 900px) {
+  #panel { position: absolute; left: 16px; top: 16px; bottom: 16px; width: 420px; height: auto !important; max-height: none; margin-top: 0 !important; transform: none !important; border-radius: var(--r-xl); box-shadow: 0 4px 24px rgba(0, 0, 0, .18); }
+  .sheet-handle { display: none; }
+  #sheet-body { padding-top: 12px; }
+  .leaflet-bottom { bottom: 0; }
+  .leaflet-bottom.leaflet-left { left: 452px; }
+  .fab--follow { left: 452px; }
+}

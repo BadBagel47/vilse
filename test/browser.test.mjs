@@ -159,6 +159,11 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: new URL('./out/3w-list-wide.png', import.meta.url).pathname });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no sideways scrolling at computer width');
+  // F-099: a side panel on the left with the map beside it.
+  {
+    const r = await page.evaluate(() => { const p = document.querySelector('#panel').getBoundingClientRect(); const m = document.querySelector('#map').getBoundingClientRect(); return { left: p.left, width: p.width, top: p.top, mapW: m.width }; });
+    assert.ok(r.left >= 8 && r.width <= 440 && r.top <= 24 && r.mapW >= 1200, `side panel ${JSON.stringify(r)}`);
+  }
   await page.setViewportSize({ width: 412, height: 915 });
   await page.waitForTimeout(400);
   // F-042: "Räkna med gångtid" shows door to door, and is kept on the phone.

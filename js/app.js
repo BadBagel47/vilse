@@ -61,8 +61,12 @@ const osmTiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
 
 // The map buttons sit above the panel, and the map is fitted to what shows above it. Not while
 // the panel slides (B-044): then once, when it has settled.
+// F-099: on a wide screen the panel is a side panel beside the map (CSS), not a sheet.
+const wideMq = window.matchMedia('(min-width: 900px)');
+const wide = () => wideMq.matches;
+const mapLeft = () => (wide() ? panel.offsetWidth + 16 : 0); // the part of the map the side panel covers
 function panelResized() {
-  document.documentElement.style.setProperty('--panel-height', `${panel.offsetHeight}px`);
+  document.documentElement.style.setProperty('--panel-height', `${wide() ? 0 : panel.offsetHeight}px`);
   map.invalidateSize({ pan: false });
 }
 new ResizeObserver(() => { if (!sheet.tall) panelResized(); }).observe(panel);
@@ -165,6 +169,11 @@ function slideTo(h) {
 function setSheet(mode, { animate = true, say = false } = {}) {
   const wasFull = sheet.mode === 'full';
   sheet.mode = mode;
+  if (wide()) { // F-099: a side panel has no heights
+    document.documentElement.classList.remove('sheet-full');
+    settle(null);
+    return;
+  }
   // F-090: the map was hidden under the panel: once it shows again, follow mode places it.
   if (wasFull && mode !== 'full' && state.live && content.querySelector('.live')) sheet.refollow = true; // placed when it settles
   document.documentElement.classList.toggle('sheet-full', mode === 'full');
@@ -188,6 +197,7 @@ new ResizeObserver(() => {
   if (sheet.mode === 'peek') panel.style.height = `${sheetHeights().peek}px`;
 }).observe(hint);
 window.addEventListener('resize', () => { if (sheet.mode && !sheet.drag) setSheet(sheet.mode, { animate: false }); });
+wideMq.addEventListener('change', () => { setSheet(sheet.mode || 'peek', { animate: false }); panelResized(); });
 
 sheetHandle.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || sheet.drag) return; // a second finger does not take over
@@ -1676,7 +1686,7 @@ function fitToTrip(trip) {
   // F-057: in quarter steps and with small margins, so the route fills the map; pinch and
   // one-finger zoom still end on whole steps.
   map.options.zoomSnap = 0.25;
-  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28, 28], paddingBottomRight: [28, 52], maxZoom: 17 }); // B-046: 24 px under the panel's corners
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [28 + mapLeft(), 28], paddingBottomRight: [28, wide() ? 28 : 52], maxZoom: 17 }); // B-046: 24 px under the panel's corners; F-099: beside the side panel
   map.options.zoomSnap = 1;
   lastFit = { trip, at: Date.now() };
 }
@@ -2149,7 +2159,7 @@ function followCamera(t, s) {
   const me = [state.fix.lat, state.fix.lon];
   followMoving = true;
   if (target && Number.isFinite(target.lat)) {
-    map.fitBounds(L.latLngBounds([me, [target.lat, target.lon]]), { padding: [56, 56], maxZoom: 17, animate: !reduceMotion() });
+    map.fitBounds(L.latLngBounds([me, [target.lat, target.lon]]), { paddingTopLeft: [56 + mapLeft(), 56], paddingBottomRight: [56, 56], maxZoom: 17, animate: !reduceMotion() });
   } else {
     map.setView(me, Math.max(map.getZoom(), 16), { animate: !reduceMotion() });
   }
