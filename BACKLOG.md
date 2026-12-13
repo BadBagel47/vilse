@@ -5,7 +5,7 @@
 Prioritised for: what the owner sees on the phone (2026-12-11).
 
 - Nothing ready to run (runs of 2026-12-13 done).
-- **A** – Opus 5.5, strong level – F-085 step 1: the app as a Cloudflare Worker (vilse-app) for vilse.trythis.one, and the new address allowed in the API Worker (also needs the owner's yes to INFRA Q37)
+- **A** – Opus 5.5, strong level – F-085 step 1: the app as a Cloudflare Worker (vilse-app) for vilse.trythis.one, and the new address allowed in the API Worker (the owner said yes to INFRA Q37, 2026-12-13)
 - Parked: F-040 (Q27), F-023, F-012; idea F-070
 
 ## Features
