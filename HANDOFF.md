@@ -1,6 +1,6 @@
 # vilse – Handoff
 
-- **Rules version:** agent rules v1.14
+- **Rules version:** agent rules v1.16 (adapted 2026-12-13; web basics of v1.16 under "Pending adaptation")
 - Inventory: 2026-12-08 (new, empty repo: no branches, pull requests or issues besides the agent's work branch)
 - **Project language:** Swedish in the app (decision 2026-12-08); README, code and commits in English.
 - **Publishing:** the app: GitHub Pages *deploys from branch* `main` (set by the owner 2026-12-09; GitHub's own run "pages build and deployment"): https://badbagel47.github.io/vilse/. The whole repo is served (public repo). `.github/workflows/tests.yml` runs the unit tests on every push; it does not gate publishing. The Worker (`worker/`): Cloudflare Workers Builds (Git connection on the owner's Cloudflare account, root directory `worker`, shared build token) deploys it on every push to `main` (F-014). Its address https://vilse-api.trythis.one (behind the Sweden-only rule) is connected by trythis-infra (INFRA F-028) and fixed in `js/config.js`.
@@ -44,6 +44,10 @@
 2. Owner: delete the copy of `TRAFIKLAB_KEY` under the Worker's **Build** → Variables and secrets (it was first saved there by mistake, which gave `not_configured`; the runtime secret under Settings → Variables and Secrets is the one that works). Optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
 3. Remove the leftover branch `ccr-0760ec1f-771umt` (nothing missing from `main`) when an agent can delete branches, or with templates/archive-branches.yml from agent-rules.
 4. geo-kit: vilse uses geo-kit v0.6.0 from jsDelivr. geo-kit's *Projects that use geo-kit* list should get vilse (geo-kit cannot be written from this session: reported to the owner). Suggestion for geo-kit: its Swedish texts talk about games ("spelar", "spelet"); vilse overrides the ones it shows.
+
+## Pending adaptation
+
+- **1.1 (rules v1.16, WEB.md points 3–9):** go through the new web basics and fix what Vilse lacks: arrows and symbols centred on the text (e.g. "läge A → B", "›" in the lines row) or as SVG icons, text centred in badges; numbers of equal width, number and unit kept together, hyphenation; mobile basics (16 px fields, dvh, safe areas, hover only with a mouse, keyboards and autofill, theme-color per theme, no text selection on long press of buttons); 44 px tap targets and reduced motion; the professional quality bar and screenshot review (point 8). Point 9: Vilse already has its own design, so it keeps it (no base design question); new work follows Chrome's Modern Web Guidance. Changes the product: waits for the owner's go-ahead ("Kör anpassning").
 
 ## Decisions
 
@@ -127,6 +131,7 @@ The position is sent per search to the Worker (Cloudflare) and Trafiklab/ResRobo
 - Earlier: requested from INFRA 2026-12-09 (owner wants the agent to check publishing itself): vilse-api.trythis.one in the "Släpp in agenter" rule + network secret `x-trythis-agent-token` (no prefix) for that host in the environment Default. Then the agent can run a real test search after each change. INFRA 2026-12-09: the "Släpp in agenter" rule already covers all of trythis.one; only the network secret is missing. INFRA's form was closed without saving. Next: with the owner's word, the agent shows the form itself (request_credential: host vilse-api.trythis.one, header x-trythis-agent-token, no prefix, same value as for critical), or the owner asks INFRA ("visa formuläret för vilse"). INFRA declined build-log access (not needed).
 - The agent already sees Workers Builds results as GitHub check runs ("Workers Builds: vilse" on each commit); build logs are only in Cloudflare. One build failed (commit dd71ba4, 2026-12-09 16:18 UTC, reason not visible); later builds succeeded.
 - Suggested to the owner 2026-12-08: code scanning (CodeQL default setup), repo is public (agent-rules AR-039): https://github.com/BadBagel47/vilse/settings/security_analysis.
+- Checked 2026-12-13 (rules v1.15 security settings): Dependabot alerts on (0 open), Dependabot security updates on, secret scanning and push protection on; CodeQL code scanning could not be read from this environment (403), so it is unverified – the owner turns it on at the link above if it is not.
 - Pending (owner): delete the build-variable copy of `TRAFIKLAB_KEY` in Cloudflare; optional: delete the unused GitHub secret `TRAFIKLAB_KEY`.
 - Dropped 2026-12-08: own Cloudflare account, "Edit Cloudflare Workers" token, secrets `CLOUDFLARE_API_TOKEN`/`CLOUDFLARE_ACCOUNT_ID` (replaced by Workers Builds).
 
