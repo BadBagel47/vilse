@@ -2,7 +2,7 @@
 // The app's own files: network first (always the newest when online), the copy otherwise.
 // Libraries from unpkg and jsDelivr have the version in the address: the copy first.
 // Trip searches (the Worker) and map tiles are never stored here.
-const CACHE = 'vilse-v2';
+const CACHE = 'vilse-v3'; // F-104: drops the old geo-kit copies
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'js/app.js', 'js/alert.js', 'js/colors.js', 'js/config.js', 'js/coords.js', 'js/icons.js', 'js/live.js',
@@ -14,9 +14,9 @@ const LIBS = /^https:\/\/(unpkg\.com|cdn\.jsdelivr\.net)\//;
 const LIB_URLS = [
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/index.js',
-  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/map.js', // F-101
-  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/map-gestures.js',
+  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.12.0/dist/index.js',
+  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.12.0/dist/map.js', // F-101
+  'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.12.0/dist/map-gestures.js',
 ];
 const NET_WAIT_MS = 4000; // a network that answers slower than this: use the copy
 

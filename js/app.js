@@ -1,5 +1,5 @@
-import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/index.js';
-import { attachMapControls } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.10.0/dist/map.js'; // F-101
+import { GeoKit, mountGeoKitUI } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.12.0/dist/index.js';
+import { attachMapControls } from 'https://cdn.jsdelivr.net/gh/BadBagel47/geo-kit@v0.12.0/dist/map.js'; // F-101
 import { WORKER_URL } from './config.js';
 import { parseResponse, parseTrip, vehicle as legVehicle, toDate, distanceMeters, formatDuration, missedStatus, changeInfo, MODE_KIND, MODES } from './trips.js';
 import { DARK, DARK_PANEL, needsRing, vehicleColor, labelColors } from './colors.js';
@@ -347,12 +347,7 @@ mountGeoKitUI(kit, {
     introPrivacy: PRIVACY,
     desktopBody: '{app} fungerar bäst i en telefon med GPS. Här kan du ändå titta på kartan.',
     noGpsBody: 'Den vet bara ungefär var du är (±{accuracy} m), utifrån wifi eller internetanslutningen. Resorna utgår från den ungefärliga positionen.',
-    // B-011: calmer words when the position is uncertain.
-    // B-017: kept on one line (no-break spaces).
-    // B-042: one short line each, so the bar fits its text.
-    barWeak: 'Osäker\u00a0position\u00a0(±{accuracy}\u00a0m)',
-    barStale: 'Söker GPS igen…',
-    barCoarse: 'Ungefärlig\u00a0position\u00a0(±{accuracy}\u00a0m)',
+    // F-104: the status bar's short texts (B-011, B-042) are geo-kit's defaults since v0.12.0.
     waitingBody: 'Det kan ta upp till en minut. Det går fortare utomhus.',
   },
 });

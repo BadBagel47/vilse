@@ -4,7 +4,7 @@
 - Inventory: 2026-12-08 (new, empty repo: no branches, pull requests or issues besides the agent's work branch)
 - **Project language:** Swedish in the app (decision 2026-12-08); README, code and commits in English.
 - **Publishing:** the app: GitHub Pages *deploys from branch* `main` (set by the owner 2026-12-09; GitHub's own run "pages build and deployment"): https://badbagel47.github.io/vilse/. The whole repo is served (public repo). `.github/workflows/tests.yml` runs the unit tests on every push; it does not gate publishing. The Worker (`worker/`): Cloudflare Workers Builds (Git connection on the owner's Cloudflare account, root directory `worker`, shared build token) deploys it on every push to `main` (F-014). Its address https://vilse-api.trythis.one (behind the Sweden-only rule) is connected by trythis-infra (INFRA F-028) and fixed in `js/config.js`.
-- **Last updated:** 2026-12-11
+- **Last updated:** 2026-12-19
 
 ## Current state
 
@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-19 (F-104 published):** Vilse on geo-kit v0.12.0 (pinned in js/app.js and sw.js; offline cache vilse-v3). Vilse's short status-bar texts are geo-kit's defaults now (geo-kit F-039, proposed from here, Q69), so Vilse no longer overrides them; Vilse's own bar CSS (B-017) is gone. Worth a look on the phone: the bar at the top with a weak position.
 0. **2026-12-13 (F-101 published):** the map's gestures from geo-kit v0.10.0 (map part, gestures only). B-053 (zoom from the middle) still waits for the owner's answer; worth checking on the phone whether geo-kit's gestures change it.
 0. **2026-12-13 (F-102, F-103 published):** the map remembers its place and zoom; the locate button keeps the zoom. Security review (user data): the map's place stays on the phone (localStorage, rounded), is cleared with "Rensa senaste resmål"; shared with the owner's other apps on badbagel47.github.io until the move to vilse.trythis.one (F-085).
 0. **2026-12-13 (B-052, F-100, F-099 published):** the × asks before ending a running trip; longer changes around shared buses; a side panel on wide screens. Not tried on a phone or a real computer.
