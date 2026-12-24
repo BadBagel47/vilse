@@ -12,6 +12,7 @@
 
 ## Next steps
 
+0. **2026-12-24 (F-085):** Vilse lives at https://vilse.trythis.one (Worker vilse-app, Workers Builds from main). The agent reaches it (network secret `x-trythis-agent-token` for vilse.trythis.one in Default; the owner's value "trythis agent token"): `curl https://vilse.trythis.one/` (the proxy adds the header). The old address needs nothing (owner). Left over, not urgent: README and links still name badbagel47.github.io; the API still allows the old origin.
 0. **2026-12-19 (F-104 published):** Vilse on geo-kit v0.12.0 (pinned in js/app.js and sw.js; offline cache vilse-v3). Vilse's short status-bar texts are geo-kit's defaults now (geo-kit F-039, proposed from here, Q69), so Vilse no longer overrides them; Vilse's own bar CSS (B-017) is gone. Worth a look on the phone: the bar at the top with a weak position.
 0. **2026-12-13 (F-101 published):** the map's gestures from geo-kit v0.10.0 (map part, gestures only). B-053 (zoom from the middle) still waits for the owner's answer; worth checking on the phone whether geo-kit's gestures change it.
 0. **2026-12-13 (F-102, F-103 published):** the map remembers its place and zoom; the locate button keeps the zoom. Security review (user data): the map's place stays on the phone (localStorage, rounded), is cleared with "Rensa senaste resmål"; shared with the owner's other apps on badbagel47.github.io until the move to vilse.trythis.one (F-085).
