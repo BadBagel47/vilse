@@ -56,7 +56,7 @@ None (1.1 done 2026-12-13).
 
 ## Decisions
 
-- **2026-12-23 – No data move to vilse.trythis.one (Q70, Q71 no):** owner: "Vi behöver inte spara något från den gamla adressen eller visa att den flyttat … En nystart efter flytten är helt okej." Only the owner uses the app; no code that carries data over or tells about the move.
+- **2026-12-23 – No data move to vilse.trythis.one (Q70, Q71 no):** owner: "Vi behöver inte spara något från den gamla adressen eller visa att den flyttat … En nystart efter flytten är helt okej." Only the owner uses the app; no code that carries data over or tells about the move. 2026-12-24: the old address need not forward or keep working either ("Den gamla adressen behöver inte skicka vidare eller fortsätta fungera").
 - **2026-12-08 – geo-kit for GPS:** the owner confirmed: "Vi använder oss av geo-kit här". Position-only mode (`heading: false`), `waitForFix: false` so the map is usable while GPS searches.
 - **2026-12-08 – run A with recommendations ("Kör A rek"):**
   - Swedish app text.
